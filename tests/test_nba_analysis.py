@@ -273,9 +273,12 @@ def test_options_and_plan_expose_nba_situations_and_defense_metrics():
     assert [split.value for split in options.split_dimensions] == ["home_away", "opponent", "rest", "period", "score_state", "clutch"]
     defense = {metric.value for metric in options.metrics if metric.analysis_domain == "defense"}
     assert {"opponent_effective_fg_pct", "forced_turnover_rate", "net_rating"} <= defense
-    assert all(metric.subject_types == ["team"] for metric in options.metrics if metric.analysis_domain == "defense")
+    # Team defense metrics stay team-only; player defense has its own per-36, per-100 and on-court metrics.
+    assert all(metric.subject_types == ["team"] for metric in options.metrics
+               if metric.analysis_domain == "defense" and metric.category not in {"Defensive events", "Defensive discipline",
+                                                                                  "On-court defense"})
     player_metrics = {m.value for m in options.metrics if "player" in m.subject_types}
-    for domain in ("scoring", "shooting", "playmaking", "rebounding", "turnovers", "usage"):
+    for domain in ("scoring", "shooting", "playmaking", "rebounding", "turnovers", "usage", "defense"):
         # Domain defaults are shared, so a player report keeps only the defaults a player can be measured on.
         selected = plugin._selected_metrics(_request(AnalysisSubject(type="player", id=SHOOTER), domain))
         assert selected and set(selected) <= player_metrics

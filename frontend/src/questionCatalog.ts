@@ -87,6 +87,11 @@ export const questionBanks: QuestionBank = {
         "How did the team's scoring efficiency translate into changes in win percentage?",
         "Which games best represent—and challenge—the overall offensive trend?"
       ],
+      published: [
+        "How did this team's published season averages change across these full seasons?",
+        "Did the team's published scoring and shooting percentages move together?",
+        "Which published season statistics changed most between the first and last season?"
+      ],
       defense: [
         "How did this team's defensive rating change, and how closely did that track with its win percentage?",
         "Was the defensive improvement or decline sustained across the season, or driven by a few outlier games?",
@@ -131,6 +136,18 @@ export const questionBanks: QuestionBank = {
       ]
     },
     player: {
+      defense: [
+        "Did this player's steals, blocks and defensive rebounds per 36 minutes change between the two windows?",
+        "Did more defensive events come with more personal fouls, or did the player gain activity without fouling more?",
+        "How did the defensive rating of the units this player was on the floor with change?",
+        "Was the change in defensive activity sustained across games or driven by a few standout performances?",
+        "Which plays best show this player's defensive events and fouls?"
+      ],
+      published: [
+        "How did this player's published season averages change across these full seasons?",
+        "Did the player's published scoring and shooting percentages move together?",
+        "How did published minutes and games played change alongside the player's averages?"
+      ],
       scoring: [
         "Did this player's scoring change because of volume, true shooting efficiency, or both?",
         "How efficiently did this player convert a changing scoring workload?",
@@ -235,11 +252,15 @@ export const supplementalQuestionBanks: QuestionBank = {
   nba: {
     team: {
       offense: [
+        "Did the share of possessions ending in a score or a turnover change, and how did transition chances move?",
+        "How did the offensive rating change once each opponent's defense was estimated without the game itself?",
         "How much did pace, shooting efficiency, and turnover rate each contribute to the offensive change?",
         "Did the offense perform differently by opponent, venue, rest, or game state?",
         "How robust is the offensive-rating trend after reducing the influence of outlier games?"
       ],
       defense: [
+        "How did the defensive rating change once each opponent's strength was estimated without the game itself?",
+        "Did opponents score on a smaller share of possessions, and did transition or second-chance possessions change?",
         "Did opponent quality, venue, or rest explain part of the defensive-rating change?",
         "Was the defensive change driven by repeatable possession outcomes or unusually hot and cold opponent shooting?",
         "Which periods and score states contributed most to the defensive trend?"
@@ -300,6 +321,11 @@ export const supplementalQuestionBanks: QuestionBank = {
         "Did this player's efficiency rise, hold, or decline as offensive involvement changed?",
         "How did lineup partners and team stint affect this player's role?",
         "Was the usage change consistent across games, opponents, and rest situations?"
+      ],
+      defense: [
+        "Did this player's per-100-possession defensive events change differently from the per-36-minute rates?",
+        "Did opponent, venue, or rest affect this player's defensive activity?",
+        "How much uncertainty comes from the small number of steals and blocks per game?"
       ],
       impact: [
         "How much of this player's impact change can be separated from lineup and opponent context?",

@@ -695,6 +695,35 @@ describe('Open Sports Analyst workbench', () => {
     expect(body.scope.comparison).toMatchObject({start_date: '2024-11-01', end_date: '2024-12-31'});
   });
 
+  it('limits NBA published season statistics to full-season time frames', async () => {
+    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/sports/nba/options')) {
+        const options = await (await defaultFetch(input, init)).json();
+        options.comparison_windows.push({value: 'date_ranges', label: 'Date ranges', description: 'Compare games within two selected date ranges.'});
+        options.analysis_domains.push({value: 'published', label: 'Published season', description: 'ESPN season statistics.', subject_type: 'both'});
+        options.default_metrics_by_domain = {...options.default_metrics_by_domain, published: ['published_points_per_game']};
+        options.metrics.push({value: 'published_points_per_game', label: 'Published points per game', category: 'Published season',
+          analysis_domain: 'published', description: 'ESPN season scoring average.', available_seasons: [2024, 2025], subject_types: ['team', 'player']});
+        return new Response(JSON.stringify(options));
+      }
+      return defaultFetch(input, init);
+    });
+    render(App);
+    await screen.findByRole('combobox', {name: 'NFL team'});
+    await fireEvent.click(await screen.findByRole('button', {name: 'NBA'}));
+    await screen.findByText('Basketball analysis');
+    const compare = screen.getByLabelText('Compare') as HTMLSelectElement;
+    await waitFor(() => expect([...compare.options].map((option) => option.value)).toContain('date_ranges'));
+    await fireEvent.change(compare, {target: {value: 'date_ranges'}});
+    await waitFor(() => expect(screen.getAllByLabelText('From date').length).toBe(2));
+    await fireEvent.click(await screen.findByRole('button', {name: /^Published season/}));
+    await waitFor(() => expect((screen.getByLabelText('Compare') as HTMLSelectElement).value).toBe('full_seasons'));
+    const offered = [...(screen.getByLabelText('Compare') as HTMLSelectElement).options].map((option) => option.value);
+    expect(offered).toEqual(['full_seasons', 'season_vs_prior']);
+    expect(screen.getByRole('checkbox', {name: /Published points per game/})).toBeTruthy();
+  });
+
   it('switches metric domains and controls between team and player analysis', async () => {
     render(App);
     expect(await screen.findByRole('button', { name: /Passing.*Quarterback dropbacks/ })).toBeTruthy();

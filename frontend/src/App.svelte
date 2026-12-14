@@ -469,7 +469,10 @@
       .flatMap(option => option.value === 'full_seasons'
           ? [option, {value: 'season_vs_prior', label: 'One season vs. the season before', description: 'Analyze one season, using the season before it as the reference point.'}]
           : [option])
+      .filter(option => !fullSeasonOnly || option.value === 'full_seasons' || option.value === 'season_vs_prior')
       .sort((left, right) => modeRank(left.value) - modeRank(right.value));
+  // Published NBA season statistics are whole-season figures, so only full-season time frames apply.
+  $: fullSeasonOnly = activeSport === 'nba' && analysisDomain === 'published';
   $: headToHeadAvailable = (analysisOptions?.comparison_windows ?? []).some(option => option.value === 'head_to_head');
   $: playersAvailable = (analysisOptions?.subject_types?.length ?? 0) > 1;
   // Report type is step 1 when there is a choice to make; the steps after it number on from there.
@@ -1360,6 +1363,10 @@
     if (analysisDomain === domain && !force) return;
     const replaceSuggested = question.trim() && (question === lastSuggestedQuestion || isCuratedExample(question));
     analysisDomain = domain;
+    if (activeSport === 'nba' && domain === 'published'
+        && !['full_seasons', 'season_vs_prior', 'head_to_head'].includes(comparisonMode)) {
+      comparisonMode = 'full_seasons';
+    }
     metricsEdited = false;
     metricInfoVersion += 1;
     metricInfo = null;

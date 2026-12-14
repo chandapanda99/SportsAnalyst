@@ -68,6 +68,11 @@ def requirements(request, first_install):
             # Starters let lineups be rebuilt from play-by-play; the published aggregate is used when it covers the scope.
             required.add("player_boxscores")
             optional.add("lineups")
+        if request.analysis_domain == "defense" and player:
+            # On-court defensive rating uses the published lineup aggregate when it covers the scope.
+            optional.add("lineups")
+        if request.analysis_domain == "published":
+            required.add("player_season_stats" if player else "team_season_stats")
         return required, optional - required
     from sports_analyst.plugins.soccer import DEFAULTS as SOCCER_DEFAULTS
     from sports_analyst.plugins.soccer import METRICS as SOCCER_METRICS

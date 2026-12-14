@@ -59,6 +59,7 @@ from sports_analyst.plugins.nba_context import (
     zone_profile,
 )
 from sports_analyst.plugins.nba_lineups import reconstruct_lineups
+from sports_analyst.plugins.nba_possessions import OUTCOME_METRICS, possession_outcomes
 from sports_analyst.plugins.nba_segments import (
     DATE_SEGMENT_PREFIX,
     NBA_SEGMENTS,
@@ -411,6 +412,42 @@ METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
     "rebounds_per_100": ("Rebounds per 100 possessions", "Rebounding", "rebounding", ["player"],
                          "Rebounds per 100 team possessions while the player was on court (minutes-share estimate).", True),
     "plus_minus_per_game": ("Plus/minus per game", "Impact", "impact", ["player"], "Average recorded box-score plus/minus.", True),
+    "steals_per_36": ("Steals per 36 minutes", "Defensive events", "defense", ["player"],
+                      "Recorded steals per 36 minutes played.", True),
+    "blocks_per_36": ("Blocks per 36 minutes", "Defensive events", "defense", ["player"],
+                      "Recorded blocks per 36 minutes played.", True),
+    "defensive_rebounds_per_36": ("Defensive rebounds per 36 minutes", "Defensive events", "defense", ["player"],
+                                  "Recorded defensive rebounds per 36 minutes played.", True),
+    "fouls_per_36": ("Personal fouls per 36 minutes", "Defensive discipline", "defense", ["player"],
+                     "Recorded personal fouls per 36 minutes played.", False),
+    "steals_per_100": ("Steals per 100 possessions", "Defensive events", "defense", ["player"],
+                       "Steals per 100 team possessions while the player was on court (minutes-share estimate).", True),
+    "blocks_per_100": ("Blocks per 100 possessions", "Defensive events", "defense", ["player"],
+                       "Blocks per 100 team possessions while the player was on court (minutes-share estimate).", True),
+    "defensive_rebounds_per_100": ("Defensive rebounds per 100 possessions", "Defensive events", "defense", ["player"],
+                                   "Defensive rebounds per 100 team possessions while on court (minutes-share estimate).", True),
+    "fouls_per_100": ("Personal fouls per 100 possessions", "Defensive discipline", "defense", ["player"],
+                      "Personal fouls per 100 team possessions while on court (minutes-share estimate).", False),
+    "on_court_defensive_rating": ("On-court defensive rating", "On-court defense", "defense", ["player"],
+                                  "Points allowed per 100 possessions by the five-player units the player was part of.", False),
+    "published_points_per_game": ("Published points per game", "Published season", "published", ["team", "player"],
+                                  "ESPN's published season scoring average.", True),
+    "published_rebounds_per_game": ("Published rebounds per game", "Published season", "published", ["team", "player"],
+                                    "ESPN's published season rebounding average.", True),
+    "published_assists_per_game": ("Published assists per game", "Published season", "published", ["team", "player"],
+                                   "ESPN's published season assist average.", True),
+    "published_steals_per_game": ("Published steals per game", "Published season", "published", ["team", "player"],
+                                  "ESPN's published season steal average.", True),
+    "published_blocks_per_game": ("Published blocks per game", "Published season", "published", ["team", "player"],
+                                  "ESPN's published season block average.", True),
+    "published_field_goal_pct": ("Published field-goal percentage", "Published season", "published", ["team", "player"],
+                                 "ESPN's published season field-goal percentage.", True),
+    "published_three_point_pct": ("Published three-point percentage", "Published season", "published", ["team", "player"],
+                                  "ESPN's published season three-point percentage.", True),
+    "published_minutes_per_game": ("Published minutes per game", "Published season", "published", ["player"],
+                                   "ESPN's published season minutes average.", None),
+    "published_games_played": ("Published games played", "Published season", "published", ["team", "player"],
+                               "Games played in ESPN's published season statistics.", None),
     "lineup_net_rating": (
         "Lineup net rating",
         "Lineups",
@@ -452,7 +489,10 @@ PLAYER_DOMAIN_ACTIVITY = {
 
 DEFAULTS = {
     "offense": ["points_per_game", "offensive_rating", "effective_fg_pct", "turnover_rate"],
-    "defense": ["defensive_rating", "opponent_effective_fg_pct", "forced_turnover_rate", "win_pct"],
+    "defense": ["defensive_rating", "opponent_effective_fg_pct", "forced_turnover_rate", "win_pct",
+                "steals_per_36", "blocks_per_36", "defensive_rebounds_per_36", "fouls_per_36", "on_court_defensive_rating"],
+    "published": ["published_points_per_game", "published_rebounds_per_game", "published_assists_per_game",
+                  "published_field_goal_pct"],
     "shooting": ["effective_fg_pct", "true_shooting_pct", "three_point_rate"],
     "playmaking": ["assists_per_game", "assist_turnover_ratio"],
     "rebounding": ["rebounds_per_game", "offensive_rebounds_per_game"],
@@ -465,7 +505,8 @@ DEFAULTS = {
 
 DOMAINS = [
     {"value": "offense", "label": "Offense", "description": "Team scoring, efficiency, and pace.", "subject_type": "team"},
-    {"value": "defense", "label": "Defense", "description": "Opponent scoring and defensive efficiency.", "subject_type": "team"},
+    {"value": "defense", "label": "Defense", "subject_type": "both",
+     "description": "Team: opponent scoring and defensive efficiency. Player: steals, blocks, defensive boards, fouls and on-court rating."},
     {"value": "scoring", "label": "Scoring", "description": "Player scoring volume and efficiency.", "subject_type": "player"},
     {"value": "shooting", "label": "Shooting", "description": "Shot efficiency and three-point mix.", "subject_type": "both"},
     {"value": "playmaking", "label": "Playmaking", "description": "Assists and ball distribution.", "subject_type": "both"},
@@ -474,6 +515,8 @@ DOMAINS = [
     {"value": "usage", "label": "Usage", "description": "Player minutes and offensive involvement.", "subject_type": "player"},
     {"value": "impact", "label": "Impact", "description": "Box plus/minus and lineup context.", "subject_type": "player"},
     {"value": "lineups", "label": "Lineups", "description": "Five-player-unit performance.", "subject_type": "both"},
+    {"value": "published", "label": "Published season", "subject_type": "both",
+     "description": "ESPN's published season statistics, for full-season comparisons only."},
 ]
 SPLIT_DIMENSIONS = {
     "home_away": ("Home / away", "Compare venue context."),
@@ -487,7 +530,23 @@ SPLIT_DIMENSIONS = {
 DEFAULT_SPLITS = ["home_away", "rest"]
 DEFAULT_SPLITS_BY_DOMAIN = {"shooting": ["home_away", "rest", "score_state"], "scoring": ["home_away", "rest", "score_state"],
                             "defense": ["home_away", "rest", "score_state"]}
-PER_100 = {"points_per_100": "points", "assists_per_100": "assists", "rebounds_per_100": "rebounds"}
+PER_100 = {"points_per_100": "points", "assists_per_100": "assists", "rebounds_per_100": "rebounds",
+           "steals_per_100": "steals", "blocks_per_100": "blocks", "defensive_rebounds_per_100": "defensive_rebounds",
+           "fouls_per_100": "fouls"}
+PER_36 = {"steals_per_36": "steals", "blocks_per_36": "blocks", "defensive_rebounds_per_36": "defensive_rebounds",
+          "fouls_per_36": "fouls"}
+# ESPN publishes season statistics in long format: one (category, stat_name, value) row per statistic.
+PUBLISHED_STATS = {
+    "published_points_per_game": {"player": ("averages", "avgPoints"), "team": ("offensive", "avgPoints")},
+    "published_rebounds_per_game": {"player": ("averages", "avgRebounds"), "team": ("general", "avgRebounds")},
+    "published_assists_per_game": {"player": ("averages", "avgAssists"), "team": ("offensive", "avgAssists")},
+    "published_steals_per_game": {"player": ("averages", "avgSteals"), "team": ("defensive", "avgSteals")},
+    "published_blocks_per_game": {"player": ("averages", "avgBlocks"), "team": ("defensive", "avgBlocks")},
+    "published_field_goal_pct": {"player": ("averages", "fieldGoalPct"), "team": ("offensive", "fieldGoalPct")},
+    "published_three_point_pct": {"player": ("averages", "threePointFieldGoalPct"), "team": ("offensive", "threePointFieldGoalPct")},
+    "published_minutes_per_game": {"player": ("averages", "avgMinutes")},
+    "published_games_played": {"player": ("averages", "gamesPlayed"), "team": ("general", "gamesPlayed")},
+}
 OPPONENT_METRICS = {"opponent_effective_fg_pct", "forced_turnover_rate", "opponent_free_throw_rate",
                     "offensive_rebound_pct", "defensive_rebound_pct"}
 
@@ -633,6 +692,12 @@ def _metric(frame: pl.DataFrame, name: str, subject_type: str) -> float | None:
         player = total["field_goals_attempted"] + 0.44 * total["free_throws_attempted"] + total["turnovers"]
         team = total["tm_field_goals_attempted"] + 0.44 * total["tm_free_throws_attempted"] + total["tm_turnovers"]
         return 100 * player * (total["tm_minutes"] / 5) / (total["minutes"] * team) if total["minutes"] and team else None
+    if name in PER_36:
+        rows = _complete(frame, [PER_36[name], "minutes"])
+        if rows is None or rows.is_empty():
+            return None
+        minutes = _sum(rows, "minutes") or 0
+        return 36 * (_sum(rows, PER_36[name]) or 0) / minutes if minutes else None
     if name in PER_100:
         rows = _complete(frame, [PER_100[name], "minutes", "tm_minutes", "tm_possessions"])
         if rows is None or rows.is_empty():
@@ -745,6 +810,16 @@ def _effective_segment(segment: str, season_type: str) -> str:
 
 
 def _metric_unit(metric: str) -> str:
+    if metric in PER_36:
+        return "per 36 minutes"
+    if metric in {"published_field_goal_pct", "published_three_point_pct"}:
+        return "rate"
+    if metric == "published_games_played":
+        return "games"
+    if metric.startswith("published_"):
+        return "per game"
+    if metric == "on_court_defensive_rating":
+        return "per 100 possessions"
     if metric == "usage_rate":
         return "percent of team possessions"
     if metric.startswith("lineup_") or metric in PER_100 or metric in {"offensive_rating", "defensive_rating", "net_rating"}:
@@ -804,6 +879,91 @@ def _difference_interval(baseline: list[float], comparison: list[float]) -> tupl
     delta = statistics.mean(comparison) - statistics.mean(baseline)
     standard_error = math.sqrt(statistics.variance(baseline) / len(baseline) + statistics.variance(comparison) / len(comparison))
     return delta - 1.96 * standard_error, delta + 1.96 * standard_error
+
+
+PUBLISHED_PERCENTAGES = {"published_field_goal_pct", "published_three_point_pct"}
+POSSESSION_DOMAINS = {"offense", "defense", "turnovers", "rebounding"}
+
+
+def _published_rows(supplemental: dict[str, dict[int, pl.DataFrame]], season: int, subject: Any) -> pl.DataFrame:
+    """The subject's rows from ESPN's published season statistics (long format: one row per statistic)."""
+    if subject.type == "team":
+        frame = supplemental.get("team_season_stats", {}).get(season, pl.DataFrame())
+        if frame.is_empty():
+            return frame
+        columns = tuple(column for column in ("team_abbreviation", "team_slug", "team_id") if column in frame.columns)
+        return filter_team(frame, subject.id, columns) if columns else frame.head(0)
+    frame = supplemental.get("player_season_stats", {}).get(season, pl.DataFrame())
+    column = next((name for name in ("athlete_id", "player_id") if name in frame.columns), None)
+    if frame.is_empty() or column is None:
+        return frame.head(0)
+    return frame.filter(pl.col(column).cast(pl.String).map_elements(identifier, return_dtype=pl.String) == identifier(subject.id))
+
+
+def _published_value(rows: pl.DataFrame, metric: str, subject_type: str) -> float | None:
+    """A published statistic exactly as ESPN recorded it; a statistic ESPN did not record stays missing."""
+    key = PUBLISHED_STATS.get(metric, {}).get(subject_type)
+    if key is None or rows.is_empty() or not {"category", "stat_name", "value"} <= set(rows.columns):
+        return None
+    values = (rows.filter((pl.col("category").cast(pl.String) == key[0]) & (pl.col("stat_name").cast(pl.String) == key[1]))
+              .get_column("value").cast(pl.Float64, strict=False).drop_nulls())
+    if values.is_empty():
+        return None
+    value = float(values[0])
+    # ESPN records percentages on a 0-100 scale; reports use rates.
+    return value / 100 if metric in PUBLISHED_PERCENTAGES else value
+
+
+def _published_games(rows: pl.DataFrame, subject_type: str) -> int:
+    games = _published_value(rows, "published_games_played", subject_type)
+    return int(games) if games is not None else 0
+
+
+def _opponent_adjusted_ratings(subject_frame: pl.DataFrame, league: dict[str, pl.DataFrame],
+                               opponent_col: str) -> dict[str, Any] | None:
+    """Leave-one-game-out opponent adjustment of a team's offensive and defensive ratings.
+
+    Each game's rating moves by how far the opponent's rating, measured without that game, sits from the
+    league average; games are weighted by their estimated possessions.
+    """
+    if "game_id" not in subject_frame.columns or opponent_col not in subject_frame.columns:
+        return None
+    averages = {}
+    for side in ("offensive_rating", "defensive_rating"):
+        values = [value for frame in league.values() if (value := _metric(frame, side, "team")) is not None]
+        if not values:
+            return None
+        averages[side] = statistics.mean(values)
+    totals = {"possessions": 0.0, "offense": 0.0, "defense": 0.0, "raw_offense": 0.0, "raw_defense": 0.0}
+    games = 0
+    for row in subject_frame.partition_by("game_id", maintain_order=True):
+        opponent = canonical_nba_team(row[0, opponent_col])
+        game = str(row[0, "game_id"])
+        possessions = _possessions(row)
+        offense, defense = _metric(row, "offensive_rating", "team"), _metric(row, "defensive_rating", "team")
+        if opponent not in league or not possessions or offense is None or defense is None:
+            continue
+        others = league[opponent].filter(pl.col("game_id").cast(pl.String) != game)
+        opponent_defense = _metric(others, "defensive_rating", "team")
+        opponent_offense = _metric(others, "offensive_rating", "team")
+        if opponent_defense is None or opponent_offense is None:
+            continue
+        games += 1
+        totals["possessions"] += possessions
+        totals["raw_offense"] += possessions * offense
+        totals["raw_defense"] += possessions * defense
+        # A tougher defense (lower rating) than average raises the adjusted offense, and vice versa.
+        totals["offense"] += possessions * (offense - (opponent_defense - averages["defensive_rating"]))
+        totals["defense"] += possessions * (defense - (opponent_offense - averages["offensive_rating"]))
+    if not games or not totals["possessions"]:
+        return None
+    weight = totals["possessions"]
+    adjusted_offense, adjusted_defense = totals["offense"] / weight, totals["defense"] / weight
+    return {"games": games, "possessions": round(weight, 1),
+            "opponent_adjusted_offensive_rating": adjusted_offense,
+            "opponent_adjusted_defensive_rating": adjusted_defense,
+            "opponent_adjusted_net_rating": adjusted_offense - adjusted_defense,
+            "raw_offensive_rating": totals["raw_offense"] / weight, "raw_defensive_rating": totals["raw_defense"] / weight}
 
 
 class NBAPlugin:
@@ -871,6 +1031,11 @@ class NBAPlugin:
             selected.update({"lineups", "lineups_v3", "possessions_v3", "player_boxscores"})
         if request.subject and request.subject.type == "player":
             selected.update({"player_crosswalk", "player_core"})
+            if request.analysis_domain == "defense":
+                # On-court defensive rating reads five-player units, published or rebuilt from play-by-play.
+                selected.update({"lineups", "lineups_v3", "possessions_v3", "player_boxscores"})
+        if request.analysis_domain == "published" or any(metric in PUBLISHED_STATS for metric in request.metrics):
+            selected.add("team_season_stats" if request.subject is None or request.subject.type == "team" else "player_season_stats")
         return selected
 
     def tools(self) -> list[ToolDefinition]:
@@ -889,10 +1054,12 @@ class NBAPlugin:
                                           "score state and clutch time from field-goal attempts, with minimum samples."),
             ("decompose_metric_change", "Split the change in points per field-goal attempt into shot mix and shot-making by "
                                         "zone; the parts reconcile exactly."),
-            ("adjust_for_opponents", "Describe the strength of the opponents faced in each window versus the league average."),
+            ("adjust_for_opponents", "Describe the strength of the opponents faced in each window versus the league average, and "
+                                     "estimate opponent-adjusted team ratings with a leave-one-game-out adjustment."),
             ("compare_shot_profiles", "Zone shares and zone FG% on field-goal attempts (free throws excluded), using NBA Stats "
                                       "recorded distances when they cover every game."),
-            ("compare_possession_outcomes", "Compare scoring, turnover, transition, and second-chance possessions."),
+            ("compare_possession_outcomes", "Estimate possessions from the order of play-by-play events and compare the share "
+                                            "ending in a score or turnover, transition and second-chance possessions."),
             ("compare_player_usage", "Compare player minutes, usage rate, offensive involvement, assists and turnovers."),
             ("analyze_lineup_performance", "Rank five-player units by possessions and net rating, from the NBA Stats aggregate or "
                                            "rebuilt from play-by-play substitutions for any segment."),
@@ -1006,12 +1173,20 @@ class NBAPlugin:
             "defensive_rebound_pct": "DRB / (DRB + opponent ORB)",
             "pace": "estimated possessions / games",
             "turnover_rate": "TOV (including team turnovers for teams) / estimated possessions",
+            **{name: f"36 × {column.replace('_', ' ')} / minutes" for name, column in PER_36.items()},
+            **{name: f"100 × {column.replace('_', ' ')} / Σ(team possessions × minutes / (team minutes / 5))"
+               for name, column in PER_100.items() if name not in {"points_per_100", "assists_per_100", "rebounds_per_100"}},
+            "on_court_defensive_rating": "Σ(unit defensive rating × unit possessions) / Σ unit possessions, over units including the player",
+            **{name: f"ESPN published {stats.get('player', stats.get('team'))[1]}" for name, stats in PUBLISHED_STATS.items()},
         }
         limitations = ["Estimated possessions = FGA − ORB + TOV + 0.44 × FTA, averaged with the opponent's estimate when "
                        "the opponent's box-score row is recorded."]
         if normalized in OPPONENT_METRICS:
             limitations.append("Games without a recorded opponent box-score row are excluded from this metric, not counted as zero.")
-        if "player" in _subjects:
+        if normalized in PUBLISHED_STATS:
+            limitations = ["ESPN's own season figure, compared only across full seasons; a statistic ESPN did not publish stays "
+                           "missing.", "A player's published figures cover every team the player appeared for that season."]
+        elif "player" in _subjects:
             limitations.append("Player per-game rates count only games the player appeared in; did-not-play rows are excluded.")
         return MetricDefinition(
             value=normalized,
@@ -1123,6 +1298,11 @@ class NBAPlugin:
             ),
         ]
         planned_metrics = self._selected_metrics(request)
+        if all(metric in PUBLISHED_STATS for metric in planned_metrics):
+            # Published season statistics are season totals: no games, splits or league ranks are rebuilt from them.
+            payload = {"sport": self.sport_id, "question": request.question, "scope": request.scope.model_dump(),
+                       "subject": request.subject.model_dump() if request.subject else None}
+            return AnalysisPlan(plan_id=stable_id("plan", payload), question=request.question, scope=request.scope, calls=calls)
         lineup_analysis = request.analysis_domain in {"lineups", "impact"} and any(metric.startswith("lineup_") for metric in planned_metrics)
         if not lineup_analysis:
             calls.extend(
@@ -1146,9 +1326,13 @@ class NBAPlugin:
             calls.extend(
                 [
                     PlannedToolCall(tool="benchmark_against_league", arguments={}, purpose="Place the result in league context."),
-                    PlannedToolCall(tool="adjust_for_opponents", arguments={}, purpose="Describe the opponents faced in each window."),
+                    PlannedToolCall(tool="adjust_for_opponents", arguments={},
+                                    purpose="Describe the opponents faced and estimate opponent-adjusted ratings."),
                 ]
             )
+            if request.analysis_domain in POSSESSION_DOMAINS:
+                calls.append(PlannedToolCall(tool="compare_possession_outcomes", arguments={},
+                                             purpose="Compare how possessions ended, estimated from play-by-play."))
         payload = {
             "sport": self.sport_id,
             "question": request.question,
@@ -1173,6 +1357,15 @@ class NBAPlugin:
                                  f"and {window.end_date or 'the season end'} for the {name} window")
 
     @staticmethod
+    def _validate_published_scope(request: AnalysisRequest) -> None:
+        """Published season statistics are whole-season figures: they cannot be cut to segments or dates."""
+        scope = request.scope
+        if scope.comparison_design not in {"full_seasons", "head_to_head"} or any(
+                window.start_date or window.end_date or (window.segment or "full_season") != "full_season"
+                for window in (scope.baseline, scope.comparison)):
+            raise ValueError("Published season statistics require full-season comparisons without segments or date filters")
+
+    @staticmethod
     def _selected_metrics(request: AnalysisRequest) -> list[str]:
         """Requested metrics, or the domain defaults this subject type can measure (turnover rate is team-only)."""
         if request.metrics:
@@ -1186,6 +1379,8 @@ class NBAPlugin:
         unknown = sorted(set(request.splits) - set(SPLIT_DIMENSIONS))
         if unknown:
             raise ValueError(f"unsupported NBA split dimensions: {unknown}")
+        if request.analysis_domain == "defense" and request.subject and request.subject.type == "player":
+            return list(request.splits) or DEFAULT_SPLITS  # a player's own shots say nothing about their defense
         return list(request.splits) or DEFAULT_SPLITS_BY_DOMAIN.get(request.analysis_domain, DEFAULT_SPLITS)
 
     @staticmethod
@@ -1251,12 +1446,15 @@ class NBAPlugin:
         baseline_segment = _window_segment(request.scope.baseline)
         comparison_segment = _window_segment(request.scope.comparison)
         self._validate_date_windows(request, supplemental)
+        selected_metrics = self._selected_metrics(request)
+        published_only = all(name in PUBLISHED_STATS for name in selected_metrics)
+        if any(name in PUBLISHED_STATS for name in selected_metrics):
+            self._validate_published_scope(request)
         baseline = self._window_frame(request, request.scope.baseline.season, baseline_segment, supplemental)
         comparison = self._window_frame(request, request.scope.comparison.season, comparison_segment, supplemental)
-        if baseline.is_empty() or comparison.is_empty():
+        if (baseline.is_empty() or comparison.is_empty()) and not published_only:
             raise ValueError("each NBA comparison window requires synced box scores and at least one qualifying game")
         subject_type = subject.type
-        selected_metrics = self._selected_metrics(request)
         unknown = sorted(set(selected_metrics) - set(METRICS))
         if unknown:
             raise ValueError(f"unsupported NBA metrics: {unknown}")
@@ -1272,6 +1470,40 @@ class NBAPlugin:
         all_manifests = list(manifests.values()) + [
             manifest for per_season in supplemental_manifests.values() for manifest in per_season.values()
         ]
+        extra_caveats: list[str] = []
+        on_court: list[pl.DataFrame] | None = None
+        if subject_type == "player" and "on_court_defensive_rating" in selected_metrics:
+            try:
+                on_court, on_court_source = self._lineup_windows(
+                    request, datasets, supplemental,
+                    [(request.scope.baseline.season, baseline_segment), (request.scope.comparison.season, comparison_segment)])
+            except ValueError:
+                extra_caveats.append("On-court defensive rating needs the NBA Stats lineup package or play-by-play with box-score "
+                                     "starters for both windows; it was omitted.")
+            else:
+                if on_court_source["source"] != "nba_stats_lineups":
+                    extra_caveats.append(
+                        f"On-court units were rebuilt from play-by-play substitutions; {on_court_source['resolved_share']:.0%} of "
+                        "periods resolved a full five for both teams, and unresolved periods are excluded.")
+        published = ({season: _published_rows(supplemental, season, subject)
+                      for season in {request.scope.baseline.season, request.scope.comparison.season}}
+                     if any(name in PUBLISHED_STATS for name in selected_metrics) else {})
+
+        def window_value(frame: pl.DataFrame, index: int, season: int, metric: str) -> float | None:
+            if metric in PUBLISHED_STATS:
+                return _published_value(published[season], metric, subject_type)
+            if metric == "on_court_defensive_rating":
+                return _metric(on_court[index], "lineup_def_rating", "team") if on_court else None
+            return _metric(frame, metric, subject_type)
+
+        def window_sample(frame: pl.DataFrame, index: int, season: int, metric: str) -> int:
+            if metric in PUBLISHED_STATS:
+                return _published_games(published[season], subject_type)
+            if metric == "on_court_defensive_rating" and on_court:
+                weight = next((column for column in ("poss", "min") if column in on_court[index].columns), None)
+                return int(_sum(on_court[index], weight) or 0) if weight else on_court[index].height
+            return _sample_size(frame, metric)
+
         started_at, started = datetime.now(UTC), perf_counter()
         parameters = {
             "sport": self.sport_id,
@@ -1283,15 +1515,29 @@ class NBAPlugin:
         execution_id = stable_id("execution", {"tool": "compare_time_windows", **parameters})
         aggregate: list[AggregateEvidence] = []
         for metric_name in selected_metrics:
-            baseline_value = _metric(baseline, metric_name, subject_type)
-            comparison_value = _metric(comparison, metric_name, subject_type)
+            baseline_value = window_value(baseline, 0, request.scope.baseline.season, metric_name)
+            comparison_value = window_value(comparison, 1, request.scope.comparison.season, metric_name)
             if baseline_value is None or comparison_value is None:
                 continue
             payload = {**parameters, "metric": metric_name, "baseline_value": baseline_value, "comparison_value": comparison_value}
-            low, high = _difference_interval(
+            season_figure = metric_name in PUBLISHED_STATS or metric_name == "on_court_defensive_rating"
+            low, high = (None, None) if season_figure else _difference_interval(
                 _metric_game_values(baseline, metric_name, subject_type),
                 _metric_game_values(comparison, metric_name, subject_type),
             )
+            if metric_name in PUBLISHED_STATS:
+                metric_caveats = ["ESPN's published season figure, kept separate from box-score rebuilds; it has no game-level "
+                                  "interval and is not split by segment."]
+                if subject_type == "player":
+                    metric_caveats.append("A player's published season figures cover every team the player appeared for that season.")
+            elif metric_name == "on_court_defensive_rating":
+                metric_caveats = ["Possession-weighted defensive rating of the five-player units the player was part of: an on-court "
+                                  "association shared with four teammates, not individual defense."]
+            elif metric_name.startswith("lineup_"):
+                metric_caveats = ["Lineup ratings are possession-weighted associations for canonical five-player units."]
+            else:
+                metric_caveats = ["The interval is a descriptive normal approximation over games, not a causal estimate."
+                                  if low is not None else "The sample does not support a game-level uncertainty interval."]
             aggregate.append(
                 AggregateEvidence(
                     evidence_id=stable_id("evidence", payload),
@@ -1301,26 +1547,23 @@ class NBAPlugin:
                     baseline_value=round(baseline_value, 6),
                     comparison_value=round(comparison_value, 6),
                     unit=_metric_unit(metric_name),
-                    sample_size=_sample_size(comparison, metric_name),
-                    context={"baseline_sample": _sample_size(baseline, metric_name),
-                             "comparison_sample": _sample_size(comparison, metric_name),
-                             "sample_definition": "Metric-specific sample; consult definition before interpreting its unit."},
+                    sample_size=window_sample(comparison, 1, request.scope.comparison.season, metric_name),
+                    context={"baseline_sample": window_sample(baseline, 0, request.scope.baseline.season, metric_name),
+                             "comparison_sample": window_sample(comparison, 1, request.scope.comparison.season, metric_name),
+                             "sample_definition": ("published games played" if metric_name in PUBLISHED_STATS
+                                                   else "on-court possessions" if metric_name == "on_court_defensive_rating"
+                                                   else "Metric-specific sample; consult definition before interpreting its unit."),
+                             **({"source": "espn_published_season_stats"} if metric_name in PUBLISHED_STATS else {})},
                     confidence_low=round(low, 4) if low is not None else None,
                     confidence_high=round(high, 4) if high is not None else None,
                     row_set_sha256=_sha(payload),
                     dataset_manifest_ids=[item.manifest_id for item in all_manifests],
                     tool_execution_id=execution_id,
-                    caveats=(
-                        ["Lineup ratings are possession-weighted associations for canonical five-player units."]
-                        if metric_name.startswith("lineup_")
-                        else [
-                            "The interval is a descriptive normal approximation over games, not a causal estimate."
-                            if low is not None
-                            else "The sample does not support a game-level uncertainty interval."
-                        ]
-                    ),
+                    caveats=metric_caveats,
                 )
             )
+        if not aggregate and published_only:
+            raise ValueError("ESPN's published season statistics do not record the selected metrics for this subject in both seasons")
         if not aggregate:
             raise ValueError("the selected NBA metrics are unavailable in the synced datasets")
         execution = ToolExecutionRecord(
@@ -1399,6 +1642,26 @@ class NBAPlugin:
             for season in request.scope.included_seasons:
                 frames: dict[bool, pl.DataFrame | None] = {}
                 for item in aggregate:
+                    if item.metric == "on_court_defensive_rating":
+                        continue
+                    if item.metric in PUBLISHED_STATS:
+                        rows = _published_rows(supplemental, season, subject)
+                        value, sample = _published_value(rows, item.metric, subject_type), _published_games(rows, subject_type)
+                        if value is None:
+                            continue
+                        season_label = f"{season - 1}–{str(season)[-2:]}"
+                        payload = {"tool": "analyze_season_trends", **season_parameters, "season": season, "metric": item.metric}
+                        seasonal_evidence.append(AggregateEvidence(
+                            evidence_id=stable_id("evidence", payload), metric=f"seasonal_{item.metric}",
+                            label=f"{season} · {item.label}", value=round(value, 6), unit=item.unit, sample_size=sample,
+                            row_set_sha256=_sha(payload), tool_execution_id=season_execution_id,
+                            dataset_manifest_ids=[manifest.manifest_id for manifest in all_manifests if manifest.season in {season, 0}],
+                            context={"season": season, "season_label": season_label, "metric": item.metric,
+                                     "sample_definition": "published games played", "source": "espn_published_season_stats"}))
+                        if item.metric == primary.metric:
+                            trend_values.append({"series": primary.label, "season": season, "season_label": season_label,
+                                                 "value": value})
+                        continue
                     lineup = item.metric.startswith("lineup_")
                     if lineup not in frames:
                         try:
@@ -1466,15 +1729,16 @@ class NBAPlugin:
             aggregate.extend(lineup_evidence)
             executions.append(lineup_execution)
             charts.append(lineup_chart)
-        else:
+        elif box_metrics := [name for name in selected_metrics
+                             if name not in PUBLISHED_STATS and name != "on_court_defensive_rating"]:
             diagnostic_evidence, diagnostic_executions, diagnostic_charts = self._game_and_league_analysis(
-                request, baseline, comparison, supplemental, all_manifests, selected_metrics[0], selected_metrics
+                request, baseline, comparison, supplemental, all_manifests, box_metrics[0], box_metrics
             )
             aggregate.extend(diagnostic_evidence)
             executions.extend(diagnostic_executions)
             charts.extend(diagnostic_charts)
             split_evidence, split_execution = self._situational_split_analysis(
-                request, baseline, comparison, datasets, supplemental, all_manifests, selected_metrics[0], selected_splits
+                request, baseline, comparison, datasets, supplemental, all_manifests, box_metrics[0], selected_splits
             )
             aggregate.extend(split_evidence)
             executions.append(split_execution)
@@ -1487,6 +1751,12 @@ class NBAPlugin:
                 aggregate.extend(shot_evidence)
                 executions.extend(shot_executions)
                 charts.extend(shot_charts)
+            if subject.type == "team" and request.analysis_domain in POSSESSION_DOMAINS:
+                possession_result = self._possession_outcome_analysis(request, baseline, comparison, datasets, all_manifests)
+                if possession_result:
+                    aggregate.extend(possession_result[0])
+                    executions.append(possession_result[1])
+                    charts.append(possession_result[2])
         caveats = [
             "SportsDataverse bulk releases are authoritative for this investigation; live NBA Stats data is optional.",
             "Detailed segments are shown only when schedule labels or reviewed milestone dates resolve them.",
@@ -1500,7 +1770,65 @@ class NBAPlugin:
                 "a full five for both teams, and unresolved periods are excluded.")
         if any(item.partition_key for item in all_manifests):
             caveats.append("League ranks require a full-league download and are omitted for team-scoped data.")
+        caveats.extend(extra_caveats)
+        if published:
+            caveats.append("Published season statistics are ESPN's own season figures; they are compared only across full seasons "
+                           "and are not rebuilt from or mixed with box-score totals.")
         return NBAAnalysisResult(aggregate, plays, charts, executions, caveats)
+
+    def _possession_outcome_analysis(
+            self,
+            request: AnalysisRequest,
+            baseline: pl.DataFrame,
+            comparison: pl.DataFrame,
+            datasets: dict[int, pl.DataFrame],
+            manifests: list[DatasetManifest],
+    ) -> tuple[list[AggregateEvidence], ToolExecutionRecord, ChartArtifact] | None:
+        """How the subject's possessions (team defense: the opponents' possessions) ended in each window."""
+        started_at, started = datetime.now(UTC), perf_counter()
+        team = canonical_nba_team(request.subject.id) or str(request.subject.id)
+        side = "defense" if request.analysis_domain == "defense" else "offense"
+        results = []
+        for window, frame in ((request.scope.baseline, baseline), (request.scope.comparison, comparison)):
+            game_ids = ({str(value) for value in frame.get_column("game_id").drop_nulls().to_list()}
+                        if "game_id" in frame.columns else set())
+            results.append(possession_outcomes(datasets.get(window.season, pl.DataFrame()), game_ids, team, side))
+        before, after = results
+        if before is None or after is None:
+            return None
+        manifest_ids = [item.manifest_id for item in manifests]
+        params = {"team": team, "side": side, "windows": [request.scope.baseline.model_dump(), request.scope.comparison.model_dump()],
+                  "transition_seconds": 8, "estimator": "play-by-play-event-order-v1"}
+        execution_id = stable_id("execution", {"tool": "compare_possession_outcomes", **params})
+        whose = "Opponent possessions" if side == "defense" else "Possessions"
+        evidence = []
+        for metric, (label, unit) in OUTCOME_METRICS.items():
+            payload = {**params, "metric": metric, "baseline": before[metric], "comparison": after[metric]}
+            evidence.append(AggregateEvidence(
+                evidence_id=stable_id("evidence", payload), metric=f"{'opponent_' if side == 'defense' else ''}{metric}",
+                label=f"{label} (opponent possessions)" if side == "defense" else label,
+                value=round(after[metric] - before[metric], 6), baseline_value=round(before[metric], 6),
+                comparison_value=round(after[metric], 6), unit=unit, sample_size=after["possessions"],
+                row_set_sha256=_sha(payload), dataset_manifest_ids=manifest_ids, tool_execution_id=execution_id,
+                context={"baseline_possessions": before["possessions"], "comparison_possessions": after["possessions"],
+                         "baseline_games": before["games"], "comparison_games": after["games"], "side": side,
+                         "sample_definition": "possessions estimated from play-by-play event order"},
+                caveats=["Possessions are estimated from the order of recorded play-by-play events, not an official possession "
+                         "log; transition means a live-ball start (defensive rebound or steal) with a shot, score or turnover "
+                         "within 8 seconds."]))
+        rows = [{"metric": item.label, "window": window, "value": value, "unit": item.unit}
+                for item in evidence if item.unit == "rate"
+                for window, value in (("Baseline", item.baseline_value), ("Comparison", item.comparison_value))]
+        chart = ChartArtifact(
+            chart_id=stable_id("chart", {**params, "view": "possession-outcomes"}),
+            title=f"{whose}: how they ended",
+            specification=metric_row_comparison_spec(rows, series_field="window", series_order=("Baseline", "Comparison")),
+            evidence_ids=[item.evidence_id for item in evidence])
+        execution = ToolExecutionRecord(
+            execution_id=execution_id, tool="compare_possession_outcomes", parameters=params, started_at=started_at,
+            duration_ms=int((perf_counter() - started) * 1000), result_sha256=_sha([item.model_dump(mode="json") for item in evidence]),
+            dataset_manifest_ids=manifest_ids)
+        return evidence, execution, chart
 
     @staticmethod
     def _player_usage_analysis(
@@ -2025,6 +2353,40 @@ class NBAPlugin:
                 dataset_manifest_ids=manifest_ids,
             )
         )
+        adjusted = {}
+        for name, window in (("baseline", request.scope.baseline), ("comparison", request.scope.comparison)):
+            subject_frame = comparison if name == "comparison" else self._window_frame(
+                request, window.season, _window_segment(window), supplemental)
+            adjusted[name] = _opponent_adjusted_ratings(subject_frame, leagues[name], opponent_col) if leagues[name] else None
+        if adjusted["baseline"] and adjusted["comparison"]:
+            before, after = adjusted["baseline"], adjusted["comparison"]
+            adjustment_params = {"method": "leave-one-game-out", "team": target, "games": [before["games"], after["games"]],
+                                 "windows": [request.scope.baseline.model_dump(), request.scope.comparison.model_dump()]}
+            adjustment_id = stable_id("execution", {"tool": "adjust_for_opponents", **adjustment_params})
+            labels = {"opponent_adjusted_offensive_rating": ("Opponent-adjusted offensive rating (estimate)", "raw_offensive_rating"),
+                      "opponent_adjusted_defensive_rating": ("Opponent-adjusted defensive rating (estimate)", "raw_defensive_rating"),
+                      "opponent_adjusted_net_rating": ("Opponent-adjusted net rating (estimate)", None)}
+            adjusted_evidence = []
+            for metric, (label, raw) in labels.items():
+                payload = {**adjustment_params, "metric": metric, "baseline": before[metric], "comparison": after[metric]}
+                adjusted_evidence.append(AggregateEvidence(
+                    evidence_id=stable_id("evidence", payload), metric=metric, label=label,
+                    value=round(after[metric] - before[metric], 6), baseline_value=round(before[metric], 6),
+                    comparison_value=round(after[metric], 6), unit="points per 100 possessions", sample_size=after["games"],
+                    row_set_sha256=_sha(payload), dataset_manifest_ids=manifest_ids, tool_execution_id=adjustment_id,
+                    context={"method": "leave-one-game-out", "estimate": True,
+                             "baseline_games": before["games"], "comparison_games": after["games"],
+                             "baseline_possessions": before["possessions"], "comparison_possessions": after["possessions"],
+                             **({"baseline_unadjusted": round(before[raw], 6), "comparison_unadjusted": round(after[raw], 6)}
+                                if raw else {})},
+                    caveats=["Estimate: each game's rating is shifted by how far the opponent's rating, measured without that "
+                             "game, sits from the league average, weighted by possessions. One pass, no iteration; opponents' "
+                             "ratings still include their other games against this team."]))
+            evidence.extend(adjusted_evidence)
+            executions.append(ToolExecutionRecord(
+                execution_id=adjustment_id, tool="adjust_for_opponents", parameters=adjustment_params, started_at=started_at,
+                duration_ms=0, result_sha256=_sha([item.model_dump(mode="json") for item in adjusted_evidence]),
+                dataset_manifest_ids=manifest_ids))
         return evidence, executions
 
     def _situational_split_analysis(
@@ -2433,6 +2795,10 @@ class NBAPlugin:
                     outcome = 2.0 if "assist" in description else -2.0 if "turnover" in description else score_value * 0.25
                 elif request.analysis_domain == "rebounding":
                     outcome = 1.0 if "rebound" in description else 0.0
+                elif request.analysis_domain == "defense":
+                    # Player defense: a defensive board ends the opponent's possession; a personal foul helps the opponent.
+                    outcome = (1.0 if "defensive rebound" in f"{str(row.get('type_text') or '').lower()} {description}"
+                               else -1.0 if "foul" in description and "offensive" not in description else 0.0)
                 elif request.analysis_domain == "turnovers":
                     outcome = -2.0 if "turnover" in description else score_value * 0.25
                 else:

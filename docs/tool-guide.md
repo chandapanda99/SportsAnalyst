@@ -210,6 +210,18 @@ Team offensive and defensive ratings are points scored or allowed per 100 estima
 Player metrics cover scoring, shooting, playmaking, rebounding, a usage proxy, and plus/minus. Lineup ratings are possession-weighted when possession counts are present and
 minutes-weighted only as a fallback. The plugin selects advanced-measure rows, one preferred per-mode, the requested regular-season/playoff phase, and one row per group ID.
 
+Player defense reports steals, blocks, defensive rebounds and personal fouls per 36 minutes and per 100 possessions. Per-100 rates use the
+player's share of the team's estimated possessions (minutes / (team minutes / 5)). On-court defensive rating is the possession-weighted
+defensive rating of the five-player units the player was part of, from the NBA Stats lineup aggregate or units rebuilt from play-by-play;
+without either it is omitted with a caveat. It is an on-court association shared with four teammates, not individual defense. Player
+defense reports use venue and rest splits only, because a player's own shots do not describe their defense.
+
+The Published season domain reads ESPN's published season statistics (`player_season_stats`, `team_season_stats`): points, rebounds,
+assists, steals and blocks per game, field-goal and three-point percentage, games played and, for players, minutes per game. These are
+ESPN's own season figures. They are compared only across full seasons or head-to-head over full seasons, without segments or date filters,
+and are never rebuilt from or mixed with box-score totals. A statistic ESPN did not publish for a season stays missing rather than zero, and
+a player's published figures cover every team the player appeared for that season.
+
 Use `GET /api/sports/nba/options` and the metric-definition endpoint for the exact metrics currently exposed for each domain and subject type.
 
 Player domains are gated by recorded data. Player options carry `seasons_by_domain`, built from synced player box scores: scoring
@@ -230,14 +242,23 @@ centers and forwards on rebounding, guards on playmaking and wings on scoring, w
 |   Local/live-derived V3 possession/lineup enrichment   | Implemented when matching rows are registered; no V3 bulk release is currently advertised |
 |      `analyze_game_trends`, `rank_game_outliers`       | Executed for box-score analyses, with game variability and comparison-window extremes     |
 |               `benchmark_against_league`               | Executed for team analyses when the comparison release contains league rows               |
-|                 `adjust_for_opponents`                 | Executed as descriptive schedule context when opponent identities are available           |
+|                 `adjust_for_opponents`                 | Executed as descriptive schedule context when opponent identities are available, plus a leave-one-game-out opponent-adjusted offensive, defensive and net rating labelled as an estimate (full-league box scores) |
 |                `compare_shot_profiles`                 | Executed for shooting analyses from recorded play-by-play shot value/distance             |
 |                 `compare_player_usage`                 | Executed for player analyses to separate minutes/involvement from efficiency              |
 |              `analyze_lineup_performance`              | Executed with named units, minutes, possessions, ratings, contribution, and roster status |
 |              `analyze_situational_split`               | Executed for box-score analyses: venue, opponent and rest from box scores; quarter, score state and clutch from field-goal attempts |
 |               `decompose_metric_change`                | Executed for shooting analyses: the points-per-attempt change split into shot mix and shot-making by zone |
-|             `compare_possession_outcomes`              | Catalog surface pending validated normalized possession outcomes                          |
+|             `compare_possession_outcomes`              | Executed for team offense, defense, turnover and rebounding analyses from play-by-play event order: share of possessions ending in a score or turnover, transition and second-chance possessions, points per possession (opponents' possessions for team defense) |
 |                  `query_play_by_play`                  | Catalog surface                                                                           |
+
+Possession outcomes are estimates. ESPN play-by-play has no possession id, so a possession ends on a made field goal (and-one free throws
+stay with it), a made final free throw, a turnover, a defensive rebound or the end of a period. Transition means the possession began on a
+live ball (a defensive rebound or a steal) and produced its first shot, score or turnover within 8 seconds; second chance means it included
+an offensive rebound. Technical free throws are ignored.
+
+The opponent adjustment shifts each game's offensive rating by how far that opponent's defensive rating, measured without the game itself,
+sits from the league average (and the defensive rating by the opponent's offensive rating), weighting games by estimated possessions. It is
+a single pass, so opponents' ratings still include their other games against the subject, and the report labels it as an estimate.
 
 Aggregate lineup releases support full regular-season or playoff scopes. Arbitrary date-bounded lineup segments require possession-level lineup data and fail explicitly
 rather than silently applying full-season units. Box-score metric changes include a descriptive 95% game-level interval when each window contains at least two games.
