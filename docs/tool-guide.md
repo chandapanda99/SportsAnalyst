@@ -241,6 +241,11 @@ previous/next controls and a return to the cited event. Events other than the ci
 evidence, and the saved report is never rewritten. The tablet also shows both teams' recorded box-score lines and each team's leading
 scorers when box scores for the game are synced. If the game's play-by-play is unavailable, only the saved cited event is shown with a retry.
 
+The game recap above the event browser draws the recorded score margin across the game by quarter, marking lead changes, recorded
+timeouts and the cited event; the line connects recorded scores only. Its half-court shot chart plots every field-goal attempt of both
+teams that has a recorded coordinate, made and missed by team, filtered by quarter, team and player, with previous/next and presentation-paced
+playback. Free throws are excluded, and the chart states how many attempts lack coordinates; no location is estimated.
+
 The basketball evidence view draws a half-court marker only when coordinates exist. It shows lineup cards only when on-court players are available; otherwise it falls back to
 a textual event or possession timeline without inventing missing data.
 

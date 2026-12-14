@@ -28,6 +28,9 @@ it('opens on the cited NBA event, browses game context, filters and returns with
   expect((screen.getByLabelText('Select game event') as HTMLSelectElement).value).toBe('1');
   expect(screen.getByRole('region', {name: 'Team box score'}).textContent).toContain('42-86');
   expect(screen.getByRole('region', {name: 'Top players'}).textContent).toContain('Jayson Tatum');
+  expect(screen.getByRole('region', {name: 'NBA game recap'})).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', {name: 'Open in event browser'}));
+  expect((screen.getByLabelText('Select game event') as HTMLSelectElement).value).toBe('1');
   await fireEvent.click(screen.getByRole('button', {name: 'Next event'}));
   expect(screen.getByRole('region', {name: /event 3/})).toBeTruthy();
   expect(screen.getByText('Game browsing context · not selected as report evidence')).toBeTruthy();

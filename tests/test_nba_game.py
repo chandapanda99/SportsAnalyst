@@ -91,6 +91,9 @@ def test_nba_game_browser_returns_every_recorded_event_and_box_score(tmp_path: P
     missed = next(play for play in plays if play["play_id"] == 5)
     # No coordinate was recorded, so none is invented.
     assert missed["visualization"]["shot_x"] is None and missed["visualization"]["shot_result"] == "Missed"
+    # The recap timeline needs a recorded period, clock and score on every event; missing scores are not zeroed.
+    assert all(play["visualization"]["period"] and play["visualization"]["clock"] for play in plays)
+    assert [play["visualization"]["home_score"] - play["visualization"]["away_score"] for play in plays] == [3, 4, -2, -2, -1]
     assert "5 recorded game events" in payload["coverage"]
     box = payload["box_score"]
     assert [team["team"] for team in box["teams"]] == ["BOS", "LAL"]

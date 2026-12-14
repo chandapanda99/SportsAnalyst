@@ -3,6 +3,7 @@
   import {api} from './api';
   import type {Evidence, NBAGamePlays} from './types';
   import BasketballPlayTablet from './BasketballPlayTablet.svelte';
+  import NBAGameRecap from './NBAGameRecap.svelte';
   import TabletLoading from './TabletLoading.svelte';
   export let play: Evidence;
   export let investigationId: string;
@@ -31,6 +32,7 @@
   }
   function returnToCited() { filter = ''; selectedId = String(play.play_id); }
   function select(id: string | number | undefined) { if (id != null) selectedId = String(id); }
+  function openEvent(id: number) { filter = ''; selectedId = String(id); }
   function eventText(item: Evidence) {
     const visualization = item.visualization;
     return `${item.description ?? ''} ${item.play_id} ${item.team ?? ''} ${visualization?.event_type ?? ''} ${visualization?.player_name ?? ''} ${visualization?.secondary_player_name ?? ''}`.toLowerCase();
@@ -85,6 +87,10 @@
       </div>
     {/if}
     {#if boxScore.note}<p class="table-hint">{boxScore.note}</p>{/if}
+  {/if}
+  {#if detail && detail.plays.length > 1}
+    <NBAGameRecap plays={detail.plays} citedId={play.play_id} season={play.season} onopen={openEvent}
+      home={play.visualization?.home_team_abbreviation ?? 'Home'} away={play.visualization?.away_team_abbreviation ?? 'Away'}/>
   {/if}
   {#if visible.length}
     <div class="selection-heading"><strong>{String(selected.play_id) === String(play.play_id) ? 'Cited analysis event' : 'Game browsing context · not selected as report evidence'}</strong>
