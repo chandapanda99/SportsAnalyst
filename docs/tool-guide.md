@@ -222,7 +222,8 @@ Use `GET /api/sports/nba/options` and the metric-definition endpoint for the exa
 |                `compare_shot_profiles`                 | Executed for shooting analyses from recorded play-by-play shot value/distance             |
 |                 `compare_player_usage`                 | Executed for player analyses to separate minutes/involvement from efficiency              |
 |              `analyze_lineup_performance`              | Executed with named units, minutes, possessions, ratings, contribution, and roster status |
-| `analyze_situational_split`, `decompose_metric_change` | Catalog surface; selected NBA diagnostic cuts are not yet executed                        |
+|              `analyze_situational_split`               | Executed for box-score analyses: venue, opponent and rest from box scores; quarter, score state and clutch from field-goal attempts |
+|               `decompose_metric_change`                | Executed for shooting analyses: the points-per-attempt change split into shot mix and shot-making by zone |
 |             `compare_possession_outcomes`              | Catalog surface pending validated normalized possession outcomes                          |
 |                  `query_play_by_play`                  | Catalog surface                                                                           |
 
@@ -234,6 +235,11 @@ rather than silently applying full-season units. Box-score metric changes includ
 NBA reports apply the shared two-window selector to basketball events. Candidate scoring and relevance are domain-aware, allowing the selector to distinguish typical events,
 metric-relevant examples, support for the observed change, and counterexamples without treating every made basket as support or every empty scoring field as a contradiction.
 Evidence includes period, clock, score, event type, team/player context, shot result/value/distance/coordinates, and possession number when the source supplies them.
+
+Opening a cited event's tablet browses its whole game: every recorded event of both teams from the synced play-by-play, with a text filter,
+previous/next controls and a return to the cited event. Events other than the cited one are labelled as game browsing context, not report
+evidence, and the saved report is never rewritten. The tablet also shows both teams' recorded box-score lines and each team's leading
+scorers when box scores for the game are synced. If the game's play-by-play is unavailable, only the saved cited event is shown with a retry.
 
 The basketball evidence view draws a half-court marker only when coordinates exist. It shows lineup cards only when on-court players are available; otherwise it falls back to
 a textual event or possession timeline without inventing missing data.

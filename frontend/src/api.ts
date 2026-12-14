@@ -1,4 +1,4 @@
-import type { AnalysisOptions, Capabilities, ModelSettings, ModelSettingsResult, ModelSettingsUpdate, CFBGameRosterPlayer, CFBRecordedPlay, CFBTeamContext, DatasetManifest, Evidence, Investigation, InvestigationRequest, InvestigationSummary, PlayerOption, SportOption, TeamOption } from './types';
+import type { AnalysisOptions, Capabilities, ModelSettings, ModelSettingsResult, ModelSettingsUpdate, CFBGameRosterPlayer, CFBRecordedPlay, CFBTeamContext, DatasetManifest, Evidence, Investigation, InvestigationRequest, InvestigationSummary, NBAGamePlays, PlayerOption, SportOption, TeamOption } from './types';
 
 let progressTransport: 'stream' | 'poll' = 'stream';
 const pendingKey = 'sports-analyst:pending-job:v1';
@@ -145,6 +145,8 @@ export const api = {
   nflPlays: (investigation: string, evidence: string) => json<{
     plays: Evidence[]; coverage: string; message?: string; retryable?: boolean;
   }>(`/api/investigations/${encodeURIComponent(investigation)}/evidence/${encodeURIComponent(evidence)}/plays`, {method: 'POST'}),
+  nbaPlays: (investigation: string, evidence: string) => json<NBAGamePlays>(
+    `/api/investigations/${encodeURIComponent(investigation)}/evidence/${encodeURIComponent(evidence)}/plays`, {method: 'POST'}),
   cfbPlays: (investigation: string, evidence: string) => json<{
     plays: CFBRecordedPlay[]; teams?: CFBTeamContext[]; game_roster?: CFBGameRosterPlayer[];
     coverage: string; message?: string;

@@ -34,6 +34,7 @@ it.each(['nfl', 'cfb', 'nba', 'soccer'])('shows an interactive placeholder befor
   const play: Evidence = {evidence_id: `play-${sport}`, game_id: '2025_01_KC_BUF', play_id: 1,
     description: 'Recorded play', visualization: {sport, yardline_100: 50, play_type: 'run'}};
   vi.spyOn(api, 'nflPlays').mockResolvedValue({plays: [play], coverage: '1 recorded play'});
+  vi.spyOn(api, 'nbaPlays').mockResolvedValue({plays: [play], coverage: '1 recorded event'});
   vi.spyOn(api, 'cfbPlays').mockResolvedValue({teams: [], plays: [{id: '1', play_type: 'Rush', text: 'Recorded play',
     yards_to_goal: 50, yards_gained: 2}], coverage: '1 recorded play'});
   const before = JSON.stringify(play);

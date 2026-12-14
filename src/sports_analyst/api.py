@@ -576,8 +576,11 @@ def create_app(application: AnalystApplication | None = None, frontend_dir: Path
             if getattr(item, "sport", None) == "nfl":
                 from sports_analyst.application.nfl_game import game_plays
                 return game_plays(service, investigation_id, evidence_id)
+            if getattr(item, "sport", None) == "nba":
+                from sports_analyst.application.nba_game import game_plays as nba_game_plays
+                return nba_game_plays(service, investigation_id, evidence_id)
             if getattr(item, "sport", None) != "cfb":
-                raise HTTPException(422, "Recorded NFL or college-football play evidence is required")
+                raise HTTPException(422, "Recorded NFL, NBA or college-football play evidence is required")
             context = item.visualization.cfb_statistics if item.visualization else None
             from sports_analyst.datasets.cfb_rendering import RENDER_FIELDS, RENDER_VERSION, with_render_context
             from sports_analyst.datasets.cfb_identity import needs_identity_refresh

@@ -160,6 +160,12 @@ def _maybe_float(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _maybe_int(value: Any) -> int | None:
+    """A recorded score; a missing value stays missing rather than becoming zero."""
+    number = _maybe_float(value)
+    return int(number) if number is not None else None
+
+
 def _related_player_role(description: str, name: str | None) -> str | None:
     """Classify how a secondary athlete participated, using only the recorded text."""
     if not name:
@@ -2392,157 +2398,190 @@ class NBAPlugin:
         evidence = []
         for selection in selected:
             row, source_manifest = selection.candidate.payload
-            season = source_manifest.season
-            lineup_frame = supplemental.get("lineups_v3", {}).get(season, pl.DataFrame())
-            possession_frame = supplemental.get("possessions_v3", {}).get(season, pl.DataFrame())
-            play_id = int(float(row.get("play_id") or 0))
-            description = str(row.get("description") or row.get("text") or "NBA play")
-            game_id = str(row.get("game_id"))
-            period = int(row.get("period") or 0) or None
-            possession_number = None
-            offense_players: list[str] = []
-            defense_players: list[str] = []
-            source_packages = ["play_by_play"]
-            possession_team, defending_team = NBAPlugin._possession_teams(row)
-            if not possession_frame.is_empty() and {
-                "game_id",
-                "start_order_index",
-                "end_order_index",
-            } <= set(possession_frame.columns):
-                possession = possession_frame.filter(
-                    (pl.col("game_id").cast(pl.String) == game_id)
-                    & (_numeric(possession_frame, "start_order_index") <= play_id)
-                    & (_numeric(possession_frame, "end_order_index") >= play_id)
-                )
-                if period is not None and "period" in possession.columns:
-                    possession = possession.filter(_numeric(possession, "period") == period)
-                possession = possession.unique()
-                if possession.height == 1:
-                    possession_row = possession.row(0, named=True)
-                    possession_number = possession_row.get("possession_number")
-                    offense_players = [
-                        str(possession_row[column])
-                        for column in (f"off_player_{index}" for index in range(1, 6))
-                        if possession_row.get(column) is not None
-                    ]
-                    defense_players = [
-                        str(possession_row[column])
-                        for column in (f"def_player_{index}" for index in range(1, 6))
-                        if possession_row.get(column) is not None
-                    ]
-                    source_packages.append("possessions_v3")
-            if not offense_players and not lineup_frame.is_empty() and "game_id" in lineup_frame.columns:
-                lineup = lineup_frame.filter(pl.col("game_id").cast(pl.String) == game_id)
-                if period is not None and "period" in lineup.columns:
-                    lineup = lineup.filter(_numeric(lineup, "period") == period)
-                action_column = "action_number" if "action_number" in lineup.columns else "play_id" if "play_id" in lineup.columns else None
-                if action_column:
-                    lineup = lineup.with_columns(_numeric(lineup, action_column).alias("_action_order"))
-                    lineup = lineup.filter(pl.col("_action_order") <= play_id)
-                    # Select the latest recorded action, never the last received row.
-                    lineup = lineup.filter(pl.col("_action_order") == pl.col("_action_order").max()).unique()
-                else:
-                    lineup = lineup.head(0)
-                if lineup.height == 1:
-                    lineup_row = lineup.row(0, named=True)
-                    home_players = [
-                        str(lineup_row[column])
-                        for column in (f"home_player_{index}" for index in range(1, 6))
-                        if lineup_row.get(column) is not None
-                    ]
-                    away_players = [
-                        str(lineup_row[column])
-                        for column in (f"away_player_{index}" for index in range(1, 6))
-                        if lineup_row.get(column) is not None
-                    ]
-                    if canonical_nba_team(possession_team) == canonical_nba_team(row.get("away_team_abbrev")):
-                        offense_players, defense_players = away_players, home_players
-                    else:
-                        offense_players, defense_players = home_players, away_players
-                    source_packages.append("lineups_v3")
-            payload = {"season": season, "game": game_id, "play": play_id, "subject": subject.id}
-            scoring_play = _recorded_boolean(row.get("scoring_play"))
-            shooting_play = _recorded_boolean(row.get("shooting_play"))
-            shot_result = _shot_result(description, scoring_play, shooting_play)
-            shot_point = _shot_point(row) if shooting_play or shot_result else None
-            shot_distance = _shot_distance(description, row, shot_point) if shooting_play or shot_result else None
-            # Names resolve only recorded on-court ids, so build the directory only when a play has them.
-            if (offense_players or defense_players) and season not in directories:
-                directories[season] = _player_directory(supplemental, season)
-            directory, directory_packages = directories.get(season, ({}, []))
-            offense_names: list[str] = []
-            offense_positions: list[str] = []
-            defense_names: list[str] = []
-            defense_positions: list[str] = []
-            if directory and any(player in directory for player in (*offense_players, *defense_players)):
-                offense_names = [directory.get(player, (player, ""))[0] for player in offense_players]
-                offense_positions = [directory.get(player, ("", ""))[1] for player in offense_players]
-                defense_names = [directory.get(player, (player, ""))[0] for player in defense_players]
-                defense_positions = [directory.get(player, ("", ""))[1] for player in defense_players]
-                source_packages.extend(name for name in directory_packages if name not in source_packages)
-            secondary_player = str(row.get("athlete_name_2") or "") or None
-            tertiary_player = str(row.get("athlete_name_3") or "") or None
-            evidence.append(
-                PlayEvidence(
-                    evidence_id=stable_id("play", payload),
-                    sport="nba",
-                    season=season,
-                    game_id=game_id,
-                    play_id=play_id,
-                    team=str(row.get("team_abbreviation") or subject.team_id or subject.id),
-                    description=description,
-                    metric_value=selection.candidate.outcome_value,
-                    supporting=selection.role != "counterexample",
-                    window=selection.candidate.window,
-                    evidence_role=selection.role,
-                    selection_reason=selection.reason,
-                    selection_metric=selection.selection_metric,
-                    candidate_pool_size=selection.candidate_pool_size,
-                    selector_version=selection.selector_version,
-                    dataset_manifest_id=source_manifest.manifest_id,
-                    tool_execution_id=execution_id,
-                    visualization=PlayVisualization(
-                        sport="nba",
-                        source_packages=source_packages,
-                        period=period,
-                        quarter=period,
-                        clock=str(row.get("clock") or "") or None,
-                        event_type=str(row.get("type_text") or row.get("type_abbreviation") or "") or None,
-                        player_id=str(row.get("athlete_id_1") or "") or None,
-                        player_name=str(row.get("athlete_name_1") or "") or None,
-                        team_id=str(row.get("team_id") or "") or None,
-                        team_abbreviation=str(row.get("team_abbreviation") or "") or None,
-                        home_team_abbreviation=str(row.get("home_team_abbrev") or "") or None,
-                        away_team_abbreviation=str(row.get("away_team_abbrev") or "") or None,
-                        home_score=int(row.get("home_score") or 0),
-                        away_score=int(row.get("away_score") or 0),
-                        possession_team=possession_team or None,
-                        defensive_team=defending_team or None,
-                        scoring_play=scoring_play,
-                        shooting_play=shooting_play,
-                        shot_result=shot_result,
-                        shot_value=_shot_value(description, row) if shooting_play or shot_result else None,
-                        shot_distance=shot_distance,
-                        shot_x=shot_point[0] if shot_point else None,
-                        shot_y=shot_point[1] if shot_point else None,
-                        shot_coordinate_system="court_feet" if shot_point else None,
-                        possession_number=int(possession_number) if possession_number is not None else None,
-                        offense_player_ids=offense_players,
-                        defense_player_ids=defense_players,
-                        offense_names=offense_names,
-                        offense_positions=offense_positions,
-                        defense_names=defense_names,
-                        defense_positions=defense_positions,
-                        game_date=str(row.get("game_date") or "") or None,
-                        home_team_name=str(row.get("home_team_name") or "") or None,
-                        away_team_name=str(row.get("away_team_name") or "") or None,
-                        quarter_seconds_remaining=_maybe_float(row.get("start_quarter_seconds_remaining")),
-                        game_seconds_remaining=_maybe_float(row.get("start_game_seconds_remaining")),
-                        secondary_player_name=secondary_player,
-                        secondary_player_role=_related_player_role(description, secondary_player),
-                        tertiary_player_name=tertiary_player,
-                        tertiary_player_role=_related_player_role(description, tertiary_player),
-                    ),
-                )
-            )
+            evidence.append(NBAPlugin._event_evidence(
+                row, source_manifest, supplemental, directories,
+                evidence_id=stable_id("play", {"season": source_manifest.season, "game": str(row.get("game_id")),
+                                               "play": int(float(row.get("play_id") or 0)), "subject": subject.id}),
+                team_fallback=str(subject.team_id or subject.id),
+                metric_value=selection.candidate.outcome_value,
+                supporting=selection.role != "counterexample",
+                window=selection.candidate.window,
+                evidence_role=selection.role,
+                selection_reason=selection.reason,
+                selection_metric=selection.selection_metric,
+                candidate_pool_size=selection.candidate_pool_size,
+                selector_version=selection.selector_version,
+                tool_execution_id=execution_id,
+            ))
         return evidence
+
+    def game_events(self, frame: pl.DataFrame, manifest: DatasetManifest,
+                    supplemental: dict[str, dict[int, pl.DataFrame]]) -> list[PlayEvidence]:
+        """Every recorded event of one game as browsing context, with the same visualization fields as evidence.
+
+        Nothing here is selected as report evidence: no role, window or evidence value is assigned.
+        """
+        directories: dict[int, tuple[dict[str, tuple[str, str]], list[str]]] = {}
+        events = []
+        for row in frame.iter_rows(named=True):
+            play_id = int(float(row.get("play_id") or 0))
+            events.append(NBAPlugin._event_evidence(
+                row, manifest, supplemental, directories,
+                evidence_id=stable_id("game-event", {"season": manifest.season, "game": str(row.get("game_id")), "play": play_id}),
+                team_fallback=str(row.get("home_team_abbrev") or ""), supporting=False))
+        return events
+
+    @staticmethod
+    def _event_evidence(
+            row: dict[str, Any],
+            source_manifest: DatasetManifest,
+            supplemental: dict[str, dict[int, pl.DataFrame]],
+            directories: dict[int, tuple[dict[str, tuple[str, str]], list[str]]],
+            *,
+            evidence_id: str,
+            team_fallback: str,
+            **selection: Any,
+    ) -> PlayEvidence:
+        """One recorded play-by-play row as evidence with recorded context only; nothing missing is inferred."""
+        season = source_manifest.season
+        lineup_frame = supplemental.get("lineups_v3", {}).get(season, pl.DataFrame())
+        possession_frame = supplemental.get("possessions_v3", {}).get(season, pl.DataFrame())
+        play_id = int(float(row.get("play_id") or 0))
+        description = str(row.get("description") or row.get("text") or "NBA play")
+        game_id = str(row.get("game_id"))
+        period = int(row.get("period") or 0) or None
+        possession_number = None
+        offense_players: list[str] = []
+        defense_players: list[str] = []
+        source_packages = ["play_by_play"]
+        possession_team, defending_team = NBAPlugin._possession_teams(row)
+        if not possession_frame.is_empty() and {
+            "game_id",
+            "start_order_index",
+            "end_order_index",
+        } <= set(possession_frame.columns):
+            possession = possession_frame.filter(
+                (pl.col("game_id").cast(pl.String) == game_id)
+                & (_numeric(possession_frame, "start_order_index") <= play_id)
+                & (_numeric(possession_frame, "end_order_index") >= play_id)
+            )
+            if period is not None and "period" in possession.columns:
+                possession = possession.filter(_numeric(possession, "period") == period)
+            possession = possession.unique()
+            if possession.height == 1:
+                possession_row = possession.row(0, named=True)
+                possession_number = possession_row.get("possession_number")
+                offense_players = [
+                    str(possession_row[column])
+                    for column in (f"off_player_{index}" for index in range(1, 6))
+                    if possession_row.get(column) is not None
+                ]
+                defense_players = [
+                    str(possession_row[column])
+                    for column in (f"def_player_{index}" for index in range(1, 6))
+                    if possession_row.get(column) is not None
+                ]
+                source_packages.append("possessions_v3")
+        if not offense_players and not lineup_frame.is_empty() and "game_id" in lineup_frame.columns:
+            lineup = lineup_frame.filter(pl.col("game_id").cast(pl.String) == game_id)
+            if period is not None and "period" in lineup.columns:
+                lineup = lineup.filter(_numeric(lineup, "period") == period)
+            action_column = "action_number" if "action_number" in lineup.columns else "play_id" if "play_id" in lineup.columns else None
+            if action_column:
+                lineup = lineup.with_columns(_numeric(lineup, action_column).alias("_action_order"))
+                lineup = lineup.filter(pl.col("_action_order") <= play_id)
+                # Select the latest recorded action, never the last received row.
+                lineup = lineup.filter(pl.col("_action_order") == pl.col("_action_order").max()).unique()
+            else:
+                lineup = lineup.head(0)
+            if lineup.height == 1:
+                lineup_row = lineup.row(0, named=True)
+                home_players = [
+                    str(lineup_row[column])
+                    for column in (f"home_player_{index}" for index in range(1, 6))
+                    if lineup_row.get(column) is not None
+                ]
+                away_players = [
+                    str(lineup_row[column])
+                    for column in (f"away_player_{index}" for index in range(1, 6))
+                    if lineup_row.get(column) is not None
+                ]
+                if canonical_nba_team(possession_team) == canonical_nba_team(row.get("away_team_abbrev")):
+                    offense_players, defense_players = away_players, home_players
+                else:
+                    offense_players, defense_players = home_players, away_players
+                source_packages.append("lineups_v3")
+        scoring_play = _recorded_boolean(row.get("scoring_play"))
+        shooting_play = _recorded_boolean(row.get("shooting_play"))
+        shot_result = _shot_result(description, scoring_play, shooting_play)
+        shot_point = _shot_point(row) if shooting_play or shot_result else None
+        shot_distance = _shot_distance(description, row, shot_point) if shooting_play or shot_result else None
+        # Names resolve only recorded on-court ids, so build the directory only when a play has them.
+        if (offense_players or defense_players) and season not in directories:
+            directories[season] = _player_directory(supplemental, season)
+        directory, directory_packages = directories.get(season, ({}, []))
+        offense_names: list[str] = []
+        offense_positions: list[str] = []
+        defense_names: list[str] = []
+        defense_positions: list[str] = []
+        if directory and any(player in directory for player in (*offense_players, *defense_players)):
+            offense_names = [directory.get(player, (player, ""))[0] for player in offense_players]
+            offense_positions = [directory.get(player, ("", ""))[1] for player in offense_players]
+            defense_names = [directory.get(player, (player, ""))[0] for player in defense_players]
+            defense_positions = [directory.get(player, ("", ""))[1] for player in defense_players]
+            source_packages.extend(name for name in directory_packages if name not in source_packages)
+        secondary_player = str(row.get("athlete_name_2") or "") or None
+        tertiary_player = str(row.get("athlete_name_3") or "") or None
+        return PlayEvidence(
+            evidence_id=evidence_id,
+            sport="nba",
+            season=season,
+            game_id=game_id,
+            play_id=play_id,
+            team=str(row.get("team_abbreviation") or team_fallback),
+            description=description,
+            dataset_manifest_id=source_manifest.manifest_id,
+            **selection,
+            visualization=PlayVisualization(
+                sport="nba",
+                source_packages=source_packages,
+                period=period,
+                quarter=period,
+                clock=str(row.get("clock") or "") or None,
+                event_type=str(row.get("type_text") or row.get("type_abbreviation") or "") or None,
+                player_id=str(row.get("athlete_id_1") or "") or None,
+                player_name=str(row.get("athlete_name_1") or "") or None,
+                team_id=str(row.get("team_id") or "") or None,
+                team_abbreviation=str(row.get("team_abbreviation") or "") or None,
+                home_team_abbreviation=str(row.get("home_team_abbrev") or "") or None,
+                away_team_abbreviation=str(row.get("away_team_abbrev") or "") or None,
+                home_score=_maybe_int(row.get("home_score")),
+                away_score=_maybe_int(row.get("away_score")),
+                possession_team=possession_team or None,
+                defensive_team=defending_team or None,
+                scoring_play=scoring_play,
+                shooting_play=shooting_play,
+                shot_result=shot_result,
+                shot_value=_shot_value(description, row) if shooting_play or shot_result else None,
+                shot_distance=shot_distance,
+                shot_x=shot_point[0] if shot_point else None,
+                shot_y=shot_point[1] if shot_point else None,
+                shot_coordinate_system="court_feet" if shot_point else None,
+                possession_number=int(possession_number) if possession_number is not None else None,
+                offense_player_ids=offense_players,
+                defense_player_ids=defense_players,
+                offense_names=offense_names,
+                offense_positions=offense_positions,
+                defense_names=defense_names,
+                defense_positions=defense_positions,
+                game_date=str(row.get("game_date") or "") or None,
+                home_team_name=str(row.get("home_team_name") or "") or None,
+                away_team_name=str(row.get("away_team_name") or "") or None,
+                quarter_seconds_remaining=_maybe_float(row.get("start_quarter_seconds_remaining")),
+                game_seconds_remaining=_maybe_float(row.get("start_game_seconds_remaining")),
+                secondary_player_name=secondary_player,
+                secondary_player_role=_related_player_role(description, secondary_player),
+                tertiary_player_name=tertiary_player,
+                tertiary_player_role=_related_player_role(description, tertiary_player),
+            ),
+        )

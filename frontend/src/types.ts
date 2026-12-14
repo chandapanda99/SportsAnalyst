@@ -129,6 +129,21 @@ export type Evidence = {
   context?: Record<string, string | number | boolean | null | string[]>;
   visualization?: PlayVisualization;
 };
+export type NBABoxScoreTeam = {
+  team: string; name?: string | null; home_away?: string | null; points?: number | null;
+  field_goals_made?: number | null; field_goals_attempted?: number | null;
+  three_point_field_goals_made?: number | null; three_point_field_goals_attempted?: number | null;
+  free_throws_made?: number | null; free_throws_attempted?: number | null; offensive_rebounds?: number | null;
+  defensive_rebounds?: number | null; rebounds?: number | null; assists?: number | null; steals?: number | null;
+  blocks?: number | null; turnovers?: number | null; fouls?: number | null;
+};
+export type NBABoxScorePlayer = {
+  team: string; player_id?: string | null; name: string; position?: string | null; starter?: boolean | null;
+  minutes?: number | null; points?: number | null; rebounds?: number | null; assists?: number | null; steals?: number | null;
+  blocks?: number | null; turnovers?: number | null; plus_minus?: number | null;
+};
+export type NBABoxScore = {teams: NBABoxScoreTeam[]; players: NBABoxScorePlayer[]; source_packages?: string[]; note?: string};
+export type NBAGamePlays = {plays: Evidence[]; box_score?: NBABoxScore | null; coverage: string; message?: string; retryable?: boolean};
 export type PlayVisualization = {
   cfb_statistics?: {selected_play?: CFBRecordedPlay; rows?: Array<Record<string, string | number | null>>; schools?: Record<string, string>;
     covered_team_epa?: Array<{team_id: string; team_name?: string | null; epa_per_play: number; plays: number; games: number}>};

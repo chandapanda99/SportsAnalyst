@@ -47,7 +47,7 @@
       <button type="button" on:click={onclose}>Close tablet</button>
     </div>
   {:else if component}
-    {#if component.kind === 'nfl' || component.kind === 'cfb'}
+    {#if component.kind === 'nfl' || component.kind === 'cfb' || component.kind === 'nba'}
       <svelte:component this={component.component} {play} {investigationId} {onclose}/>
     {:else}
       <svelte:component this={component.component} {play} {onclose}/>
