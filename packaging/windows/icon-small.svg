@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Simplified emblem for 16-32 px: ring, bars and trend arrow, drawn heavier so they stay legible. -->
+  <defs>
+    <linearGradient id="blue" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#062D63"/>
+      <stop offset="1" stop-color="#0D4A8E"/>
+    </linearGradient>
+    <linearGradient id="green" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16C35C"/>
+      <stop offset="1" stop-color="#05A64B"/>
+    </linearGradient>
+    <linearGradient id="arrowGradient" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#0B3E7A"/>
+      <stop offset="0.75" stop-color="#00A9C7"/>
+      <stop offset="1" stop-color="#13B85A"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="#FFFFFF"/>
+  <path d="M48.2 207.8 A112.8 112.8 0 0 1 207.8 48.2" fill="none" stroke="url(#blue)" stroke-width="28" stroke-linecap="round"/>
+  <path d="M207.8 48.2 A112.8 112.8 0 0 1 48.2 207.8" fill="none" stroke="url(#green)" stroke-width="28" stroke-linecap="round"/>
+  <rect x="104" y="150" width="26" height="46" rx="6" fill="#0B3E7A"/>
+  <rect x="138" y="126" width="26" height="70" rx="6" fill="#00A9C7"/>
+  <rect x="172" y="104" width="26" height="92" rx="6" fill="#13B85A"/>
+  <path d="M60 170 C100 158 140 128 166 76" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round"/>
+  <path d="M60 170 C100 158 140 128 166 76" fill="none" stroke="url(#arrowGradient)" stroke-width="20" stroke-linecap="round"/>
+  <path d="M146 80 L174 52 L188 92 Z" fill="#13B85A" stroke="#13B85A" stroke-width="6" stroke-linejoin="round"/>
+</svg>
