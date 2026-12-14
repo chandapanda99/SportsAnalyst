@@ -91,7 +91,7 @@
         <div class="window-summary"><span>Measured against</span><strong>{seasonLabel(periodStart)}</strong></div>
       </div>
       {#if periodBlocker}<p class="validation">{periodBlocker}</p>{/if}
-    {:else if ['soccer', 'cfb'].includes(activeSport) && comparisonMode === 'date_ranges'}
+    {:else if ['soccer', 'cfb', 'nba'].includes(activeSport) && comparisonMode === 'date_ranges'}
       <div class="window-grid">
         <fieldset>
           <legend>Starting point</legend>

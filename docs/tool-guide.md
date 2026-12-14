@@ -192,6 +192,12 @@ The plugin offers only segments whose boundaries can be validated against synced
 Standard phases are derived from schedule fields and playoff labels. Non-schedule boundaries use a reviewed, versioned milestone table, currently covering ending seasons 2022
 through 2026. The current before/after milestone design uses the All-Star boundary.
 
+A **Date ranges** comparison selects the regular-season and playoff games between two inclusive dates in each window's season
+(limited to one phase when the season type is regular season or playoffs). Dates are checked against the synced ESPN schedule: a window
+with no schedule, or no scheduled games between its dates, fails with an explicit message rather than measuring an empty or
+approximate sample. Schedule dates are the recorded UTC dates. Aggregate lineup releases cannot be cut by date, so lineup metrics for
+date windows are rebuilt from play-by-play.
+
 ### NBA metrics
 
 Estimated possessions use:
@@ -205,6 +211,12 @@ Player metrics cover scoring, shooting, playmaking, rebounding, a usage proxy, a
 minutes-weighted only as a fallback. The plugin selects advanced-measure rows, one preferred per-mode, the requested regular-season/playoff phase, and one row per group ID.
 
 Use `GET /api/sports/nba/options` and the metric-definition endpoint for the exact metrics currently exposed for each domain and subject type.
+
+Player domains are gated by recorded data. Player options carry `seasons_by_domain`, built from synced player box scores: scoring
+needs recorded points or attempts, shooting attempts, playmaking assists, rebounding rebounds, defense steals or blocks, impact a
+recorded plus/minus, and usage, turnovers and lineups recorded minutes. A domain with no such season is not offered for that player.
+When identity-only sources are synced, nothing is gated. Selecting a player starts on a domain that fits the recorded position:
+centers and forwards on rebounding, guards on playmaking and wings on scoring, when that domain has data.
 
 ### NBA v1 execution status
 

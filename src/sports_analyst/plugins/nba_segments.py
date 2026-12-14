@@ -67,6 +67,19 @@ def _prepared_schedule(schedule: pl.DataFrame) -> pl.DataFrame:
     return frame.with_columns(pl.col("game_id").cast(pl.String))
 
 
+DATE_SEGMENT_PREFIX = "dates:"
+
+
+def date_segment(start: str | None, end: str | None, phase: str | None = None) -> str:
+    """A custom date window as a segment token: inclusive ISO dates, optionally limited to one season phase."""
+    return f"{DATE_SEGMENT_PREFIX}{start or ''}:{end or ''}:{phase or ''}"
+
+
+def date_bounds(segment: str) -> tuple[date | None, date | None, str]:
+    _, start, end, phase = (segment.split(":") + ["", "", ""])[:4]
+    return (date.fromisoformat(start) if start else None, date.fromisoformat(end) if end else None, phase)
+
+
 def available_segments(schedule: pl.DataFrame, season: int) -> list[dict[str, str]]:
     frame = _prepared_schedule(schedule)
     return [option for option in NBA_SEGMENTS if _segment_game_ids(frame, season, option["value"])]
@@ -80,7 +93,15 @@ def _segment_game_ids(frame: pl.DataFrame, season: int, segment: str) -> set[str
     if frame.is_empty():
         return set()
     segment = segment.lower()
-    if segment == "full_season":
+    if segment.startswith(DATE_SEGMENT_PREFIX):
+        start, end, phase = date_bounds(segment)
+        phases = {"regular_season": [2], "playoffs": [3]}.get(phase, [2, 3])
+        selected = frame.filter(pl.col("season_type").cast(pl.Int64, strict=False).is_in(phases))
+        if start:
+            selected = selected.filter(pl.col("game_date") >= start)
+        if end:
+            selected = selected.filter(pl.col("game_date") <= end)
+    elif segment == "full_season":
         selected = frame.filter(pl.col("season_type").cast(pl.Int64, strict=False).is_in([2, 3]))
     elif segment == "regular_season":
         selected = frame.filter(pl.col("season_type") == 2)

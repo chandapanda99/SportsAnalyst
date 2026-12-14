@@ -59,7 +59,13 @@ from sports_analyst.plugins.nba_context import (
     zone_profile,
 )
 from sports_analyst.plugins.nba_lineups import reconstruct_lineups
-from sports_analyst.plugins.nba_segments import NBA_SEGMENTS, available_segments, segment_game_ids
+from sports_analyst.plugins.nba_segments import (
+    DATE_SEGMENT_PREFIX,
+    NBA_SEGMENTS,
+    available_segments,
+    date_segment,
+    segment_game_ids,
+)
 from sports_analyst.presentation.charts import metric_row_comparison_spec
 
 NBA_TEAMS = {
@@ -431,6 +437,19 @@ METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
     ),
 }
 
+# A player domain is offered for a season only when the player's box scores record the activity it measures.
+PLAYER_DOMAIN_ACTIVITY = {
+    "scoring": ("points", "field_goals_attempted"),
+    "shooting": ("field_goals_attempted",),
+    "playmaking": ("assists",),
+    "rebounding": ("rebounds",),
+    "defense": ("steals", "blocks"),
+    "turnovers": ("minutes",),
+    "usage": ("minutes",),
+    "lineups": ("minutes",),
+    "impact": ("plus_minus",),
+}
+
 DEFAULTS = {
     "offense": ["points_per_game", "offensive_rating", "effective_fg_pct", "turnover_rate"],
     "defense": ["defensive_rating", "opponent_effective_fg_pct", "forced_turnover_rate", "win_pct"],
@@ -702,7 +721,24 @@ def _metric(frame: pl.DataFrame, name: str, subject_type: str) -> float | None:
     return None
 
 
+def _window_segment(window: Any) -> str:
+    """The window's named segment, or a date-window token when the window has custom dates."""
+    if getattr(window, "start_date", None) or getattr(window, "end_date", None):
+        return date_segment(window.start_date, window.end_date)
+    return window.segment or "full_season"
+
+
+def _segment_title(segment: str) -> str:
+    if segment.startswith(DATE_SEGMENT_PREFIX):
+        _, start, end, *_rest = segment.split(":")
+        return f"{start or 'Season start'} to {end or 'season end'}"
+    return segment.replace("_", " ").title()
+
+
 def _effective_segment(segment: str, season_type: str) -> str:
+    if segment.startswith(DATE_SEGMENT_PREFIX):
+        phase = {"REG": "regular_season", "POST": "playoffs"}.get(season_type, "")
+        return segment[:-1] + phase if segment.endswith(":") else segment
     if segment == "full_season":
         return {"REG": "regular_season", "POST": "playoffs"}.get(season_type, segment)
     return segment
@@ -921,6 +957,10 @@ class NBAPlugin:
                     value="season_segments", label="Season segments", description="Compare named NBA phases within or across seasons."
                 ),
                 ComparisonWindowOption(
+                    value="date_ranges", label="Date ranges",
+                    description="Compare games within two selected date ranges, checked against synced schedules."
+                ),
+                ComparisonWindowOption(
                     value="head_to_head", label="Head-to-head", description="Compare two teams or two players over the same season or seasons."
                 ),
                 ComparisonWindowOption(
@@ -1026,7 +1066,10 @@ class NBAPlugin:
                 ),
                 None,
             )
-            columns = [id_col, name_col, *([team_col] if team_col else []), *([position_col] if position_col else [])]
+            activity_cols = sorted({column for names in PLAYER_DOMAIN_ACTIVITY.values() for column in names} & set(frame.columns))
+            gated = "minutes" in activity_cols
+            columns = [id_col, name_col, *([team_col] if team_col else []), *([position_col] if position_col else []),
+                       *(activity_cols if gated else [])]
             for row in frame.select(columns).drop_nulls([id_col, name_col]).unique().iter_rows(named=True):
                 player_id, name = str(row[id_col]), str(row[name_col])
                 team_code = canonical_nba_team(row.get(team_col)) if team_col else None
@@ -1038,8 +1081,18 @@ class NBAPlugin:
                 priority = id_candidates.index(id_col)
                 item = found.setdefault(
                     identity_key,
-                    {"player_id": player_id, "id_priority": priority, "name": name, "teams": set(), "positions": set(), "seasons": set()},
+                    {"player_id": player_id, "id_priority": priority, "name": name, "teams": set(), "positions": set(), "seasons": set(),
+                     "domain_seasons": None},
                 )
+                if gated:
+                    domains = item["domain_seasons"] = item["domain_seasons"] or {domain: set() for domain in PLAYER_DOMAIN_ACTIVITY}
+                    for domain, fields in PLAYER_DOMAIN_ACTIVITY.items():
+                        recorded = [_maybe_float(row.get(field)) for field in fields if field in row]
+                        # Plus/minus can be zero or negative; it counts when recorded for a game the player played.
+                        active = ((_maybe_float(row.get("minutes")) or 0) > 0 and any(value is not None for value in recorded)
+                                  if domain == "impact" else any((value or 0) > 0 for value in recorded))
+                        if active:
+                            domains[domain].add(season)
                 if priority < item["id_priority"]:
                     item.update(player_id=player_id, id_priority=priority, name=name)
                 item["seasons"].add(season)
@@ -1054,6 +1107,7 @@ class NBAPlugin:
                 teams=sorted(item["teams"]),
                 positions=sorted(item["positions"]),
                 seasons=sorted(item["seasons"]),
+                seasons_by_domain={domain: sorted(seasons) for domain, seasons in (item["domain_seasons"] or {}).items()},
             )
             for _identity, item in sorted(found.items(), key=lambda pair: pair[1]["name"])
             if item["teams"]
@@ -1102,6 +1156,21 @@ class NBAPlugin:
             "subject": request.subject.model_dump() if request.subject else None,
         }
         return AnalysisPlan(plan_id=stable_id("plan", payload), question=request.question, scope=request.scope, calls=calls)
+
+    @staticmethod
+    def _validate_date_windows(request: AnalysisRequest, supplemental: dict[str, dict[int, pl.DataFrame]]) -> None:
+        """Custom date windows must fall within the synced schedule of the window's season."""
+        for name, window in (("baseline", request.scope.baseline), ("comparison", request.scope.comparison)):
+            if not (window.start_date or window.end_date):
+                continue
+            label = f"{window.season - 1}–{str(window.season)[-2:]}"
+            schedule = supplemental.get("schedules", {}).get(window.season, pl.DataFrame())
+            if schedule.is_empty():
+                raise ValueError(f"the {name} date range needs the synced {label} NBA schedule to validate its dates")
+            segment = _effective_segment(_window_segment(window), request.scope.season_type)
+            if not segment_game_ids(schedule, window.season, segment):
+                raise ValueError(f"no {label} NBA games in the synced schedule fall between {window.start_date or 'the season start'} "
+                                 f"and {window.end_date or 'the season end'} for the {name} window")
 
     @staticmethod
     def _selected_metrics(request: AnalysisRequest) -> list[str]:
@@ -1179,8 +1248,9 @@ class NBAPlugin:
         subject = request.subject
         if subject is None:
             raise ValueError("NBA investigations require a team or player subject")
-        baseline_segment = request.scope.baseline.segment or "full_season"
-        comparison_segment = request.scope.comparison.segment or "full_season"
+        baseline_segment = _window_segment(request.scope.baseline)
+        comparison_segment = _window_segment(request.scope.comparison)
+        self._validate_date_windows(request, supplemental)
         baseline = self._window_frame(request, request.scope.baseline.season, baseline_segment, supplemental)
         comparison = self._window_frame(request, request.scope.comparison.season, comparison_segment, supplemental)
         if baseline.is_empty() or comparison.is_empty():
@@ -1305,7 +1375,7 @@ class NBAPlugin:
             title=(
                 "NBA range endpoints"
                 if request.scope.comparison_design == "full_seasons"
-                else f"{baseline_segment.replace('_', ' ').title()} vs {comparison_segment.replace('_', ' ').title()}"
+                else f"{_segment_title(baseline_segment)} vs {_segment_title(comparison_segment)}"
             ),
             specification=metric_row_comparison_spec(
                 comparison_values,
@@ -1817,7 +1887,7 @@ class NBAPlugin:
         if league.is_empty() or "team_abbreviation" not in league.columns:
             return {}
         schedule = supplemental.get("schedules", {}).get(window.season, pl.DataFrame())
-        game_ids = segment_game_ids(schedule, window.season, _effective_segment(window.segment or "full_season", request.scope.season_type))
+        game_ids = segment_game_ids(schedule, window.season, _effective_segment(_window_segment(window), request.scope.season_type))
         if game_ids and "game_id" in league.columns:
             league = league.filter(pl.col("game_id").cast(pl.String).is_in(sorted(game_ids)))
         league = canonical_column(with_opponents(league), "team_abbreviation", "_franchise")
@@ -1899,7 +1969,7 @@ class NBAPlugin:
         faced_by_window: dict[str, dict[str, Any]] = {}
         for name, window in (("baseline", request.scope.baseline), ("comparison", request.scope.comparison)):
             subject_frame = comparison if name == "comparison" else self._window_frame(
-                request, window.season, window.segment or "full_season", supplemental)
+                request, window.season, _window_segment(window), supplemental)
             if opponent_col not in subject_frame.columns:
                 continue
             opponents = [team for value in subject_frame.get_column(opponent_col).drop_nulls().to_list()
@@ -2007,7 +2077,7 @@ class NBAPlugin:
         team = canonical_nba_team(subject.id if subject.type == "team" else subject.team_id)
         if shots.is_empty() or stats_schedule.is_empty() or team is None:
             return None
-        segment = _effective_segment(window.segment or "full_season", request.scope.season_type)
+        segment = _effective_segment(_window_segment(window), request.scope.season_type)
         stats_ids = segment_game_ids(stats_schedule, season, segment)
         espn_ids = segment_game_ids(supplemental.get("schedules", {}).get(season, pl.DataFrame()), season, segment)
         team_box = filter_team(supplemental.get("team_boxscores", {}).get(season, pl.DataFrame()), team)
@@ -2042,7 +2112,7 @@ class NBAPlugin:
             return [], [], []
 
         def profile(window: Any) -> dict[str, dict[str, float]]:
-            games = self._window_frame(request, window.season, window.segment or "full_season", supplemental)
+            games = self._window_frame(request, window.season, _window_segment(window), supplemental)
             game_ids = ({str(value) for value in games.get_column("game_id").drop_nulls().unique().to_list()}
                         if "game_id" in games.columns else set())
             if not game_ids:
@@ -2302,7 +2372,7 @@ class NBAPlugin:
         subject_team = canonical_nba_team(subject.id if subject.type == "team" else subject.team_id)
         for window_name, window, source_frame, source_manifest in sources:
             schedule = supplemental.get("schedules", {}).get(window.season, pl.DataFrame())
-            segment = _effective_segment(window.segment or "full_season", request.scope.season_type)
+            segment = _effective_segment(_window_segment(window), request.scope.season_type)
             game_ids = segment_game_ids(schedule, window.season, segment)
             scoped = (
                 source_frame.filter(pl.col("game_id").cast(pl.String).is_in(game_ids))

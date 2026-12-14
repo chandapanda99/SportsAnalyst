@@ -636,6 +636,65 @@ describe('Open Sports Analyst workbench', () => {
     await waitFor(() => expect(restored.value).toBe('Kansas City Chiefs (KC)'));
   });
 
+  it('gates NBA player domains by recorded data, defaults them by position and sends date ranges', async () => {
+    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/sports/nba/options')) {
+        const options = await (await defaultFetch(input, init)).json();
+        options.comparison_windows.push({value: 'date_ranges', label: 'Date ranges', description: 'Compare games within two selected date ranges.'});
+        options.analysis_domains.push({value: 'playmaking', label: 'Playmaking', description: 'Assists.', subject_type: 'both'},
+          {value: 'rebounding', label: 'Rebounding', description: 'Boards.', subject_type: 'both'});
+        options.default_metrics_by_domain = {...options.default_metrics_by_domain, playmaking: ['assists_per_game'], rebounding: ['rebounds_per_game']};
+        options.metrics.push(
+          {value: 'assists_per_game', label: 'Assists per game', category: 'Playmaking', analysis_domain: 'playmaking', description: 'Assists.', available_seasons: [2024, 2025], subject_types: ['team', 'player']},
+          {value: 'rebounds_per_game', label: 'Rebounds per game', category: 'Rebounding', analysis_domain: 'rebounding', description: 'Boards.', available_seasons: [2024, 2025], subject_types: ['team', 'player']});
+        return new Response(JSON.stringify(options));
+      }
+      if (url.includes('/sports/nba/players')) {
+        return new Response(JSON.stringify([
+          {player_id: '201143', name: 'Al Horford', teams: ['BOS'], positions: ['C'], seasons: [2024, 2025],
+            seasons_by_domain: {scoring: [2024, 2025], rebounding: [2024, 2025], playmaking: []}},
+          {player_id: '1628401', name: 'Derrick White', teams: ['BOS'], positions: ['SG'], seasons: [2024, 2025],
+            seasons_by_domain: {scoring: [2024, 2025], rebounding: [2024, 2025], playmaking: [2024, 2025]}},
+        ]));
+      }
+      return defaultFetch(input, init);
+    });
+    render(App);
+    await screen.findByRole('combobox', {name: 'NFL team'});
+    await fireEvent.click(await screen.findByRole('button', {name: 'NBA'}));
+    await screen.findByText('Basketball analysis');
+    await fireEvent.click(await screen.findByRole('button', {name: 'Player'}));
+    const player = await screen.findByRole('combobox', {name: 'Player'});
+    await fireEvent.focus(player);
+    await fireEvent.mouseDown(await screen.findByRole('option', {name: /Al Horford/}));
+    expect((await screen.findByRole('button', {name: /^Rebounding/})).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', {name: /^Playmaking/})).toBeNull();
+    await fireEvent.focus(player);
+    await fireEvent.input(player, {target: {value: 'White'}});
+    await fireEvent.mouseDown(await screen.findByRole('option', {name: /Derrick White/}));
+    expect((await screen.findByRole('button', {name: /^Playmaking/})).getAttribute('aria-pressed')).toBe('true');
+
+    await fireEvent.change(screen.getByLabelText('Compare'), {target: {value: 'date_ranges'}});
+    const starts = screen.getAllByLabelText('From date');
+    const ends = screen.getAllByLabelText('Through date');
+    await fireEvent.input(starts[0], {target: {value: '2023-11-01'}});
+    await fireEvent.input(ends[0], {target: {value: '2023-12-31'}});
+    await fireEvent.input(starts[1], {target: {value: '2024-11-01'}});
+    await fireEvent.input(ends[1], {target: {value: '2024-12-31'}});
+    await fireEvent.input(screen.getByLabelText('What do you want to know?'), {target: {value: 'Did his passing change?'}});
+    await waitFor(() => expect((screen.getByRole('button', {name: 'Run analysis'}) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(screen.getByRole('button', {name: 'Run analysis'}));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith('/investigations/stream'))).toBe(true));
+    const [, request] = vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith('/investigations/stream'))!;
+    const body = JSON.parse(String(request?.body));
+    expect(body.analysis_domain).toBe('playmaking');
+    expect(body.scope.comparison_design).toBe('date_ranges');
+    expect(body.scope.baseline).toMatchObject({start_date: '2023-11-01', end_date: '2023-12-31'});
+    expect(body.scope.comparison).toMatchObject({start_date: '2024-11-01', end_date: '2024-12-31'});
+  });
+
   it('switches metric domains and controls between team and player analysis', async () => {
     render(App);
     expect(await screen.findByRole('button', { name: /Passing.*Quarterback dropbacks/ })).toBeTruthy();

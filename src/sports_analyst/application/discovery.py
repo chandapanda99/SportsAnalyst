@@ -22,6 +22,8 @@ PLAYER_COLUMNS = {
         "full_name", "nba_player_name", "name", "first_name", "last_name",
         "team_abbreviation", "team_name", "team_id", "athlete_position_abbreviation",
         "athlete_position", "position_abbreviation", "position", "nba_position",
+        # Recorded box-score activity gates which player domains have data.
+        "minutes", "points", "field_goals_attempted", "assists", "rebounds", "steals", "blocks", "plus_minus",
     },
     "soccer": {"athlete_id", "athlete", "team_id", "position"},
 }

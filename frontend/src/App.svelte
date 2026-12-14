@@ -432,11 +432,13 @@
     if (comparisonMode === 'full_seasons') return `${seasonLabel(baseline)} → ${seasonLabel(comparison)} · every season in this range`;
     if (comparisonMode === 'before_after_milestone') return `${seasonLabel(baseline)} · before vs. after the All-Star break`;
     if (comparisonMode === 'before_after') return `${seasonLabel(baseline)} · weeks 1–${splitWeek - 1} vs. ${splitWeek}–22`;
-    if (activeSport === 'soccer') return `${baselineStartDate}–${baselineEndDate} → ${comparisonStartDate}–${comparisonEndDate}`;
+    if (activeSport === 'soccer' || comparisonMode === 'date_ranges') return `${baselineStartDate}–${baselineEndDate} → ${comparisonStartDate}–${comparisonEndDate}`;
     if (activeSport === 'nba') return `${seasonLabel(baseline)} ${baselineSegment.replaceAll('_', ' ')} → ${seasonLabel(comparison)} ${comparisonSegment.replaceAll('_', ' ')}`;
     return `${baseline} weeks ${baselineStartWeek}–${baselineEndWeek} → ${comparison} weeks ${comparisonStartWeek}–${comparisonEndWeek}`;
   }
 
+  /** Sports whose plugins validate custom date windows against synced schedules. */
+  const DATE_RANGE_SPORTS = ['soccer', 'cfb', 'nba'];
   const MODE_ORDER = ['full_seasons', 'season_vs_prior', 'week_ranges', 'date_ranges', 'season_segments', 'before_after', 'before_after_milestone'];
   function modeRank(value: string) {
     const rank = MODE_ORDER.indexOf(value);
@@ -517,10 +519,11 @@
   $: visibleDomains = (analysisOptions?.analysis_domains ?? []).filter((domain) => domainAvailableForSubject(domain, subjectType, selectedPlayer));
   $: windowsDiffer = headToHead ? periodStart <= comparison && comparison - periodStart < MAX_HEAD_TO_HEAD_SEASONS
       : analysisDesign === 'before_after' || analysisDesign === 'before_after_milestone'
-      || (analysisDesign === 'full_seasons' ? periodStart < comparison : activeSport === 'nba'
-          ? baseline !== comparison || baselineSegment !== comparisonSegment
-          : ['soccer', 'cfb'].includes(activeSport) && comparisonMode === 'date_ranges'
+      || (analysisDesign === 'full_seasons' ? periodStart < comparison
+          : DATE_RANGE_SPORTS.includes(activeSport) && comparisonMode === 'date_ranges'
               ? baseline !== comparison || baselineStartDate !== comparisonStartDate || baselineEndDate !== comparisonEndDate
+          : activeSport === 'nba'
+          ? baseline !== comparison || baselineSegment !== comparisonSegment
               : baseline !== comparison
               || baselineStartWeek !== comparisonStartWeek
               || baselineEndWeek !== comparisonEndWeek);
@@ -880,10 +883,12 @@
   ) {
     if (domain.subject_type) {
       if (domain.subject_type !== 'both' && domain.subject_type !== type) return false;
-      if (activeSport === 'nfl' && type === 'player' && player) {
+      if ((activeSport === 'nfl' || activeSport === 'nba') && type === 'player' && player) {
         const value = domain.value ?? '';
+        // Domains whose activity the player's recorded data never shows are not offered.
         const recordedSeasons = player.seasons_by_domain?.[value];
         if (recordedSeasons) return recordedSeasons.length > 0;
+        if (activeSport === 'nba') return true;
         const role = playerRole(player);
         if (role === 'quarterback') return value === 'quarterback';
         if (role === 'receiver') return value === 'receiving';
@@ -1103,6 +1108,13 @@
               : role === 'receiver' ? 'receiving'
                   : role === 'defender' ? 'defender' : analysisDomain;
       selectAnalysisDomain(preferredDomain, true, player);
+    } else if (activeSport === 'nba') {
+      // Centers and forwards start on rebounding, guards on playmaking and wings on scoring, when their data supports it.
+      const role = playerRole(player);
+      const preferredDomain = role === 'big' ? 'rebounding' : role === 'guard' ? 'playmaking' : 'scoring';
+      const offered = (analysisOptions?.analysis_domains ?? []).filter(domain => domainAvailableForSubject(domain, 'player', player));
+      selectAnalysisDomain(offered.some(domain => domain.value === preferredDomain) ? preferredDomain
+          : offered.some(domain => domain.value === analysisDomain) ? analysisDomain : offered[0]?.value ?? analysisDomain, true, player);
     } else if (activeSport === 'cfb') {
       const positions = new Set(player.positions.map(position => position.toUpperCase()));
       selectAnalysisDomain(positions.has('QB') ? 'quarterback'
@@ -1132,6 +1144,7 @@
     if (sport === 'nfl' && player.seasons_by_domain) {
       return player.seasons_by_domain[domain] ?? [];
     }
+    if (sport === 'nba' && player.seasons_by_domain?.[domain]) return player.seasons_by_domain[domain];
     return player.seasons;
   }
 
@@ -1627,6 +1640,9 @@
       }
       return `${label(baselineWindow.season)} → ${label(comparisonWindow.season)}`;
     }
+    if (item.run.scope.comparison_design === 'date_ranges') {
+      return `${baselineWindow.start_date ?? seasonLabel(baselineWindow.season)}–${baselineWindow.end_date ?? ''} → ${comparisonWindow.start_date ?? seasonLabel(comparisonWindow.season)}–${comparisonWindow.end_date ?? ''}`;
+    }
     if (baselineWindow.segment || comparisonWindow.segment) {
       return `${seasonLabel(baselineWindow.season)} ${baselineWindow.segment?.replaceAll('_', ' ') ?? ''} → ${seasonLabel(comparisonWindow.season)} ${comparisonWindow.segment?.replaceAll('_', ' ') ?? ''}`;
     }
@@ -1876,12 +1892,12 @@
       } else if (comparisonMode === 'before_after_milestone') {
         baselineWindow = {season: baseline, weeks: [1, 22], segment: 'pre_all_star'};
         comparisonWindow = {season: baseline, weeks: [1, 22], segment: 'post_all_star'};
+      } else if (DATE_RANGE_SPORTS.includes(activeSport) && comparisonMode === 'date_ranges') {
+        baselineWindow = {...baselineWindow, ...(baselineStartDate ? {start_date: baselineStartDate} : {}), ...(baselineEndDate ? {end_date: baselineEndDate} : {})};
+        comparisonWindow = {...comparisonWindow, ...(comparisonStartDate ? {start_date: comparisonStartDate} : {}), ...(comparisonEndDate ? {end_date: comparisonEndDate} : {})};
       } else if (activeSport === 'nba') {
         baselineWindow = {season: periodStart, weeks: [1, 22], segment: 'full_season'};
         comparisonWindow = {season: comparison, weeks: [1, 22], segment: 'full_season'};
-      } else if (['soccer', 'cfb'].includes(activeSport) && comparisonMode === 'date_ranges') {
-        baselineWindow = {...baselineWindow, ...(baselineStartDate ? {start_date: baselineStartDate} : {}), ...(baselineEndDate ? {end_date: baselineEndDate} : {})};
-        comparisonWindow = {...comparisonWindow, ...(comparisonStartDate ? {start_date: comparisonStartDate} : {}), ...(comparisonEndDate ? {end_date: comparisonEndDate} : {})};
       }
       const metrics = selectedMetrics.filter((value) => {
         const option = analysisOptions?.metrics.find((metric) => metric.value === value);
