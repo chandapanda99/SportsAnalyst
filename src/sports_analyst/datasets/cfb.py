@@ -330,7 +330,8 @@ class SportsDataverseCFBConnector:
                 seasons=[season],
                 discovery_source=discovery_source,
             )
-            for row in sorted(rows, key=lambda row: row["name"] or "")[:25]
+            # The whole selected-school roster: it is already bounded (<=300) and the picker lists it all.
+            for row in sorted(rows, key=lambda row: row["name"] or "")
         ]
 
     def player_games(self, athlete_id, season):

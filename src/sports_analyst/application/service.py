@@ -419,7 +419,7 @@ class AnalystApplication:
                 return sorted(
                     (player for player in players.values() if query.casefold() in player.name.casefold()),
                     key=lambda player: player.name,
-                )[:25]
+                )
         if sport == "soccer":
             manifests = [item for item in self.store.manifests("lineups", sport, competition) if item.row_count > 0]
             sources = player_sources(self, connector, manifests, sport)

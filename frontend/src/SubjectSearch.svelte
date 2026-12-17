@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import {clickOutside} from './clickOutside';
 
   type Option = {value: string; label: string; detail?: string};
   export let id: string;
@@ -45,7 +46,7 @@
 
 <div class="team-control">
   <label for={id}>{label}</label>
-  <div class="team-combobox">
+  <div class="team-combobox" use:clickOutside={() => open = false}>
     <input {id} role="combobox" bind:value={text} aria-expanded={open} aria-controls={`${id}-options`} aria-autocomplete="list"
            aria-activedescendant={open && matches[active] ? `${id}-option-${matches[active].value}` : undefined}
            aria-invalid={Boolean(text && !selected)} autocomplete="off" {placeholder}

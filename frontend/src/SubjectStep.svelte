@@ -2,6 +2,7 @@
   import type {ComponentProps} from 'svelte';
   import CFBDiscovery from './cfb/CFBDiscovery.svelte';
   import Icon from './Icon.svelte';
+  import {clickOutside} from './clickOutside';
   import PlayerPortrait from './PlayerPortrait.svelte';
   import SubjectSearch from './SubjectSearch.svelte';
   import type {PlayerOption, TeamOption} from './types';
@@ -55,8 +56,18 @@
   export let loadPlayers: () => Promise<void>;
   export let searchPlayers: (query: string) => void;
   export let playerTeamLabel: (team: string) => string;
+  /** Every team of the sport, offered to narrow the player lists before searching them. */
+  export let teamOptions: TeamOption[] = [];
+  export let playerTeamFilter = '';
+  export let filterPlayersByTeam: (team: string) => void = () => {};
+  export let compareTeamFilter = '';
   /** Asks for the subject again after Edit and rerun could not fill it in. */
   export let editNotice = '';
+
+  // Soccer team values are ESPN IDs, so only the name is shown; other sports add the abbreviation.
+  $: teamFilterOptions = teamOptions.map(option => ({value: option.value, label: option.label,
+    detail: activeSport === 'soccer' ? '' : option.value}));
+  $: playerTeamName = teamOptions.find(option => option.value === playerTeamFilter)?.label ?? '';
 </script>
 
 <section class="scope-card" class:cfb-subject-card={activeSport === 'cfb'} aria-labelledby="scope-heading">
@@ -75,9 +86,14 @@
   {/if}
   <div class="scope-controls">
     {#if subjectType === 'player'}
+      {#if activeSport !== 'cfb'}
+        <SubjectSearch id="player-team-filter" label="Team" options={teamFilterOptions} value={playerTeamFilter}
+                       placeholder="All teams · type to filter" emptyMessage="No teams match"
+                       onselect={filterPlayersByTeam}/>
+      {/if}
       <div class="team-control">
         <label for="sport-player">Player</label>
-        <div class="team-combobox">
+        <div class="team-combobox" use:clickOutside={() => playerComboboxOpen = false}>
           <input id="sport-player" role="combobox" bind:value={playerInput} aria-label="Player"
                  aria-expanded={playerComboboxOpen}
                  aria-busy={playersLoading} disabled={activeSport === 'cfb' && !resolvedTeam}
@@ -117,10 +133,12 @@
                           on:mouseenter={() => activePlayerIndex = index}>
                     <span><PlayerPortrait id={player.player_id} sport={activeSport}
                                           name={player.name}/>{player.name}{player.positions.length ? ` · ${player.positions.join('/')}` : ''}</span>
-                    <b>{player.teams.map(team => playerTeamLabel(team)).join('/')}</b>
+                    {#if activeSport !== 'cfb' && !playerTeamFilter}<b>{player.teams.map(team => playerTeamLabel(team)).join('/')}</b>{/if}
                   </button>
                 {:else}
-                  <div class="no-team-results">{playerSearching ? 'Searching all players…' : `No players match “${playerFilter}”`}</div>
+                  <div class="no-team-results">{playerSearching ? 'Searching all players…'
+                      : playerTeamName && !playerFilter ? `No players recorded for ${playerTeamName}`
+                      : `No players match “${playerFilter}”${playerTeamName ? ` at ${playerTeamName}` : ''}`}</div>
                 {/each}
               {/if}
             </div>
@@ -132,14 +150,14 @@
         <label>Team stint <select bind:value={playerTeamId}>
           <option value="">All teams in window</option>
           {#each selectedPlayer.teams as playerTeam}
-            <option value={playerTeam}>{playerTeam}</option>
+            <option value={playerTeam}>{playerTeamLabel(playerTeam)}</option>
           {/each}
         </select></label>
       {/if}
     {:else if activeSport !== 'cfb'}
       <div class="team-control">
         <label for="sport-team">Team</label>
-        <div class="team-combobox">
+        <div class="team-combobox" use:clickOutside={() => teamComboboxOpen = false}>
           <input id="sport-team" role="combobox" bind:value={teamInput} aria-label={`${activeSport.toUpperCase()} team`}
                  aria-expanded={teamComboboxOpen}
                  aria-controls="sport-team-options"
@@ -183,11 +201,16 @@
       {/if}
       {#if activeSport !== 'cfb' || subjectType === 'player'}
         <div class="scope-controls">
+          {#if activeSport !== 'cfb' && subjectType === 'player'}
+            <SubjectSearch id="compare-team-filter" label="Their team" options={teamFilterOptions} value={compareTeamFilter}
+                           placeholder="All teams · type to filter" emptyMessage="No teams match"
+                           onselect={(value) => compareTeamFilter = value}/>
+          {/if}
           <SubjectSearch id="compare-subject" label="Compare with" options={compareOptions} value={compareSubjectId}
                          placeholder={subjectType === 'player' ? 'Search players…' : 'Search teams…'}
                          emptyMessage={activeSport === 'cfb' ? comparePlayersLoading ? 'Loading players…'
                              : compareCfbSchool ? 'No other players found at this school' : 'Choose a school above first'
-                             : subjectType === 'player' ? 'No other players with data in every chosen season' : 'No other teams'}
+                             : subjectType === 'player' ? `No other players${compareTeamFilter ? ' on this team' : ''} with data in every chosen season` : 'No other teams'}
                          onsearch={subjectType === 'player' && activeSport !== 'cfb' ? searchPlayers : undefined}
                          searching={playerSearching || comparePlayersLoading}
                          onselect={(value) => compareSubjectId = value}/>

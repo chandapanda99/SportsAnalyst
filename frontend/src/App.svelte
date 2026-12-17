@@ -138,6 +138,9 @@
   let activePlayerIndex = 0;
   let playerSearchVersion = 0;
   let playerTeamId = '';
+  // Narrows the player lists to one team before searching; CFB browses by school instead.
+  let playerTeamFilter = '';
+  let compareTeamFilter = '';
   let cfbBrowseSeason = 2025;
   let cfbSubdivision = 'fbs';
   let cfbConference = '';
@@ -515,6 +518,7 @@
   });
   $: filteredPlayers = knownPlayers.filter((player) => {
     const query = playerFilter.trim().toLowerCase();
+    if (activeSport !== 'cfb' && playerTeamFilter && !playerOnTeam(player, playerTeamFilter)) return false;
     return !query || player.name.toLowerCase().includes(query) || player.player_id.toLowerCase().includes(query)
         || player.teams.some((value) => value.toLowerCase().includes(query));
   });
@@ -542,10 +546,13 @@
       ? (activeSport === 'cfb' ? compareCfbTeams : analysisOptions?.teams ?? []).filter(option => option.value !== resolvedTeam)
           .map(option => ({value: option.value, label: option.label, detail: activeSport === 'cfb' ? '' : option.value}))
       : (activeSport === 'cfb' ? comparePlayers : knownPlayers.filter(player => {
+          if (compareTeamFilter && !playerOnTeam(player, compareTeamFilter)) return false;
           const seasons = playerSeasonsForDomain(player).map(Number);
           return requiredSeasons.every(season => seasons.includes(season));
         })).filter(player => player.player_id !== selectedPlayerId)
-          .map(player => ({value: player.player_id, label: player.name, detail: [player.positions.join('/'), player.teams.join('/')].filter(Boolean).join(' · ')}));
+          .map(player => ({value: player.player_id, label: player.name, detail: [player.positions.join('/'),
+            // CFB lists are already scoped to one school, so the school adds nothing.
+            activeSport === 'cfb' || compareTeamFilter ? '' : player.teams.map(team => playerTeamLabel(team)).join('/')].filter(Boolean).join(' · ')}));
   $: if (compareSubjectId && compareOptions.length && !compareOptions.some(option => option.value === compareSubjectId)) compareSubjectId = '';
   $: compareSubjectLabel = compareOptions.find(option => option.value === compareSubjectId)?.label ?? '';
   // One analysis, download or follow-up at a time: they share one progress channel.
@@ -785,6 +792,8 @@
     playerComboboxOpen = false;
     activePlayerIndex = 0;
     playerTeamId = '';
+    playerTeamFilter = '';
+    compareTeamFilter = '';
     baselineStartWeek = 1;
     baselineEndWeek = 18;
     comparisonStartWeek = 1;
@@ -979,7 +988,7 @@
   }
 
   function playerDisplay(player: PlayerOption) {
-    return `${player.name}${player.teams.length ? ` · ${player.teams.map(team => playerTeamLabel(team)).join('/')}` : ''}`;
+    return `${player.name}${player.teams.length && activeSport !== 'cfb' && !playerTeamFilter ? ` · ${player.teams.map(team => playerTeamLabel(team)).join('/')}` : ''}`;
   }
 
   function compareCfbChanged(selection: {season: number; teams: TeamOption[]; team: string; loading: boolean; error: string}) {
@@ -1051,7 +1060,26 @@
   }
 
   function playerTeamLabel(team: string) {
-    return activeSport === 'soccer' ? analysisOptions?.teams.find(option => option.value === team)?.label ?? team : team;
+    // CFB players carry ESPN school IDs; the school names come from the browsed conference lists.
+    const options = activeSport === 'soccer' ? analysisOptions?.teams ?? []
+        : activeSport === 'cfb' ? [...cfbTeams, ...compareCfbTeams] : [];
+    return options.find(option => option.value === team)?.label ?? team;
+  }
+
+  // Older NFL seasons record franchises under their former codes (OAK, SD, STL); the team list uses today's.
+  const NFL_TEAM_ALIASES: Record<string, string> = {JAC: 'JAX', LAR: 'LA', OAK: 'LV', SD: 'LAC', STL: 'LA'};
+
+  function playerOnTeam(player: PlayerOption, teamId: string) {
+    return player.teams.some(value => (activeSport === 'nfl' ? NFL_TEAM_ALIASES[value] ?? value : value) === teamId);
+  }
+
+  function filterPlayersByTeam(value: string) {
+    playerTeamFilter = value;
+    if (!value || !selectedPlayer || playerOnTeam(selectedPlayer, value)) return;
+    selectedPlayerId = '';
+    playerInput = '';
+    playerFilter = '';
+    playerTeamId = '';
   }
 
   function openPlayerCombobox(event: FocusEvent) {
@@ -2412,7 +2440,9 @@
                          {compareOptions} bind:compareSubjectId {compareCfbSchool} {comparePlayersLoading}
                          {cfbSelectionChanged} {compareCfbChanged} {openTeamCombobox} {updateTeamFilter}
                          {handleTeamKeydown} {selectTeam} {openPlayerCombobox} {updatePlayerFilter} {handlePlayerKeydown}
-                         {selectPlayer} {loadPlayers} {searchPlayers} {playerTeamLabel} {editNotice}/>
+                         {selectPlayer} {loadPlayers} {searchPlayers} {playerTeamLabel} {editNotice}
+                         teamOptions={analysisOptions?.teams ?? []} {playerTeamFilter} {filterPlayersByTeam}
+                         bind:compareTeamFilter/>
             <TimeFrameStep step={stepNumber(3)} {activeSport} {analysisOptions} {subjectType} {selectedPlayer} {headToHead}
                            bind:comparisonMode {comparisonOptions} bind:seasonType {scopeSeasons} {currentSeason} {requiredSeasons}
                            {missingRequiredSeasons} {missingPlayerSeasons} {periodBlocker} {windowsDiffer} {periodStart}

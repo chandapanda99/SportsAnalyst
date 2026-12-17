@@ -584,6 +584,36 @@ describe('Open Sports Analyst workbench', () => {
     expect((screen.getByLabelText('Through season') as HTMLSelectElement).value).toBe('2026');
   });
 
+  it('narrows the player list to the team chosen first', async () => {
+    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/sports/nba/options')) {
+        const options = await (await defaultFetch(input, init)).json();
+        options.teams.push({value: 'LAL', label: 'Los Angeles Lakers'});
+        return new Response(JSON.stringify(options));
+      }
+      return defaultFetch(input, init);
+    });
+    render(App);
+    await screen.findByRole('combobox', {name: 'NFL team'});
+    await fireEvent.click(await screen.findByRole('button', {name: 'NBA'}));
+    await fireEvent.click(await screen.findByRole('button', {name: 'Player'}));
+    const teamFilter = await screen.findByRole('combobox', {name: 'Team'});
+    await fireEvent.input(teamFilter, {target: {value: 'lakers'}});
+    await fireEvent.mouseDown(await screen.findByRole('option', {name: /Los Angeles Lakers/}));
+    await fireEvent.focus(screen.getByRole('combobox', {name: 'Player'}));
+    expect(await screen.findByText('No players recorded for Los Angeles Lakers')).toBeTruthy();
+    expect(screen.queryByRole('option', {name: /Jayson Tatum/})).toBeNull();
+
+    await fireEvent.focus(teamFilter);
+    await fireEvent.mouseDown(await screen.findByRole('option', {name: /Boston Celtics/}));
+    const player = screen.getByRole('combobox', {name: 'Player'}) as HTMLInputElement;
+    await fireEvent.focus(player);
+    // The team is already chosen, so player rows and the picked name leave it out.
+    await fireEvent.mouseDown(await screen.findByRole('option', {name: 'Jayson Tatum · SF'}));
+    expect(player.value).toBe('Jayson Tatum');
+  });
+
   it('switches sports, supports NBA players, and restores the NFL draft', async () => {
     render(App);
     expect(document.querySelector('main')?.getAttribute('data-sport-background')).toBe('nfl');
