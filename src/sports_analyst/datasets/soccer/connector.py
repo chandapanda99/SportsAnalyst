@@ -30,6 +30,7 @@ from sports_analyst.datasets.soccer.catalog import (
 from sports_analyst.datasets.soccer.expected_goals import CORE_ROOT, ExpectedGoalsSource
 from sports_analyst.datasets.soccer.expected_goals import coverage as xg_coverage
 from sports_analyst.datasets.soccer.season_statistics import FIELDS, SeasonStatisticsSource
+from sports_analyst.datasets.soccer.squad import SquadPositions
 from sports_analyst.datasets.soccer.statistics import ALIASES, number
 from sports_analyst.models import DatasetManifest, stable_id
 
@@ -77,6 +78,7 @@ class SportsDataverseSoccerConnector:
         self.source_cache = None
         self.expected_goals = ExpectedGoalsSource(self.data_dir, self.settings.dataset_sync_concurrency)
         self.season_statistics = SeasonStatisticsSource(self.data_dir)
+        self.squads = SquadPositions(self.data_dir)
 
     @staticmethod
     def _request(competition: str, endpoint: str, params: dict[str, str | int]) -> dict[str, Any]:
@@ -163,12 +165,14 @@ class SportsDataverseSoccerConnector:
                             row[canonical] = value
                 rows.append(row)
         elif section == "lineups":
+            from sports_analyst.datasets.soccer.recap import lineup_position
+
             for entry in payload.get("rosters") or []:
                 for player in entry.get("roster") or []:
                     athlete = player.get("athlete") or {}
                     rows.append({"team_id": str((entry.get("team") or {}).get("id") or ""),
                                  "athlete": athlete.get("displayName"), "athlete_id": str(athlete.get("id") or ""),
-                                 "position": (player.get("position") or {}).get("abbreviation"),
+                                 "position": lineup_position(player),
                                  "starter": player.get("starter")})
         elif section == "key_events":
             from sports_analyst.datasets.soccer.recap import native_context, roster_identity
@@ -441,6 +445,16 @@ class SportsDataverseSoccerConnector:
                                                    "type": [None], "text": [None],
                                                    "clock": [None], "scoring_play": [False]}))
                 frames[dataset] = pl.concat(parts, how="diagonal_relaxed") if parts else pl.DataFrame()
+                if dataset == "lineups" and {"team_id", "athlete_id"} <= set(frames[dataset].columns):
+                    # Bench players have no match position; keep the squad's listed position beside it.
+                    detail("lineups", .96, "Squad positions · checking team rosters", True)
+                    source_season = season if SOCCER_COMPETITIONS[competition][1] else season - 1
+                    listed = self.squads.positions(competition, season, source_season,
+                                                   frames[dataset]["team_id"].cast(pl.String).unique().to_list(),
+                                                   refresh=season in (refresh_seasons or set()))
+                    frames[dataset] = frames[dataset].with_columns(
+                        pl.col("athlete_id").cast(pl.String).replace_strict(listed, default=None, return_dtype=pl.String)
+                        .alias("listed_position"))
             for dataset in pending:
                 frame = frames[dataset]
                 completed += 1

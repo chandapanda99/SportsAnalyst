@@ -25,7 +25,7 @@ PLAYER_COLUMNS = {
         # Recorded box-score activity gates which player domains have data.
         "minutes", "points", "field_goals_attempted", "assists", "rebounds", "steals", "blocks", "plus_minus",
     },
-    "soccer": {"athlete_id", "athlete", "team_id", "position"},
+    "soccer": {"athlete_id", "athlete", "team_id", "position", "listed_position"},
 }
 
 

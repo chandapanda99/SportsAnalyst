@@ -248,20 +248,24 @@ class SoccerPlugin:
         for season, frame in sources:
             if not {"athlete_id", "athlete"} <= set(frame.columns):
                 continue
-            columns = [name for name in ("athlete_id", "athlete", "team_id", "position") if name in frame.columns]
+            columns = [name for name in ("athlete_id", "athlete", "team_id", "position", "listed_position") if name in frame.columns]
             for row in frame.select(columns).drop_nulls(["athlete_id", "athlete"]).unique().iter_rows(named=True):
                 player_id = str(row["athlete_id"])
                 name = str(row["athlete"])
                 if needle and needle not in name.casefold():
                     continue
-                item = found.setdefault(player_id, {"name": name, "teams": set(), "positions": set(), "seasons": set()})
+                item = found.setdefault(player_id, {"name": name, "teams": set(), "positions": set(), "listed": set(), "seasons": set()})
                 item["seasons"].add(season)
                 if row.get("team_id"):
                     item["teams"].add(str(row["team_id"]))
-                if row.get("position"):
+                # Cached ESPN lineups label bench players "SUB"; that is not a position.
+                if row.get("position") and str(row["position"]).strip().upper() != "SUB":
                     item["positions"].add(str(row["position"]))
+                if row.get("listed_position"):
+                    item["listed"].add(str(row["listed_position"]))
+        # Match starting positions are more specific; the squad's listed position covers bench-only players.
         return [PlayerOption(player_id=key, name=item["name"], teams=sorted(item["teams"]),
-                             positions=sorted(item["positions"]), seasons=sorted(item["seasons"]))
+                             positions=sorted(item["positions"] or item["listed"]), seasons=sorted(item["seasons"]))
                 for key, item in sorted(found.items(), key=lambda pair: pair[1]["name"])]
 
     def resolve_team(self, team: str) -> str:

@@ -341,7 +341,44 @@ NBA_SHOTS = {
     "team_abbreviation": _f("ESPN code of the shooting team.", None, ID, ("team",)),
 }
 
+# ESPN college box scores, one row per player (or team) per game. Counting fields are recorded totals.
+CFB_PLAYER_STATS = {
+    "receptions": _f("Catches in the game (0 when a listed ball carrier had none).", "receptions", OUT,
+                     ("receiving", "catches", "pass catching")),
+    "receiving_yards": _f("Receiving yards in the game.", "yards", OUT, ("receiving", "pass catching")),
+    "receiving_touchdowns": _f("Receiving touchdowns in the game.", "touchdowns", OUT, ("receiving",)),
+    "rushing_attempts": _f("Carries in the game.", "attempts", OUT, ("rushing", "carries")),
+    "rushing_yards": _f("Rushing yards in the game.", "yards", OUT, ("rushing",)),
+    "rushing_touchdowns": _f("Rushing touchdowns in the game.", "touchdowns", OUT, ("rushing",)),
+    "fumbles": _f("Fumbles by the player (0 when a listed ball carrier had none).", "fumbles", OUT,
+                  ("fumble", "ball security", "turnover", "turnovers")),
+    "fumbles_lost": _f("Fumbles the player lost to the opponent: his turnovers by fumble.", "fumbles", OUT,
+                       ("fumble lost", "ball security", "turnover", "turnovers", "giveaway")),
+    "fumbles_recovered": _f("Fumbles recovered by the player.", "fumbles", OUT, ("fumble recovery",)),
+    "passing_interceptions": _f("Interceptions thrown.", "interceptions", OUT, ("turnover", "turnovers", "giveaway")),
+}
+_ENTERING = "before this game (overall record from the game header, this game's result removed)"
+CFB_TEAM_STATS = {
+    "turnovers": _f("Team giveaways in the game.", "turnovers", OUT, ("turnover", "giveaway", "ball security")),
+    "takeaways": _f("Opponent giveaways in the game.", "turnovers", OUT, ("turnover", "takeaway")),
+    "wins_entering": _f(f"The team's wins {_ENTERING}.", "wins", CTX, ("record",)),
+    "losses_entering": _f(f"The team's losses {_ENTERING}.", "losses", CTX, ("record",)),
+    "win_pct_entering": _f(f"The team's win share {_ENTERING}.", "proportion", CTX, ("record", "win percentage")),
+    "opp_wins_entering": _f(f"The opponent's wins {_ENTERING}.", "wins", CTX,
+                            ("strength of schedule", "schedule strength", "opponent strength", "opponent quality", "opponent record")),
+    "opp_losses_entering": _f(f"The opponent's losses {_ENTERING}.", "losses", CTX,
+                              ("strength of schedule", "schedule strength", "opponent record")),
+    "opp_games_entering": _f(f"Games the opponent had played {_ENTERING}.", "games", CTX, ("opponent record",)),
+    "opp_win_pct_entering": _f(f"The opponent's win share {_ENTERING}. Average it over games for schedule strength.",
+                               "proportion", CTX, ("strength of schedule", "schedule strength", "schedule difficulty",
+                                                   "opponent strength", "opponent quality", "opponent record")),
+    "opp_rushing_yards": _f("Rushing yards the team allowed in the game.", "yards", OUT, ("run defense", "opponent")),
+    "opp_total_yards": _f("Total yards the team allowed in the game.", "yards", OUT, ("defense", "opponent")),
+}
+
 DICTIONARY = {
+    ("cfb", "player_stats"): CFB_PLAYER_STATS,
+    ("cfb", "team_stats"): CFB_TEAM_STATS,
     ("nfl", "play_by_play"): NFL_PLAY_BY_PLAY,
     ("nba", "shots"): NBA_SHOTS,
     ("nba", "play_by_play"): NBA_PLAY_BY_PLAY,
@@ -429,6 +466,33 @@ def search(manifests: dict, concept: str, limit: int = 20) -> list[dict]:
     for item in ranked:
         item["seasons"] = sorted(set(item["seasons"]))
     return ranked[:max(1, min(limit, 40))]
+
+
+def downloadable(sport: str, manifests: dict, concept: str, limit: int = 10) -> list[dict]:
+    """Curated fields that match a concept but are missing from every installed snapshot of their dataset.
+
+    These can be fetched (or refreshed) with prepare_analysis_data; an older snapshot may predate the field.
+    """
+    terms, phrase = _words(concept), concept.lower().strip()
+    installed = {}
+    for manifest in manifests.values():
+        installed.setdefault(manifest.dataset, set()).update(manifest.columns)
+    hits = []
+    for (owner, dataset), fields in DICTIONARY.items():
+        if owner != sport:
+            continue
+        for name, entry in fields.items():
+            if name in installed.get(dataset, set()):
+                continue
+            # Names and aliases only: description prose ("recorded", "game") would match almost any sentence.
+            words = (_words(name.replace("_", " ")) | {w for a in entry.aliases for w in _words(a)}) - {"opp", "entering", "game"}
+            score = len(terms & words) + (4 if phrase and any(phrase in a for a in entry.aliases) else 0)
+            if score:
+                hits.append({"dataset": dataset, "field": name, "score": score, "description": entry.description,
+                             "unit": entry.unit, "timing": entry.timing,
+                             "installed": "older snapshot without this field" if dataset in installed else "not installed",
+                             "action": f"prepare_analysis_data dataset={dataset} fields=[{name}], then rediscover schemas"})
+    return sorted(hits, key=lambda item: (-item["score"], item["dataset"], item["field"]))[:limit]
 
 
 def profile(frame: pl.DataFrame, field: str, top: int = 12) -> dict:

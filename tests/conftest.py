@@ -10,6 +10,14 @@ def _no_release_probes(monkeypatch):
     monkeypatch.setattr("sports_analyst.datasets.nba.release_asset_published", lambda *args: None)
 
 
+@pytest.fixture(autouse=True)
+def _no_soccer_squad_requests(monkeypatch):
+    """Soccer squad rosters are an optional live enrichment; tests stay offline."""
+    def offline(url):
+        raise OSError("offline test")
+    monkeypatch.setattr("sports_analyst.datasets.soccer.squad.SquadPositions._request", staticmethod(offline))
+
+
 def synthetic_pbp(season: int, epa_shift: float = 0.0) -> pl.DataFrame:
     rows = []
     formations = ["SHOTGUN", "SINGLEBACK"]

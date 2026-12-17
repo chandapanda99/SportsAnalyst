@@ -178,6 +178,7 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
     seen_metrics = set()
     sandbox_runs, plugin_evidence = [], []
     tool_audit = []
+    acquisition_checked = []  # Set once downloads were queued or the planner was asked to check them.
     output = {}
     model_id = None
     total_model_calls = 0
@@ -237,12 +238,18 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
         """Find recorded fields for a concept across every authorized dataset (e.g. 'third down', 'pressure',
         'red zone', 'snap share'). Ranks by field name and curated definitions; returns dataset, seasons,
         description, unit and timing. Inferred definitions are hints, not verified meanings.
+        `downloadable` lists fields a supported package records but no installed snapshot has yet:
+        queue them with prepare_analysis_data instead of calling them unavailable.
         """
-        from sports_analyst.analysis.research.dictionary import search
+        from sports_analyst.analysis.research.dictionary import downloadable, search
 
         if not data_access:
             raise ValueError("No scoped data access")
-        return json.dumps({"concept": concept, "matches": search(data_access.manifests, concept, limit)}, default=str)
+        response = {"concept": concept, "matches": search(data_access.manifests, concept, limit)}
+        if fetchable := downloadable(data_access.request.sport, data_access.manifests, concept):
+            # Fields the installed snapshots lack but a supported package records: fetch them, don't report them absent.
+            response["downloadable"] = fetchable
+        return json.dumps(response, default=str)
 
     @tool
     def inspect_field_values(dataset_id: str, field: str, window: str) -> str:
@@ -429,7 +436,9 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
         """
         if not plan or not data_access:
             raise ValueError("Record the analysis plan first")
-        return json.dumps(data_access.acquisition.queue(acquisition_plan), default=str)
+        response = data_access.acquisition.queue(acquisition_plan)
+        acquisition_checked.append(True)
+        return json.dumps(response, default=str)
 
     @tool
     def validate_join_plan(join_plan: dict) -> str:
@@ -717,6 +726,20 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
                 raise ValueError("Review cites unknown or empty evidence")
         if any(not reason or len(reason) > 1000 for reason in unresolved.values()):
             raise ValueError("Unresolved objectives need bounded explanations")
+        if unresolved and data_access and not acquisition_checked and len(loop_audit) <= settings.research_rounds:
+            from sports_analyst.analysis.research.dictionary import downloadable
+
+            # Once per run: an objective left open while a supported package records matching fields is sent back.
+            fetchable = {key: hits for key, reason in unresolved.items() if key.isdigit() and int(key) < len(plan["objectives"])
+                         and (hits := [{"dataset": hit["dataset"], "field": hit["field"], "installed": hit["installed"]}
+                                       for hit in downloadable(data_access.request.sport, data_access.manifests,
+                                                               plan["objectives"][int(key)] + " " + reason, 6)])}
+            if fetchable:
+                acquisition_checked.append(True)
+                raise ValueError("These unresolved objectives match fields a supported package records but the installed "
+                                 f"snapshots lack: {json.dumps(fetchable)}. Queue prepare_analysis_data for them (with "
+                                 "fields) and end this turn, then measure them; if they cannot answer the objective, call "
+                                 "finish_question_review again with your reasons.")
         review.clear()
         review.update(evidence_by_objective=evidence_by_objective, unresolved=unresolved)
         return json.dumps(review)
@@ -877,7 +900,9 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
                 "whose outputs are sandbox-computed and must be described as such. "
                 "Use search_fields to find fields for a concept and inspect_field_values for exact filter literals instead of guessing. "
                 + ("This is a follow-up: if it needs other seasons, season type or analysis domain than the report, call "
-                   "propose_scope_change instead of answering from the wrong sample. " if allow_scope_change else "") +
+                   "propose_scope_change instead of answering from the wrong sample. " if allow_scope_change else "")
+                + ("This is a follow-up: it usually asks about factors the report did not measure. Fetch and measure "
+                   "them rather than restating the report's evidence. " if conversation_context else "") +
                 "Discover schemas with inspect_scoped_datasets; use aggregate_scoped_data to measure what existing evidence does not cover. "
                 "Catalog columns are previews: use inspect_dataset_schema pagination/name search before claiming a field is absent. "
                 "Use discover_relationships, validate_join_plan and execute_joined_aggregate for additional measurements. "
@@ -896,6 +921,12 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
                 "keep provider/model definitions separate, and cite contrasting metrics as well as supporting ones. "
                 "If a missing package could resolve an objective, queue prepare_analysis_data then end this turn: the worker "
                 "acquires it and resumes you outside the Interpreter. NFL/NBA bulk assets are permitted within host budgets. "
+                "Treat every factor the question names (e.g. receiving, turnovers or fumbles, schedule or opponent strength) "
+                "as its own objective and measure it. A field missing from installed snapshots is not unavailable: check "
+                "search_fields `downloadable` and capability possible_fields, and queue the package (with fields) when it "
+                "records the field, including a refresh of an older installed snapshot. Opponent strength can come from "
+                "recorded opponent records or results joined through the schedule. Leave an objective unresolved for data only "
+                "when no supported package records it. "
                 "Use only supported capabilities and verified opponent/transfer context; never change the primary sample. "
                 f"Acquisition permits {settings.research_rounds} rounds. "
                 "Separate provider failures, unsupported methods, budget limits and missing observations. "
@@ -928,9 +959,28 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
                      "Fetch full families with inspect_calculation_inputs only when you need more records. "
                      + json.dumps(orientation, default=str)},
                     {"role": "user", "content": ("New question: " if history else "") + question}]
+        def drain_acquisitions():
+            """Run queued downloads; a head-to-head fetches the same packages for the second subject too."""
+            receipts = data_access.acquisition.run()
+            if not second or not getattr(second, "access", None):
+                return receipts
+            peer = second.access.acquisition
+            for receipt in receipts:
+                plan_row = receipt.get("plan") or {}
+                if plan_row.get("purpose", "primary") != "primary":
+                    continue  # Context teams are the first subject's opponents.
+                try:
+                    peer.queue({**plan_row, "team_id": None, "round": peer.round})
+                except (ValueError, ResearchLimit) as error:
+                    receipt["second_subject"] = {"subject": second.label, "status": "not_queued", "reason": str(error)[:300]}
+            if peer.pending:
+                for receipt in peer.run():
+                    receipts.append({**receipt, "subject": second.label})
+            return receipts
+
         if data_access and data_access.acquisition.pending:
             report("Downloading extra data the research asked for")
-            receipts = data_access.acquisition.run()
+            receipts = drain_acquisitions()
             messages.append({"role": "user", "content": "Resumed persisted acquisition queue. Receipts: " + json.dumps(receipts, default=str)})
         for _round in range(settings.research_rounds + 1):
             turn = {"round": _round, "model_calls": 0, "model_call_limit": model_call_limit,
@@ -946,7 +996,7 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
                 break
             review.clear()
             report("Downloading extra data the research asked for")
-            receipts = data_access.acquisition.run()
+            receipts = drain_acquisitions()
             messages = [*output.get("messages", []), {"role": "user", "content":
                 "Worker acquisition finished. Rediscover schemas/relationships, calculate supported measurements, "
                 "then finish_question_review. Do not repeat failed acquisitions without new evidence. Receipts: "

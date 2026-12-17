@@ -85,8 +85,8 @@ export function recapSources(actions: SourceRecord[], analytics: SourceRecord[],
     const position = raw.position ?? player.position;
     const label = position && typeof position === 'object' ? (position as SourceRecord).abbreviation ?? (position as SourceRecord).name : position;
     return {number: text(raw.shirt_number ?? raw.jersey_number ?? raw.jersey ?? player.shirt_number),
-      // Numeric provider position codes are not human-readable position labels.
-      position: typeof label === 'string' && !/^\d+$/.test(label) ? label : ''};
+      // Numeric provider position codes are not human-readable position labels, and SUB is a bench status.
+      position: typeof label === 'string' && !/^\d+$/.test(label) && label.trim().toUpperCase() !== 'SUB' ? label : ''};
   }
   function add(raw: SourceRecord, provider: string, shot: boolean, parent: SourceRecord = {}) {
     const events = sources.get(provider) ?? [];

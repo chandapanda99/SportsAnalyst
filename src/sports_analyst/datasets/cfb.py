@@ -48,15 +48,22 @@ PLAYER_FIELDS = {
     "defensive": {"TOT": "def_tackles", "SOLO": "def_solo_tackles", "SACKS": "def_sacks", "TFL": "def_tackles_for_loss",
                   "PD": "def_passes_defended", "QB HUR": "def_qb_hurries", "TD": "def_touchdowns"},
     "interceptions": {"INT": "def_interceptions", "YDS": "def_interception_yards", "TD": "def_interception_touchdowns"},
+    "fumbles": {"FUM": "fumbles", "LOST": "fumbles_lost", "REC": "fumbles_recovered"},
 }
+# ESPN lists a player in a box-score table only when he recorded something there. For ball carriers and
+# receivers a missing receiving or fumble row is a recorded zero, not a missing value.
+OFFENSIVE_CATEGORIES = ("passing", "rushing", "receiving")
+ZERO_WHEN_UNLISTED = {"receiving": ("receptions", "receiving_yards", "receiving_touchdowns"),
+                      "fumbles": ("fumbles", "fumbles_lost")}
 # Team defensive totals summed from the team's own defensive box score.
 TEAM_DEFENSE_TOTALS = {"def_sacks": "sacks", "def_tackles_for_loss": "tackles_for_loss",
                        "def_passes_defended": "passes_defended", "def_qb_hurries": "qb_hurries"}
 # The opponent's offensive line in the same game, kept on the team row as yards and conversions allowed.
 OPPONENT_FIELDS = ("total_yards", "passing_yards", "passing_attempts", "passing_completions", "rushing_yards", "rushing_attempts",
-                   "third_down_conversions", "third_down_attempts", "turnovers", "first_downs")
+                   "third_down_conversions", "third_down_attempts", "turnovers", "first_downs",
+                   "wins_entering", "losses_entering", "games_entering", "win_pct_entering")
 # Bumped when parsed box-score columns change, so prepared seasons are rebuilt from cached summaries.
-STATISTICS_VERSION = 2
+STATISTICS_VERSION = 3
 
 
 def number(value):
@@ -74,6 +81,30 @@ def pair(value):
 
 def frame(rows):
     return pl.from_dicts(rows, infer_schema_length=None) if rows else pl.DataFrame({"game_id": pl.Series([], dtype=pl.String)})
+
+
+def record_entering(raw, team_id):
+    """The team's overall record before this game, from the summary header's as-of-game record.
+
+    ESPN's header record already includes this game's result, so that result is taken back out.
+    The opponent's copy (opp_*_entering) is a schedule-strength measure that needs no extra download.
+    """
+    for competitor in ((raw.get("header") or {}).get("competitions") or [{}])[0].get("competitors") or []:
+        if str((competitor.get("team") or {}).get("id")) != str(team_id):
+            continue
+        total = next((item for item in competitor.get("record") or [] if item.get("type") == "total"), None)
+        parts = str((total or {}).get("summary") or "").split("-")
+        if len(parts) < 2 or not all(part.strip().isdigit() for part in parts[:2]):
+            return {}
+        wins, losses = int(parts[0]), int(parts[1])
+        if competitor.get("winner") is True and wins:
+            wins -= 1
+        elif competitor.get("winner") is False and losses:
+            losses -= 1
+        games = wins + losses
+        return {"wins_entering": float(wins), "losses_entering": float(losses), "games_entering": float(games),
+                "win_pct_entering": wins / games if games else None}
+    return {}
 
 
 def season_ttl(season):
@@ -680,9 +711,11 @@ class SportsDataverseCFBConnector:
                     prefix = "third_down" if name == "thirdDownEff" else "fourth_down"
                     row[f"{prefix}_conversions"], row[f"{prefix}_attempts"] = pair(value)
             if any(value is not None for key, value in row.items() if key not in {"game_id", "team_id", "season"}):
+                row.update(record_entering(raw, row["team_id"]))
                 teams.append(row)
         directory = {}
         defensive_teams, interception_teams = set(), set()
+        team_categories, offensive_players = {}, set()
         for entry in (raw.get("boxscore") or {}).get("players") or []:
             team_id = str(entry["team"]["id"])
             for category in entry.get("statistics") or []:
@@ -693,6 +726,7 @@ class SportsDataverseCFBConnector:
                     defensive_teams.add(team_id)
                 if name == "interceptions":
                     interception_teams.add(team_id)
+                team_categories.setdefault(team_id, set()).add(name)
                 for item in category.get("athletes") or []:
                     athlete = item.get("athlete") or {}
                     identity = str(athlete.get("id") or "")
@@ -703,16 +737,24 @@ class SportsDataverseCFBConnector:
                         key,
                         {"game_id": game_id, "team_id": team_id, "athlete_id": identity, "name": athlete.get("displayName"), "season": season},
                     )
+                    if name in OFFENSIVE_CATEGORIES:
+                        offensive_players.add(key)
                     values = dict(zip(category.get("labels") or [], item.get("stats") or [], strict=False))
                     for label, field in PLAYER_FIELDS[name].items():
                         if label in values:
                             row[field] = number(values[label])
                     if name == "passing" and "C/ATT" in values:
                         row["passing_completions"], row["passing_attempts"] = pair(values["C/ATT"])
-        for (team_id, _), row in directory.items():
+        for (team_id, athlete), row in directory.items():
             # ESPN lists only players with an interception, so a listed defender without one recorded none.
             if row.get("def_tackles") is not None and row.get("def_interceptions") is None and team_id in interception_teams:
                 row["def_interceptions"] = 0.0
+            if (team_id, athlete) in offensive_players:
+                for name, fields in ZERO_WHEN_UNLISTED.items():
+                    if name in team_categories.get(team_id, set()):
+                        for field in fields:
+                            if row.get(field) is None:
+                                row[field] = 0.0
         players.extend(row for row in directory.values() if any(
             value is not None for key, value in row.items()
             if key not in {"game_id", "team_id", "athlete_id", "name", "season"}

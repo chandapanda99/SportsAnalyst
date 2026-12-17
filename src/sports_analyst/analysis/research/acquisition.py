@@ -71,6 +71,11 @@ def inventory(sport, access=None):
                        "acquisition": "supported_adapter" if supported else "installed_only_no_verified_download",
                        "dependencies": dependencies(sport, dataset, bool(access and access.request.subject and access.request.subject.type == "player")),
                        "verification": "declared; verify source coverage and schema before measurement"})
+        if sport == "cfb":
+            from sports_analyst.analysis.research.dictionary import DICTIONARY
+
+            if curated := DICTIONARY.get((sport, dataset)):
+                result[-1]["possible_fields"] = sorted(curated)
         if dataset.startswith("understat_"):
             result[-1].update(provider="understat", acquisition_package="soccerdata:1.9.0",
                 possible_fields=["expected_goals", "provider_player_id", "xg_chain", "xg_buildup", "minute", "x", "y"],
@@ -268,6 +273,9 @@ class Acquisition:
                              and (app.store.persistence.durable or Path(m.local_path).exists())]
                     if request.sport == "nba" and (plan.dataset.startswith("stats_") or plan.dataset == "lineups"):
                         ready = [m for m in ready if "source_season" in m.columns]
+                    if plan.fields:
+                        # An older snapshot that predates a requested field is refreshed, not reused.
+                        ready = [m for m in ready if set(plan.fields) <= set(m.columns)]
                     if plan.purpose == "context" and request.sport in {"cfb", "soccer"}:
                         ready = []  # The adapter reuses exact game partitions, not an opponent's unrelated season snapshot.
                     if ready:
@@ -286,6 +294,13 @@ class Acquisition:
                                 or manifest.season not in {0, plan.season}):
                             raise ValueError("Acquired manifest scope mismatch")
                         app.store.save_manifest(manifest)
+                        # The store keeps one snapshot per package; drop the one this replaces so joins stay unambiguous.
+                        for stale in [key for key, item in self.access.manifests.items() if key != manifest.manifest_id
+                                      and (item.dataset, item.season, item.partition_key, item.provider_id,
+                                           item.processing_version, item.competition)
+                                      == (manifest.dataset, manifest.season, manifest.partition_key, manifest.provider_id,
+                                          manifest.processing_version, manifest.competition)]:
+                            del self.access.manifests[stale]
                         self.access.manifests[manifest.manifest_id] = manifest
                     target = [m for m in produced if family(m.dataset) == plan.dataset]
                     if not target:

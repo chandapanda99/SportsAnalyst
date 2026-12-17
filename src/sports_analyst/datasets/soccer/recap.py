@@ -9,6 +9,15 @@ CONTEXT_FIELDS = ("id", "provider", "team_id", "athlete_id", "athlete_name", "pe
                   "field_position_x", "field_position_y", "coordinate_system", "shirt_number", "position")
 
 
+def lineup_position(player):
+    """ESPN marks every bench player's match position as SUB, which is a status, not a position."""
+    for source in (player.get("position"), (player.get("athlete") or {}).get("position")):
+        abbreviation = str((source or {}).get("abbreviation") or "").strip()
+        if abbreviation and abbreviation.upper() != "SUB":
+            return abbreviation
+    return None
+
+
 def roster_identity(payload, athlete_id, team_id):
     """Match-only ESPN identity; never infer a shirt or role from a name."""
     candidates = [player for entry in payload.get("rosters") or []
@@ -20,8 +29,7 @@ def roster_identity(payload, athlete_id, team_id):
     player = candidates[0]
     jersey = player.get("jersey") or (player.get("athlete") or {}).get("jersey")
     return {"shirt_number": str(jersey) if jersey is not None else None,
-            "position": (player.get("position") or {}).get("abbreviation")
-                        or ((player.get("athlete") or {}).get("position") or {}).get("abbreviation")}
+            "position": lineup_position(player)}
 
 
 def native_context(event, commentary):
