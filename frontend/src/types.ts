@@ -144,6 +144,9 @@ export type NBABoxScorePlayer = {
 };
 export type NBABoxScore = {teams: NBABoxScoreTeam[]; players: NBABoxScorePlayer[]; source_packages?: string[]; note?: string};
 export type NBAGamePlays = {plays: Evidence[]; box_score?: NBABoxScore | null; coverage: string; message?: string; retryable?: boolean};
+/** A player who may fill an unrecorded NFL lineup slot; never confirmed on the field for the play. */
+export type LineupCandidate = {name: string; position: string; status: 'projected' | 'played'; snap_share?: number | null};
+
 export type PlayVisualization = {
   cfb_statistics?: {selected_play?: CFBRecordedPlay; rows?: Array<Record<string, string | number | null>>; schools?: Record<string, string>;
     covered_team_epa?: Array<{team_id: string; team_name?: string | null; epa_per_play: number; plays: number; games: number}>};
@@ -170,6 +173,7 @@ export type PlayVisualization = {
   contested_ball?: boolean; created_reception?: boolean; qb_sneak?: boolean; qb_fault_sack?: boolean;
   offense_names?: string[]; offense_positions?: string[]; defense_names?: string[]; defense_positions?: string[];
   offense_identity_status?: Array<'recorded' | 'projected' | 'played'>; defense_identity_status?: Array<'recorded' | 'projected' | 'played'>;
+  offense_lineup_candidates?: LineupCandidate[]; defense_lineup_candidates?: LineupCandidate[]; lineup_basis?: string;
   period?: number; event_type?: string; action_type?: string; player_id?: string; player_name?: string; team_id?: string;
   team_abbreviation?: string; home_team_abbreviation?: string; away_team_abbreviation?: string; home_score?: number; away_score?: number;
   scoring_play?: boolean; shooting_play?: boolean; shot_result?: string; shot_value?: number; shot_distance?: number;

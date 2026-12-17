@@ -27,7 +27,7 @@ from sports_analyst.plugins.nfl_shared import (
     _scope_plays,
     _sha,
 )
-from sports_analyst.presentation.charts import metric_row_comparison_spec
+from sports_analyst.presentation.charts import metric_row_comparison_spec, season_range_comparison_spec
 
 # source, label, category, domain, description, formula, interpretation, higher-is-better, required columns
 PLAYER_METRICS: dict[str, tuple[str, str, str, str, str, str, str, bool, set[str]]] = {
@@ -900,6 +900,34 @@ class NFLPlayerAnalysisMixin:
                         caveats=caveats,
                     )
                 )
+            if request.scope.comparison_design == "full_seasons":
+                # Middle seasons of a range get the same published statistics, so the chart shows every season.
+                compared = {item.metric.removeprefix(f"{dataset}_") for item in dataset_evidence}
+                for season in request.scope.included_seasons:
+                    if season in {windows[0].season, windows[1].season} or season not in frames or season not in manifests:
+                        continue
+                    season_window = windows[0].model_copy(update={"season": season})
+                    summary = _published_summary(
+                        dataset, _scope_published_player(frames[season], request, season_window, identifiers, names), domain)
+                    for metric in sorted(compared & set(summary)):
+                        label, value, count, unit = summary[metric]
+                        payload = {**parameters, "metric": metric, "season": season, "value": value}
+                        dataset_evidence.append(AggregateEvidence(
+                            evidence_id=stable_id("evidence", payload),
+                            metric=f"seasonal_{dataset}_{metric}",
+                            label=f"{season} · {label}",
+                            value=round(value, 4),
+                            unit=unit,
+                            sample_size=count,
+                            context={"season": season, "metric": f"{dataset}_{metric}",
+                                     "sample_definition": "Published statistic's qualifying observations; not necessarily games."},
+                            row_set_sha256=_sha(payload),
+                            dataset_manifest_ids=[manifests[season].manifest_id],
+                            tool_execution_id=execution_id,
+                            caveats=[f"Supplemental {dataset} evidence for {season}, measured like the range endpoints."],
+                        ))
+                        if manifests[season].manifest_id not in {item.manifest_id for item in selected_manifests}:
+                            selected_manifests.append(manifests[season])
             evidence.extend(dataset_evidence)
             executions.append(
                 _execution_record(tool, execution_id, parameters, dataset_evidence, selected_manifests, started_at, started)
@@ -1112,7 +1140,18 @@ class NFLPlayerAnalysisMixin:
             )
         ]
         charts = []
-        if chart_values:
+        # A season range plots every season, not only its two endpoints.
+        season_labels = {season: str(season) for season in sorted(season_frames)} if season_frames else None
+        if chart_values and season_labels:
+            range_spec, range_evidence_ids = season_range_comparison_spec(
+                metric_evidence, trend_evidence, season_labels, windows[0].season, windows[1].season)
+            charts.append(ChartArtifact(
+                chart_id=stable_id("chart", {"type": "player-season-range-comparison", **parameters}),
+                title=f"{domain.title()} performance · every season",
+                specification=range_spec,
+                evidence_ids=range_evidence_ids,
+            ))
+        elif chart_values:
             charts.append(ChartArtifact(
                 chart_id=stable_id("chart", {"type": "player-metric-comparison", **parameters}),
                 title=f"{domain.title()} performance comparison",
@@ -1128,7 +1167,19 @@ class NFLPlayerAnalysisMixin:
             for item in evidence
             if item.metric.startswith(("player_stats_", "nextgen_passing_", "pfr_passing_", "pfr_defense_", "snap_counts_"))
         ][:8]
-        if published_metric_evidence:
+        if published_metric_evidence and season_labels:
+            range_spec, range_evidence_ids = season_range_comparison_spec(
+                published_metric_evidence, [item for item in evidence if item.metric.startswith("seasonal_")],
+                season_labels, windows[0].season, windows[1].season)
+            charts.append(
+                ChartArtifact(
+                    chart_id=stable_id("chart", {"type": "published-player-season-range", **parameters}),
+                    title=f"Supplemental published {'defender' if domain == 'defender' else 'quarterback'} statistics · every season",
+                    specification=range_spec,
+                    evidence_ids=range_evidence_ids,
+                )
+            )
+        elif published_metric_evidence:
             published_values = [
                 record
                 for item in published_metric_evidence
@@ -1221,6 +1272,10 @@ class NFLPlayerAnalysisMixin:
                         "players": supplemental.get("players", {}).get(0),
                         "weekly_rosters": supplemental.get("weekly_rosters", {}).get(window.season),
                         "rosters": supplemental.get("rosters", {}).get(window.season),
+                    },
+                    {
+                        dataset: supplemental.get(dataset, {}).get(window.season)
+                        for dataset in ("depth_charts", "schedules", "snap_counts")
                     },
                 ):
                     enriched_plays[play.evidence_id] = play

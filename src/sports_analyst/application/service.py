@@ -560,6 +560,19 @@ class AnalystApplication:
             "provider": self.settings.model_provider,
         }
 
+    def _research_progress(self, identifier: str, start: float, end: float):
+        """Progress callbacks for the research planner and its data loads; the bar never moves backwards."""
+        shown = [start]
+
+        def research(message: str, fraction: float) -> None:
+            shown[0] = max(shown[0], round(start + (end - start) * fraction, 3))
+            self.events.emit(identifier, "analyzing", message, shown[0])
+
+        def data(message: str) -> None:
+            self.events.emit(identifier, "preparing", message, shown[0])
+
+        return research, data
+
     def investigate(self, request: AnalysisRequest, investigation_id: str | None = None) -> InvestigationBundle:
         identifier = investigation_id or stable_id("investigation", {"request": request.model_dump(), "time": datetime.now(UTC).isoformat()})
         thread_id = self._thread_id(request.parent_investigation_id, identifier)
@@ -649,16 +662,19 @@ class AnalystApplication:
             self.events.emit(identifier, "analyzing", "Checking the question against measured evidence", 0.57)
             from sports_analyst.analysis.sport_runs import SportRuns
 
+            research_progress, data_progress = self._research_progress(identifier, 0.57, 0.73)
             scoped_data = ScopedData(self, request, partition, identifier)
-            scoped_data.progress = lambda message: self.events.emit(identifier, "preparing", message, 0.57)
+            scoped_data.progress = data_progress
             sport_runs = SportRuns(self, request, identifier, loaded={
                 "datasets": datasets, "manifests": manifests, "supplemental": supplemental,
                 "supplemental_manifests": supplemental_manifests})
             complete_calculations(self.settings, request.question, result, {
                 "sport": request.sport, "subject": request.subject.model_dump(mode="json") if request.subject else None,
                 "domain": request.analysis_domain, "scope": request.scope.model_dump(mode="json"),
-            }, data_access=scoped_data, sport_runs=sport_runs)
+            }, data_access=scoped_data, sport_runs=sport_runs, progress=research_progress)
             from sports_analyst.analysis.research.presentation import add_research_charts
+
+            self.events.emit(identifier, "analyzing", "Building charts from the measurements", 0.73)
 
             add_research_charts(result, request=request, data_access=scoped_data)
             if request.sport == "soccer":
@@ -670,7 +686,7 @@ class AnalystApplication:
                 for index, evidence in enumerate(result.play_evidence):
                     if not evidence.play_id or not evidence.visualization:
                         continue
-                    self.events.emit(identifier, "analyzing", f"Checking selected-play personnel · {index + 1}/{len(result.play_evidence)}", 0.55)
+                    self.events.emit(identifier, "analyzing", f"Checking selected-play personnel · {index + 1}/{len(result.play_evidence)}", 0.74)
                     context = dict(evidence.visualization.cfb_statistics)
                     selected_play = dict(context.get("selected_play") or {})
                     try:
@@ -923,7 +939,8 @@ class AnalystApplication:
                     "play_evidence_count": len(root.play_evidence),
                 },
             )
-        self.events.emit(identifier, "synthesizing", "Answering the follow-up from validated evidence", 0.75)
+        self.events.emit(identifier, "analyzing", "Checking the follow-up against measured evidence", 0.57)
+        research_progress, data_progress = self._research_progress(identifier, 0.57, 0.74)
         from types import SimpleNamespace
 
         from sports_analyst.analysis.calculations import SecondSubject, complete_calculations
@@ -942,7 +959,7 @@ class AnalystApplication:
             elif subject_request.sport == "soccer" and subject and subject.type == "team":
                 partition = f"team:{subject.id}"
             data = ScopedData(self, subject_request, partition, key)
-            data.progress = lambda message: self.events.emit(identifier, "preparing", message, 0.6)
+            data.progress = data_progress
             return data
 
         second = None
@@ -967,7 +984,8 @@ class AnalystApplication:
             "scope": request.scope.model_dump(mode="json"),
             **({"comparison_subject": comparison_subject.model_dump(mode="json")} if head_to_head else {}),
         }, scoped, second, conversation_context=planner_context,
-            sport_runs=None if head_to_head else SportRuns(self, request, identifier), allow_scope_change=not head_to_head)
+            sport_runs=None if head_to_head else SportRuns(self, request, identifier), allow_scope_change=not head_to_head,
+            progress=research_progress)
         if work.scope_change:
             # The question needs a different sample: run a linked investigation instead of answering from the wrong one.
             logger.info("follow_up_rescoped investigation_id=%s parent_id=%s", identifier, root.run.investigation_id)
@@ -997,6 +1015,7 @@ class AnalystApplication:
         failed = any(e.tool == "complete_calculations_failed" for e in work.executions)
         context["calculation_stage_status"] = "failed" if failed else "complete_or_not_requested"
         context["follow_up_kind"] = follow_up_kind
+        self.events.emit(identifier, "synthesizing", "Answering the follow-up from validated evidence", 0.75)
         with self.telemetry.span("sports-analyst.synthesize-follow-up", metadata=trace_metadata, parent=root_span) as synthesis_span:
             draft, model_id, fallback = self.agent.synthesize(
                 question,

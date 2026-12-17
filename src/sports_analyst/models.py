@@ -435,6 +435,18 @@ class SpecialTeamsContext(BaseModel):
     source: str | None = None
 
 
+class LineupCandidate(BaseModel):
+    """A player who may fill an unrecorded lineup slot; never confirmed on the field for the play."""
+
+    model_config = ConfigDict(frozen=True)
+    name: str
+    position: str
+    # projected: listed as a starter on the team's depth chart before kickoff.
+    # played: logged snaps on this side of the ball in this game.
+    status: Literal["projected", "played"]
+    snap_share: float | None = None
+
+
 class DefensivePlaymakers(BaseModel):
     """Defenders the play-by-play credits with one kind of play, such as a sack or a pass breakup."""
 
@@ -527,6 +539,14 @@ class PlayVisualization(BaseModel):
     offense_positions: list[str] = Field(default_factory=list)
     defense_names: list[str] = Field(default_factory=list)
     defense_positions: list[str] = Field(default_factory=list)
+    # Player IDs the play-by-play credits on this play (passer, ball carrier, target; defenders credited with a
+    # stat). They were on the field, so they name lineup slots when participation data is not published yet.
+    offense_credited_ids: list[str] = Field(default_factory=list)
+    defense_credited_ids: list[str] = Field(default_factory=list)
+    # When participation is missing: depth-chart starters, then players with snaps in this game, most used first.
+    offense_lineup_candidates: list[LineupCandidate] = Field(default_factory=list)
+    defense_lineup_candidates: list[LineupCandidate] = Field(default_factory=list)
+    lineup_basis: str | None = None
     # Shared venue fields and basketball-specific evidence remain optional so
     # legacy investigation bundles continue to validate without a migration.
     period: int | None = None

@@ -67,7 +67,7 @@ from sports_analyst.plugins.nba_segments import (
     date_segment,
     segment_game_ids,
 )
-from sports_analyst.presentation.charts import metric_row_comparison_spec
+from sports_analyst.presentation.charts import metric_row_comparison_spec, season_range_comparison_spec
 
 NBA_TEAMS = {
     "ATL": "Atlanta Hawks",
@@ -1695,6 +1695,14 @@ class NBAPlugin:
                 started_at=season_started_at, duration_ms=int((perf_counter() - season_started) * 1000),
                 result_sha256=_sha([item.model_dump(mode="json") for item in seasonal_evidence]),
                 dataset_manifest_ids=[manifest.manifest_id for manifest in all_manifests])
+            # The metric chart plots every season of the range, not only its two endpoints.
+            range_spec, range_evidence_ids = season_range_comparison_spec(
+                aggregate, seasonal_evidence,
+                {season: f"{season - 1}–{str(season)[-2:]}" for season in request.scope.included_seasons},
+                request.scope.baseline.season, request.scope.comparison.season)
+            charts[0] = comparison_chart.model_copy(update={
+                "chart_id": stable_id("chart", {**parameters, "view": "season-range-comparison"}),
+                "title": "NBA season-by-season comparison", "specification": range_spec, "evidence_ids": range_evidence_ids})
             if trend_values:
                 charts.append(
                     ChartArtifact(

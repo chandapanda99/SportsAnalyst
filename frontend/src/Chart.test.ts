@@ -4,7 +4,7 @@ import Chart from './Chart.svelte';
 import {compile} from 'vega-lite';
 import {parse, View} from 'vega';
 import {applyTeamChartPalette, chartSeriesStyles, colorContrastRatio, CHART_SURFACE_COLOR} from './teamPalettes';
-import {filterMetric, comparisonRows} from './chartRows';
+import {filterMetric, comparisonRows, showEverySeason} from './chartRows';
 import {initializeBranding} from './sportsBranding';
 
 const {embed} = vi.hoisted(() => ({embed: vi.fn(async () => ({view: {finalize: vi.fn(), resize: () => ({runAsync: async () => {}})}}))}));
@@ -229,4 +229,16 @@ it('keeps a rolling-average series separate from single games when theming a lin
   expect(series.length).toBeGreaterThan(0);
   expect(series.every((layer: any) => layer.encoding.strokeDash.field === 'kind')).toBe(true);
   expect(() => compile(themed)).not.toThrow();
+});
+
+it('season ranges keep every season label, tilting long ranges instead of dropping middle years', () => {
+  const spec = (seasons: number) => ({
+    data: {values: Array.from({length: seasons}, (_, index) => ({metric: 'Rate', season: String(2015 + index), value: index}))},
+    vconcat: [{layer: [{encoding: {x: {field: 'season', axis: {labelOverlap: 'greedy'}}}}]}]
+  });
+  const axis = (result: Record<string, unknown>) =>
+    (result.vconcat as {layer: {encoding: {x: {axis: Record<string, unknown>}}}[]}[])[0].layer[0].encoding.x.axis;
+  expect(axis(showEverySeason(spec(4)))).toMatchObject({labelOverlap: false});
+  expect(axis(showEverySeason(spec(4))).labelAngle).toBeUndefined();
+  expect(axis(showEverySeason(spec(10)))).toMatchObject({labelOverlap: false, labelAngle: -40});
 });

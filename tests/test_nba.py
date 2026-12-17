@@ -349,7 +349,7 @@ def test_team_and_player_nba_investigations_share_the_nfl_flow(tmp_path: Path, m
     assert [window["season"] for window in representative_tool.parameters["windows"]] == [2024, 2025]
     assert representative_tool.parameters["selector_version"] == "diverse-v1"
     assert [chart.title for chart in lineup.charts] == [
-        "NBA range endpoints",
+        "NBA season-by-season comparison",
         "Season-by-season Lineup net rating",
         "Five-player lineup performance",
     ]

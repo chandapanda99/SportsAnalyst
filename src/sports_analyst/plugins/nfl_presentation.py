@@ -98,6 +98,36 @@ def defensive_playmakers(row) -> list[dict]:
     return result
 
 
+# Play-by-play credits that put a player on the field, most decisive first. A team column, when given, must
+# match the side: a return after a turnover is tackled by the offense.
+OFFENSIVE_CREDIT_IDS = (("passer_player_id", None), ("rusher_player_id", None), ("receiver_player_id", None))
+DEFENSIVE_CREDIT_IDS = (
+    ("interception_player_id", None), ("sack_player_id", None), ("half_sack_1_player_id", None),
+    ("half_sack_2_player_id", None), ("forced_fumble_player_1_player_id", "forced_fumble_player_1_team"),
+    ("forced_fumble_player_2_player_id", "forced_fumble_player_2_team"), ("pass_defense_1_player_id", None),
+    ("pass_defense_2_player_id", None), ("tackle_for_loss_1_player_id", None), ("tackle_for_loss_2_player_id", None),
+    ("qb_hit_1_player_id", None), ("qb_hit_2_player_id", None), ("solo_tackle_1_player_id", "solo_tackle_1_team"),
+    ("solo_tackle_2_player_id", "solo_tackle_2_team"), ("tackle_with_assist_1_player_id", "tackle_with_assist_1_team"),
+    ("tackle_with_assist_2_player_id", "tackle_with_assist_2_team"), ("assist_tackle_1_player_id", "assist_tackle_1_team"),
+    ("assist_tackle_2_player_id", "assist_tackle_2_team"),
+)
+
+
+def credited_player_ids(row) -> tuple[list[str], list[str]]:
+    """Return the offensive and defensive player IDs the play-by-play credits on this play."""
+
+    def collect(columns, side_team):
+        found: list[str] = []
+        for column, team_column in columns:
+            player_id = _row_text(row, column)
+            team = _row_text(row, team_column) if team_column else None
+            if player_id and (team is None or side_team is None or team == side_team) and player_id not in found:
+                found.append(player_id)
+        return found
+
+    return collect(OFFENSIVE_CREDIT_IDS, _row_text(row, "posteam")), collect(DEFENSIVE_CREDIT_IDS, _row_text(row, "defteam"))
+
+
 class NFLPresentationMixin:
     """Provide evidence selection and report-chart construction methods."""
 
@@ -173,6 +203,7 @@ class NFLPresentationMixin:
             payload = {"season": source_manifest.season, "game_id": row["game_id"], "play_id": row["play_id"]}
             turnover_values = [row.get(name) for name in ("interception", "fumble_lost")]
             turnover = any(bool(value) for value in turnover_values) if any(value is not None for value in turnover_values) else None
+            offense_credited, defense_credited = credited_player_ids(row)
             visualization = PlayVisualization(
                 source_packages=["play_by_play"],
                 week=_row_integer(row, "week"),
@@ -219,6 +250,8 @@ class NFLPresentationMixin:
                 passer=_row_text(row, "passer_player_name"),
                 receiver=_row_text(row, "receiver_player_name"),
                 rusher=_row_text(row, "rusher_player_name"),
+                offense_credited_ids=offense_credited,
+                defense_credited_ids=defense_credited,
                 touchdown=_row_boolean(row, "touchdown"),
                 turnover=turnover,
                 sack=_row_boolean(row, "sack"),

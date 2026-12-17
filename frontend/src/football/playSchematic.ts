@@ -103,6 +103,7 @@ function normalizedPosition(position: string) {
   const value = position.toUpperCase().replace(/[^A-Z]/g, '');
   if (value === 'OT') return 'T';
   if (value === 'OG') return 'G';
+  if (value === 'SAF') return 'S';
   if (['LT', 'LG', 'C', 'RG', 'RT', 'OL', 'G', 'T'].includes(value)) return value;
   if (['QB'].includes(value)) return 'QB';
   if (['RB', 'HB', 'FB'].includes(value)) return value;

@@ -143,7 +143,9 @@ def _themed_chart_specification(specification: dict, team: str, sport: str = "nf
         grouped = meta.get("comparisonKind") == "grouped-observations" and not meta.get("colorField")
         color_range = [colors[0 if grouped else i % len(colors)] for i in range(len(domain))]
         shapes = ["circle", "square", "diamond", "triangle-up", "cross", "triangle-down"]
-        for plot_index, plot in enumerate(themed.get("vconcat", [])):
+        legend = None if grouped else {"title": meta.get("colorTitle") or (
+            "Seasons" if meta.get("comparisonKind") == "season-trend" else "Periods"), "orient": "top"}
+        for plot in themed.get("vconcat", []):
             plot["width"] = 640
             if meta.get("categoryLayout") != "rows":
                 plot["height"] = 130
@@ -154,13 +156,13 @@ def _themed_chart_specification(specification: dict, team: str, sport: str = "nf
                 color = encoding.get("color", {})
                 if color.get("field"):
                     color["scale"] = {"domain": domain, "range": color_range}
+                    # Every plot shares one color scale, so Vega-Lite merges their legends into one. Give every
+                    # layer the same legend setting; mixing a legend with `None` logs "Conflicting legend property".
+                    color["legend"] = legend
                 if mark.get("type") == "point" and mark.get("opacity") != .001:
                     mark["opacity"] = 1
-                    encoding["shape"] = {"field": meta.get("colorField", meta["seriesField"]), "type": "nominal", "legend": None,
+                    encoding["shape"] = {"field": meta.get("colorField", meta["seriesField"]), "type": "nominal", "legend": legend,
                         "scale": {"domain": domain, "range": [shapes[0 if grouped else i % len(shapes)] for i in range(len(domain))]}}
-                    if not grouped and plot_index == 0:
-                        color["legend"] = {"title": meta.get("colorTitle") or (
-                            "Seasons" if meta.get("comparisonKind") == "season-trend" else "Periods"), "orient": "top"}
                 if mark.get("type") == "text":
                     encoding["color"] = {"value": "#EDF5FA"}
                     if meta.get("categoryLayout") != "rows" and len(plot.get("data", {}).get("values", [])) > 8:

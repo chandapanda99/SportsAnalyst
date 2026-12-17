@@ -297,8 +297,10 @@ export function applyTeamChartPalette(specification: Record<string, unknown>, te
             }
             if (mark?.type === 'point' && mark.opacity !== 0.001) {
                 node.mark = {...mark, opacity: 1, stroke: CHART_SURFACE_COLOR, strokeWidth: 1.5};
+                // Shape shares color's field, so Vega-Lite merges the two legends: hide shape's only when color's is hidden.
+                const hidden = (nestedEncoding?.color as Record<string, unknown> | undefined)?.legend === null;
                 if (nestedEncoding) nestedEncoding.shape = {field: seriesField, type: 'nominal',
-                    scale: {domain, range: seriesStyles.map(series => series.shape)}, legend: null};
+                    scale: {domain, range: seriesStyles.map(series => series.shape)}, ...(hidden ? {legend: null} : {})};
             }
             for (const channel of ['x', 'y']) {
                 const definition = nestedEncoding?.[channel];

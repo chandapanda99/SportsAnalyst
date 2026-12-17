@@ -251,3 +251,49 @@ def metric_row_comparison_spec(rows: Iterable[dict[str, Any]], *, series_field: 
         "bounds": "full",
         "autosize": {"type": "pad", "contains": "padding", "resize": True},
     }
+
+
+def season_range_comparison_spec(items: Iterable[Any], seasonal: Iterable[Any], season_labels: dict[int, str],
+                                 baseline_season: int, comparison_season: int) -> tuple[dict[str, Any], list[str]]:
+    """One point per season for every compared metric, so a season range shows its middle seasons, not just its ends.
+
+    ``seasonal`` evidence carries ``metric == f"seasonal_{item.metric}"`` and ``context["season"]``. An endpoint
+    season without its own seasonal record falls back to the comparison's endpoint value. A season that was
+    not measured stays an empty slot on the axis and is never bridged by a line.
+    """
+    labels = [season_labels[season] for season in sorted(season_labels)]
+    by_metric: dict[str, dict[int, Any]] = {}
+    for record in seasonal:
+        season = record.context.get("season")
+        if isinstance(season, int) and season in season_labels:
+            by_metric.setdefault(record.metric.removeprefix("seasonal_"), {}).setdefault(season, record)
+    rows: list[dict[str, Any]] = []
+    evidence_ids: list[str] = []
+    gaps: set[str] = set()
+    for item in items:
+        measured = by_metric.get(item.metric, {})
+        evidence_ids.append(item.evidence_id)
+        for season in sorted(season_labels):
+            record = measured.get(season)
+            if record is not None:
+                value, sample = record.value, record.sample_size
+                evidence_ids.append(record.evidence_id)
+            elif season in {baseline_season, comparison_season}:
+                value = item.baseline_value if season == baseline_season else item.comparison_value
+                sample = (item.context or {}).get("baseline_sample" if season == baseline_season else "comparison_sample")
+            else:
+                value = None
+            if type(value) not in (int, float) or not math.isfinite(value):
+                gaps.add(item.label)
+                continue
+            rows.append({"metric": item.label, "season": season_labels[season], "value": value, "unit": item.unit,
+                         **({"sample_size": sample} if isinstance(sample, int) else {})})
+    spec = metric_row_comparison_spec(rows, series_field="season", series_order=labels)
+    for plot in spec["vconcat"]:
+        for layer in plot["layer"]:
+            layer["encoding"]["x"]["scale"] = {"domain": labels}
+        if plot["title"]["text"] in gaps:
+            plot["layer"] = [layer for layer in plot["layer"] if layer["mark"]["type"] != "line"]
+    spec["usermeta"]["expectedPeriods"] = labels
+    spec["usermeta"]["missingPeriods"] = [label for label in labels if not any(row["season"] == label for row in rows)]
+    return spec, list(dict.fromkeys(evidence_ids))

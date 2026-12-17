@@ -788,3 +788,21 @@ def test_latest_nfl_season_rolls_over_in_september():
     assert latest_syncable_season(date(2026, 12, 14)) == 2026
     assert latest_syncable_season(date(2027, 8, 31)) == 2026
     assert latest_syncable_season(date(2027, 9, 1)) == 2027
+
+
+def test_nfl_player_season_range_chart_plots_every_season(pbp_pair) -> None:
+    frames = {2023: pbp_pair[2024].with_columns(pl.lit(2023).cast(pbp_pair[2024].schema["season"]).alias("season"))
+              if "season" in pbp_pair[2024].columns else pbp_pair[2024], **pbp_pair}
+    request = AnalysisRequest(
+        question="How did Patrick Mahomes develop across three seasons?",
+        subject=AnalysisSubject(type="player", id="00-0033873", team_id="KC"),
+        scope=AnalysisScope(team="KC", baseline_season=2023, comparison_season=2025, comparison_design="full_seasons"),
+        analysis_domain="quarterback",
+        metrics=["qb_epa_per_dropback", "qb_sack_rate"],
+    )
+    result = NFLPlugin().analyze(request, frames, {season: manifest(season, frame.columns) for season, frame in frames.items()})
+    chart = result.charts[0]
+    assert chart.specification["usermeta"]["seriesLabels"] == ["2023", "2024", "2025"]
+    values = chart.specification["data"]["values"]
+    for metric in {row["metric"] for row in values}:
+        assert [row["season"] for row in values if row["metric"] == metric] == ["2023", "2024", "2025"]

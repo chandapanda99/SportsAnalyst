@@ -17,6 +17,32 @@ from sports_analyst.models import AggregateEvidence, ToolExecutionRecord, stable
 
 logger = logging.getLogger(__name__)
 
+# Plain-language progress shown while the research planner uses each tool.
+TOOL_PROGRESS = {
+    "record_analysis_plan": "Writing a research plan for your question",
+    "inspect_calculation_inputs": "Reviewing the evidence measured so far",
+    "inspect_scoped_datasets": "Looking through the available datasets",
+    "discover_relationships": "Finding how the datasets link together",
+    "inspect_dataset_schema": "Reading dataset columns",
+    "inspect_dataset_profile": "Profiling a dataset",
+    "search_fields": "Searching for fields that match the question",
+    "inspect_field_values": "Checking the values recorded in a field",
+    "prepare_analysis_data": "Queuing extra data the question needs",
+    "validate_join_plan": "Checking a plan to combine datasets",
+    "execute_joined_aggregate": "Measuring across linked datasets",
+    "aggregate_scoped_data": "Measuring a new statistic",
+    "compute_on_extract": "Running a custom calculation",
+    "register_arithmetic": "Checking a derived calculation",
+    "inspect_sport_analyses": "Reviewing the sport's built-in analyses",
+    "propose_scope_change": "Checking whether the question needs a different sample",
+    "finish_question_review": "Confirming every part of the question is covered",
+}
+
+
+def research_fraction(model_calls: int) -> float:
+    """How far through research to show; creeps toward 1 without reaching it, since the call count is open-ended."""
+    return min(0.95, 1 - 0.88 ** model_calls)
+
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
@@ -124,7 +150,7 @@ def data_map(data_access, question, limit=40):
 
 
 def complete_calculations(settings, question, result, scope, data_access=None, second: SecondSubject | None = None,
-                          conversation_context=None, sport_runs=None, allow_scope_change=False):
+                          conversation_context=None, sport_runs=None, allow_scope_change=False, progress=None):
     """MODEL plans free-form questions and composes scoped measurements.
 
     Results remain descriptive derived arithmetic, not newly verified source
@@ -135,6 +161,8 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
     ``sport_runs`` (analysis.sport_runs.SportRuns) lets the planner re-run the sport's
     own analyses. With ``allow_scope_change`` (follow-ups) the planner may instead
     propose a validated new scope; it is returned as ``result.scope_change``.
+    ``progress(message, fraction)`` receives plain-language updates as the planner
+    works, with ``fraction`` rising from 0 toward 1 through the research stage.
     """
     if not settings.calculation_interpreter_enabled or (settings.model_provider == "azure_foundry" and not settings.foundry_endpoint):
         return
@@ -152,6 +180,11 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
     tool_audit = []
     output = {}
     model_id = None
+    total_model_calls = 0
+
+    def report(message: str) -> None:
+        if progress:
+            progress(message, research_fraction(total_model_calls))
 
     @tool
     def record_analysis_plan(objectives: list[str], existing_evidence_ids: list[str], required_data: list[str],
@@ -778,6 +811,8 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
         # calls, rather than abandoning the entire evidence-gathering loop.
         def recoverable(function):
             def invoke(*args, **kwargs):
+                if label := TOOL_PROGRESS.get(function.__name__):
+                    report(label)
                 try:
                     response = function(*args, **kwargs)
                     tool_audit.append({"tool": function.__name__, "arguments": kwargs, "result": response})
@@ -810,7 +845,12 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
             elif turn["model_calls"] >= model_call_limit:
                 turn["stop_reason"] = "model_call_limit"
             else:
+                nonlocal total_model_calls
                 turn["model_calls"] += 1
+                total_model_calls += 1
+                found = len(accepted) + len(plugin_evidence)
+                report(f"Planning the next research step · step {total_model_calls}"
+                       + (f" · {found} new measurement{'s' if found != 1 else ''} so far" if found else ""))
                 return None
             return {"jump_to": "end"}
 
@@ -889,6 +929,7 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
                      + json.dumps(orientation, default=str)},
                     {"role": "user", "content": ("New question: " if history else "") + question}]
         if data_access and data_access.acquisition.pending:
+            report("Downloading extra data the research asked for")
             receipts = data_access.acquisition.run()
             messages.append({"role": "user", "content": "Resumed persisted acquisition queue. Receipts: " + json.dumps(receipts, default=str)})
         for _round in range(settings.research_rounds + 1):
@@ -904,6 +945,7 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
             if not pending:
                 break
             review.clear()
+            report("Downloading extra data the research asked for")
             receipts = data_access.acquisition.run()
             messages = [*output.get("messages", []), {"role": "user", "content":
                 "Worker acquisition finished. Rediscover schemas/relationships, calculate supported measurements, "

@@ -54,16 +54,18 @@ export function comparisonRows(spec: Record<string, unknown>) {
   });
 }
 
-/** Small season ranges label every season; Vega's overlap pruning otherwise drops middle years. */
+/** Every season in a range keeps its axis label; Vega's overlap pruning otherwise drops middle years.
+ *  Longer ranges tilt the labels so they still fit. */
 export function showEverySeason(spec: Record<string, unknown>) {
   const seasons = new Set(((spec.data as {values?: Record<string, unknown>[]})?.values ?? []).map(row => row.season).filter(season => season != null));
-  if (seasons.size < 2 || seasons.size > 6) return spec;
+  if (seasons.size < 2) return spec;
+  const tilt = seasons.size > 6 ? {labelAngle: -40, labelAlign: 'right', labelBaseline: 'middle'} : {};
   const visit = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(visit);
     if (!node || typeof node !== 'object') return node;
     return Object.fromEntries(Object.entries(node).map(([key, value]) =>
       [key, key === 'x' && (value as {field?: string})?.field === 'season'
-        ? {...value as object, axis: {...(value as {axis?: object}).axis, labelOverlap: false}} : visit(value)]));
+        ? {...value as object, axis: {...(value as {axis?: object}).axis, labelOverlap: false, ...tilt}} : visit(value)]));
   };
   return visit(spec) as Record<string, unknown>;
 }

@@ -211,7 +211,9 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
 
     def required_supplemental_datasets(self, request: AnalysisRequest) -> set[str]:
         question = request.question.lower()
-        selected = {"schedules", "participation", "ftn_charting", "players", *DOMAIN_DATASETS[request.analysis_domain]}
+        # Depth charts and snap counts project the play tablet's lineup when participation is not published yet.
+        selected = {"schedules", "participation", "ftn_charting", "players", "depth_charts", "snap_counts",
+                    *DOMAIN_DATASETS[request.analysis_domain]}
         if request.subject and request.subject.type == "player":
             selected.update(ROSTER_DATASETS)
         roster_terms = {
@@ -1370,6 +1372,10 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
                         "players": supplemental.get("players", {}).get(0),
                         "weekly_rosters": supplemental.get("weekly_rosters", {}).get(window.season),
                         "rosters": supplemental.get("rosters", {}).get(window.season),
+                    },
+                    {
+                        dataset: supplemental.get(dataset, {}).get(window.season)
+                        for dataset in ("depth_charts", "schedules", "snap_counts")
                     },
             ):
                 enriched_plays[play.evidence_id] = play

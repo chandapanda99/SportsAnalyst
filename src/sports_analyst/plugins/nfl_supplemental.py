@@ -17,6 +17,7 @@ from sports_analyst.models import (
     ToolExecutionRecord,
     stable_id,
 )
+from sports_analyst.plugins.nfl_lineup import NFLLineupSources
 from sports_analyst.plugins.nfl_shared import (
     _execution_record,
     _first_column,
@@ -480,6 +481,7 @@ class NFLSupplementalMixin:
         participation: pl.DataFrame | None,
         ftn: pl.DataFrame | None,
         identity_frames: dict[str, pl.DataFrame | None] | None = None,
+        lineup_frames: dict[str, pl.DataFrame | None] | None = None,
     ) -> list[PlayEvidence]:
         participation_fields = {
             "defenders_in_box": ("defenders_in_box", _row_integer),
@@ -566,6 +568,12 @@ class NFLSupplementalMixin:
                     position or (previous[1] if previous else ""),
                     source_name,
                 )
+        lineup_sources = NFLLineupSources(
+            (lineup_frames or {}).get("depth_charts"),
+            (lineup_frames or {}).get("schedules"),
+            (lineup_frames or {}).get("snap_counts"),
+            (identity_frames or {}).get("players"),
+        )
         enriched: list[PlayEvidence] = []
         for play in plays:
             visualization = play.visualization or PlayVisualization()
@@ -582,10 +590,33 @@ class NFLSupplementalMixin:
                 if value is not None:
                     updates[target] = value
             identity_sources: set[str] = set()
+            lineup_basis: list[str] = []
             for side in ("offense", "defense"):
                 player_ids = _row_text_list(participation_row, f"{side}_players")
                 names = updates.get(f"{side}_names", [])
                 positions = updates.get(f"{side}_positions", [])
+                if not player_ids and not names:
+                    # Participation is published weeks behind play-by-play. Until it lands, the players the
+                    # play-by-play credits (passer, ball carrier, target, credited defenders) were on the field.
+                    credited = [
+                        player_directory[player_id]
+                        for player_id in getattr(visualization, f"{side}_credited_ids")
+                        if player_id in player_directory
+                    ]
+                    if credited:
+                        updates[f"{side}_names"] = [identity[0] for identity in credited]
+                        updates[f"{side}_positions"] = [identity[1] for identity in credited]
+                        identity_sources.update(identity[2] for identity in credited)
+                    if lineup_sources.available and not visualization.special_teams:
+                        team = visualization.possession_team if side == "offense" else visualization.defensive_team
+                        candidates, sources = lineup_sources.candidates(
+                            play.game_id, team, side, set(getattr(visualization, f"{side}_credited_ids")),
+                            {identity[0] for identity in credited},
+                        )
+                        if candidates:
+                            updates[f"{side}_lineup_candidates"] = candidates
+                            lineup_basis.extend(source for source in sources if source not in lineup_basis)
+                    continue
                 if player_ids and (len(names) != len(player_ids) or len(positions) != len(player_ids)):
                     resolved = [player_directory.get(player_id) for player_id in player_ids]
                     if len(names) != len(player_ids):
@@ -599,6 +630,12 @@ class NFLSupplementalMixin:
                 value = converter(ftn_row, source)
                 if value is not None and target not in updates:
                     updates[target] = value
+            if lineup_basis:
+                updates["lineup_basis"] = " and ".join(lineup_basis)
+                source_packages.extend(
+                    dataset for dataset, label in (("depth_charts", "depth chart"), ("snap_counts", "snap counts"))
+                    if any(label in item for item in lineup_basis)
+                )
             updates["source_packages"] = list(dict.fromkeys(source_packages))
             updates["source_packages"].extend(
                 source for source in identity_frames or {} if source in identity_sources and source not in updates["source_packages"]

@@ -81,8 +81,15 @@ await tools.finishQuestionReview({evidence_by_objective:{"0":[e.evidence_id,regi
         build=lambda settings: SimpleNamespace(chat_model=model, model_id="offline-calculation-model")))
     noise = [first.model_copy(update={"evidence_id": f"noise-{i}", "metric": "unrelated_metric"}) for i in range(100)]
     result = SimpleNamespace(aggregate_evidence=[*noise, *evidence], executions=[], caveats=[])
-    complete_calculations(Settings(_env_file=None, model_provider="ollama"), "Compare the contributions", result, {"team": "CHI"})
+    updates = []
+    complete_calculations(Settings(_env_file=None, model_provider="ollama"), "Compare the contributions", result, {"team": "CHI"},
+                          progress=lambda message, fraction: updates.append((message, fraction)))
     assert not result.caveats
+    # The planner reports each model step and tool in plain language, and the bar only moves forward.
+    assert updates[0][0] == "Planning the next research step · step 1"
+    assert "Confirming every part of the question is covered" in [message for message, _ in updates]
+    assert [fraction for _, fraction in updates] == sorted(fraction for _, fraction in updates)
+    assert all(0 < fraction < 1 for _, fraction in updates)
     derived = [item for item in result.aggregate_evidence if item.metric == "derived_arithmetic"]
     assert len(derived) == 1 and derived[0].value == pytest.approx(first.value * 2)
     assert derived[0].context["validation"] == "arithmetic_only"

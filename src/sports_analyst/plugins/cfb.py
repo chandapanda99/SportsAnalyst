@@ -30,7 +30,7 @@ from sports_analyst.models import (
 )
 from sports_analyst.plugins.cfb_context import CONTEXT_LABELS, CONTEXT_METRICS, context_frame, context_values
 from sports_analyst.plugins.cfb_evidence import select_plays
-from sports_analyst.presentation.charts import metric_row_comparison_spec
+from sports_analyst.presentation.charts import metric_row_comparison_spec, season_range_comparison_spec
 
 # label, subject, domain, numerator, denominator (None means per game), unit
 METRICS = {
@@ -615,6 +615,14 @@ class CFBPlugin:
             ),
             evidence_ids=[item.evidence_id for item in aggregates],
         )
+        if seasonal:
+            # The metric chart plots every season of the range, not only its two endpoints.
+            range_spec, range_evidence_ids = season_range_comparison_spec(
+                aggregates, seasonal, {season: str(season) for season in request.scope.included_seasons},
+                request.scope.baseline.season, request.scope.comparison.season)
+            chart = chart.model_copy(update={"chart_id": stable_id("chart", {**parameters, "view": "season-range-comparison"}),
+                                             "title": "College-football season-by-season comparison",
+                                             "specification": range_spec, "evidence_ids": range_evidence_ids})
         caveats = [
             "Play examples are selected from covered, attributed plays in each window; "
             "box-score aggregates retain their own full-sample denominators. "

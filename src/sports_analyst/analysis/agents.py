@@ -18,6 +18,7 @@ from sports_analyst.analysis.instructions import (
 )
 from sports_analyst.analysis.prompt_fingerprint import prompt_fingerprint
 from sports_analyst.config import Settings, get_settings
+from sports_analyst.model_settings import scrub
 from sports_analyst.models import AggregateEvidence, AnalysisWindow, Claim, ClaimType, PlayEvidence, stable_id
 from sports_analyst.providers import get_provider
 
@@ -932,14 +933,20 @@ class EvidenceBoundAgent:
                         bool(conversation_context),
                     )
                 except Exception as message_error:
+                    api_key = self.settings.foundry_api_key
+                    detail = scrub(" ".join(str(message_error).split()),
+                                   (api_key.get_secret_value() if api_key else None,))[:500]
                     logger.warning(
-                        "conversation_message_fallback chat_model_id=%s error_type=%s",
+                        "conversation_message_fallback chat_model_id=%s error_type=%s detail=%s",
                         conversational.model_id,
                         type(message_error).__name__,
+                        detail,
                     )
             report_progress("Finalizing the evidence-linked report", 0.97)
             logger.info("model_synthesis_completed model_id=%s claims=%d", resolved.model_id, len(resolved_draft.claims))
             return resolved_draft, resolved.model_id, False
         except Exception as error:
-            logger.warning("model_synthesis_fallback error_type=%s", type(error).__name__)
+            api_key = self.settings.foundry_api_key
+            detail = scrub(" ".join(str(error).split()), (api_key.get_secret_value() if api_key else None,))[:500]
+            logger.warning("model_synthesis_fallback error_type=%s detail=%s", type(error).__name__, detail)
             return fallback, None, True

@@ -4,6 +4,7 @@
     import FootballSchematic from '../football/FootballSchematic.svelte';
     import FootballTablet from '../football/FootballTablet.svelte';
     import {resolveSpecialTeams} from '../football/specialTeamsSchematic';
+    import {projectNflLineup} from './nflLineup';
 
     import {
         buildPlaySchematic,
@@ -17,7 +18,9 @@
     export let play: Evidence;
 
     $: specialTeams = resolveSpecialTeams(play.visualization ?? {}, play.description ?? '');
-    $: diagramPlay = {...play, visualization: {...play.visualization, special_teams: specialTeams}};
+    // Without participation data, depth-chart starters and players with snaps fill the slots no record names.
+    $: lineup = projectNflLineup({...play.visualization, special_teams: specialTeams});
+    $: diagramPlay = {...play, visualization: lineup.visualization};
     $: offenseTeam = specialTeams?.kicking_team ?? play.visualization?.possession_team ?? play.team ?? '';
     $: defenseTeam = specialTeams?.receiving_team ?? play.visualization?.defensive_team ?? '';
     $: homeTeam = play.visualization?.home_team_abbreviation ?? inferredHomeTeam(play.game_id) ?? offenseTeam;
@@ -38,7 +41,8 @@
 
     function sourceLabel(source: string) {
         return source === 'play_by_play' ? 'Play-by-play' : source === 'participation' ? 'Participation'
-            : source === 'ftn_charting' ? 'FTN charting' : source.replaceAll('_', ' ');
+            : source === 'ftn_charting' ? 'FTN charting' : source === 'depth_charts' ? 'Depth charts'
+            : source === 'snap_counts' ? 'Snap counts' : source.replaceAll('_', ' ');
     }
 
     function inferredHomeTeam(gameId?: string) {
@@ -75,7 +79,10 @@
             <span>{schematic.context.formation} · {schematic.context.offensivePersonnel} offense · {schematic.context.defensivePersonnel} defense · {schematic.context.boxCount} in box{schematic.context.boxCountRecorded ? '' : ' (estimated)'} · {schematic.context.passRusherCount} rushers{schematic.context.passRusherCountRecorded ? '' : ' (estimated)'}</span>
         </div>
         <small class="source-list">Sources: {sourcePackages.map(sourceLabel).join(' · ')}</small>
-    </div>{/if}
+    </div>
+    {#if lineup.projectedCount || lineup.playedCount}<p class="lineup-note">Participation for this play is not published yet.
+        Unnamed slots show {[lineup.projectedCount ? `${lineup.projectedCount} projected starters` : '', lineup.playedCount ? `${lineup.playedCount} players with snaps in this game` : ''].filter(Boolean).join(' and ')}
+        from the {play.visualization?.lineup_basis ?? 'synced roster data'}; none is confirmed on the field for this snap.</p>{/if}{/if}
     <FootballSchematic play={diagramPlay} {homeTeamName} {homeTeam} {homeLogo} {homePalette} {offensePalette} {defensePalette} {endzoneTextColor} fieldLabel={`${specialTeams ? 'Special teams diagram' : 'Reconstructed play'} on ${homeTeam}'s home field`}/>
     <div class="play-details">
         <p>{play.description}</p>

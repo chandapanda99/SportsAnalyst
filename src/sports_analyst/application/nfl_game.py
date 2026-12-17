@@ -39,7 +39,7 @@ def game_plays(application, investigation_id, evidence_id):
     except (OSError, RuntimeError, ValueError):
         return fallback(cited)
     sources = {}
-    for dataset in ("participation", "ftn_charting", "rosters", "weekly_rosters", "players"):
+    for dataset in ("participation", "ftn_charting", "rosters", "weekly_rosters", "players", "depth_charts", "schedules", "snap_counts"):
         available = [item for item in application.store.manifests(dataset, "nfl") if item.season in {0, cited.season}]
         if not available:
             continue
@@ -59,12 +59,17 @@ def game_plays(application, investigation_id, evidence_id):
                             teams.update(frame[column].drop_nulls().unique().to_list())
                     if teams:
                         predicate &= pl.col("team").is_in(list(teams))
+            if predicate is None and dataset == "depth_charts" and "team" in selected.columns:
+                teams = {value for column in ("home_team", "away_team") if column in frame.columns
+                         for value in frame[column].drop_nulls().unique().to_list()}
+                predicate = pl.col("team").is_in(list(teams)) if teams else None
             sources[dataset] = application._load_dataset(connector, selected, predicate=predicate)
         except (OSError, RuntimeError, ValueError):
             warnings.append(f"{dataset} context could not load")
     plays = plugin._enrich_representative_plays(
         plays, sources.get("participation"), sources.get("ftn_charting"),
-        {name: value for name, value in sources.items() if name not in {"participation", "ftn_charting"}})
+        {name: sources.get(name) for name in ("rosters", "weekly_rosters", "players")},
+        {name: sources.get(name) for name in ("depth_charts", "schedules", "snap_counts")})
     # Preserve the exact cited snapshot and selection metadata; browsing never rewrites the report.
     plays = [cited if play.play_id == cited.play_id else play for play in plays]
     if not any(play.play_id == cited.play_id for play in plays):
