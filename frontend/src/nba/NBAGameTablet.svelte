@@ -1,10 +1,10 @@
 <script lang="ts">
   import {onMount, onDestroy} from 'svelte';
-  import {api} from './api';
-  import type {Evidence, NBAGamePlays} from './types';
+  import {api} from '../api';
+  import type {Evidence, NBAGamePlays} from '../types';
   import BasketballPlayTablet from './BasketballPlayTablet.svelte';
   import NBAGameRecap from './NBAGameRecap.svelte';
-  import TabletLoading from './TabletLoading.svelte';
+  import TabletLoading from '../TabletLoading.svelte';
   export let play: Evidence;
   export let investigationId: string;
   export let onclose: () => void;

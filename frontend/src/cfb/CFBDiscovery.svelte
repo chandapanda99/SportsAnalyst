@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount, onDestroy} from 'svelte';
-  import {api} from './api';
-  import type {TeamOption} from './types';
+  import {api} from '../api';
+  import type {TeamOption} from '../types';
   export let initialSeason: number;
   export let initialSubdivision = 'fbs';
   export let initialConference = '';

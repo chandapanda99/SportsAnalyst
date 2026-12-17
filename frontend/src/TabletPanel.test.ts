@@ -8,7 +8,7 @@ import type {Evidence} from './types';
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 
 it('keeps recorded soccer event order when display clocks repeat', async () => {
-  const {default: SoccerMatchTablet} = await import('./SoccerMatchTablet.svelte');
+  const {default: SoccerMatchTablet} = await import('./soccer/SoccerMatchTablet.svelte');
   const play = {sport: 'soccer', evidence_id: 'ordered-match', season: 2025, game_id: 'match',
     play_id: 0, team: '1', description: 'Match', supporting: true,
     visualization: {sport: 'soccer', home_team_name: 'Home', away_team_name: 'Away', soccer_timeline: [

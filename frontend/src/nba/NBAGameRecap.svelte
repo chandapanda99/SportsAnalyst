@@ -1,8 +1,8 @@
 <script lang="ts">
   import {onDestroy} from 'svelte';
-  import type {Evidence} from './types';
-  import {nbaCourt} from './surfaceGeometry';
-  import {teamChartDisplayPalette} from './teamPalettes';
+  import type {Evidence} from '../types';
+  import {nbaCourt} from '../surfaceGeometry';
+  import {teamChartDisplayPalette} from '../teamPalettes';
   import {elapsedSeconds, gameShots, leadChanges, marginTimeline, periodLabel, periodLength, periodStart, timeouts,
     type RecapShot} from './nbaRecap';
 

@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type {CFBGameRosterPlayer, CFBParticipant, CFBRecordedPlay, CFBTeamContext} from './types';
-  import {colorContrastRatio, teamChartPalette, teamLogoUrl} from './teamPalettes';
-  import PlayerPortrait from './PlayerPortrait.svelte';
-  import {footballHash} from './surfaceGeometry';
-  import FootballSchematic from './FootballSchematic.svelte';
+  import type {CFBGameRosterPlayer, CFBParticipant, CFBRecordedPlay, CFBTeamContext} from '../types';
+  import {colorContrastRatio, teamChartPalette, teamLogoUrl} from '../teamPalettes';
+  import PlayerPortrait from '../PlayerPortrait.svelte';
+  import {footballHash} from '../surfaceGeometry';
+  import FootballSchematic from '../football/FootballSchematic.svelte';
   import {adaptCollegePlay, collegeAttributionConflicts, collegePlaymakers, collegeProviderContext} from './cfbSchematic';
-  import {buildPlaySchematic} from './playSchematic';
-  import FootballTablet from './FootballTablet.svelte';
+  import {buildPlaySchematic} from '../football/playSchematic';
+  import FootballTablet from '../football/FootballTablet.svelte';
 
   export let event: CFBRecordedPlay;
   export let teams: CFBTeamContext[] = [];

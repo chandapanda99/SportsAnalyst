@@ -1,11 +1,11 @@
 <script lang="ts">
-  import {gameLabel} from './reportText';
+  import {gameLabel} from '../reportText';
   import {onMount, onDestroy} from 'svelte';
-  import {api} from './api';
-  import type {Evidence} from './types';
+  import {api} from '../api';
+  import type {Evidence} from '../types';
   import PlayTablet from './PlayTablet.svelte';
-  import TabletLoading from './TabletLoading.svelte';
-  import {NFL_TEAM_NAMES} from './teamPalettes';
+  import TabletLoading from '../TabletLoading.svelte';
+  import {NFL_TEAM_NAMES} from '../teamPalettes';
   export let play: Evidence;
   export let investigationId: string;
   export let onclose: () => void;

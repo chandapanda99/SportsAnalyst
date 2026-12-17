@@ -1,5 +1,5 @@
-import type {PlayVisualization} from './types';
-import {footballWidth, footballHash} from './surfaceGeometry';
+import type {PlayVisualization} from '../types';
+import {footballWidth, footballHash} from '../surfaceGeometry';
 import {buildSpecialTeamsSchematic, resolveSpecialTeams} from './specialTeamsSchematic';
 
 export type SchematicPlayer = {

@@ -1,6 +1,6 @@
-import type {PlayVisualization, SpecialTeamsContext} from './types';
+import type {PlayVisualization, SpecialTeamsContext} from '../types';
 import type {PlaySchematic, SchematicMarker, SchematicPath, SchematicPlayer} from './playSchematic';
-import {footballWidth} from './surfaceGeometry';
+import {footballWidth} from '../surfaceGeometry';
 
 const middle = footballWidth / 2;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);

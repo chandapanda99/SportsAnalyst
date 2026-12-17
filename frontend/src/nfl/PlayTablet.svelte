@@ -1,9 +1,9 @@
 <script lang="ts">
-    import {gameLabel} from './reportText';
-    import type {Evidence} from './types';
-    import FootballSchematic from './FootballSchematic.svelte';
-    import FootballTablet from './FootballTablet.svelte';
-    import {resolveSpecialTeams} from './specialTeamsSchematic';
+    import {gameLabel} from '../reportText';
+    import type {Evidence} from '../types';
+    import FootballSchematic from '../football/FootballSchematic.svelte';
+    import FootballTablet from '../football/FootballTablet.svelte';
+    import {resolveSpecialTeams} from '../football/specialTeamsSchematic';
 
     import {
         buildPlaySchematic,
@@ -11,8 +11,8 @@
         describeHash,
         describePlaymakers,
         describeQbAlignment
-    } from './playSchematic';
-    import {colorContrastRatio, NFL_TEAM_NAMES, teamChartPalette, teamLogoUrl} from './teamPalettes';
+    } from '../football/playSchematic';
+    import {colorContrastRatio, NFL_TEAM_NAMES, teamChartPalette, teamLogoUrl} from '../teamPalettes';
 
     export let play: Evidence;
 

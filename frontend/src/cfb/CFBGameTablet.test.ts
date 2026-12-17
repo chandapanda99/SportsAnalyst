@@ -2,9 +2,9 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/svel
 import {afterEach, expect, it, vi} from 'vitest';
 import CFBGameTablet from './CFBGameTablet.svelte';
 import CFBPlayTablet from './CFBPlayTablet.svelte';
-import type {CFBRecordedPlay} from './types';
-import {api} from './api';
-import type {Evidence} from './types';
+import type {CFBRecordedPlay} from '../types';
+import {api} from '../api';
+import type {Evidence} from '../types';
 
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 const evidence = (id: string): Evidence => ({evidence_id: id, sport: 'cfb', season: 2024, game_id: id, play_id: 0,

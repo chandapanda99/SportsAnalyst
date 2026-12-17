@@ -1,9 +1,9 @@
 <script lang="ts">
   import {onMount, onDestroy} from 'svelte';
-  import type {Evidence} from './types';
-  import {api} from './api';
+  import type {Evidence} from '../types';
+  import {api} from '../api';
   import CFBPlayTablet from './CFBPlayTablet.svelte';
-  import TabletLoading from './TabletLoading.svelte';
+  import TabletLoading from '../TabletLoading.svelte';
   export let play: Evidence;
   export let investigationId: string;
   export let onclose: () => void;

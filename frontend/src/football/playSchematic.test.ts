@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   defensiveLook, defensivePackage, describeDefensivePersonnel, describeFormation, describeOffensivePersonnel, describePlaymakers,
 } from './playSchematic';
-import {collegePlaymakers} from './cfbSchematic';
+import {collegePlaymakers} from '../cfb/cfbSchematic';
 
 describe('play context labels', () => {
   it('gives listed and compact personnel the same backs-and-tight-ends code', () => {

@@ -1,9 +1,9 @@
 import {cleanup, render} from '@testing-library/svelte';
 import {afterEach, expect, it} from 'vitest';
-import PlayTablet from './PlayTablet.svelte';
-import CFBPlayTablet from './CFBPlayTablet.svelte';
+import PlayTablet from '../nfl/PlayTablet.svelte';
+import CFBPlayTablet from '../cfb/CFBPlayTablet.svelte';
 import {buildPlaySchematic} from './playSchematic';
-import type {SpecialTeamsContext, CFBRecordedPlay} from './types';
+import type {SpecialTeamsContext, CFBRecordedPlay} from '../types';
 
 afterEach(cleanup);
 

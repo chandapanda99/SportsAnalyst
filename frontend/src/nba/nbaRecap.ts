@@ -1,4 +1,4 @@
-import type {Evidence} from './types';
+import type {Evidence} from '../types';
 
 /** Regulation quarters are 12 minutes; each overtime is 5. */
 export const QUARTER_SECONDS = 720;

@@ -1,8 +1,8 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/svelte';
 import {afterEach, expect, it, vi} from 'vitest';
 import NFLGameTablet from './NFLGameTablet.svelte';
-import {api} from './api';
-import type {Evidence} from './types';
+import {api} from '../api';
+import type {Evidence} from '../types';
 
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 const cited: Evidence = {evidence_id: 'cited', game_id: '2025_01_KC_BUF', play_id: 20, description: 'Mahomes completion',

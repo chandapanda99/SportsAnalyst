@@ -2,10 +2,10 @@
   import {onDestroy, tick} from 'svelte';
   import {surface} from '@sportsdataverse/sporty';
   import {toSVG} from '@sportsdataverse/sporty/svg';
-  import {soccerPitch} from './surfaceGeometry';
+  import {soccerPitch} from '../surfaceGeometry';
   import ShotGoalView from './ShotGoalView.svelte';
   import ShotMarker from './ShotMarker.svelte';
-  import {teamChartPalette} from './teamPalettes';
+  import {teamChartPalette} from '../teamPalettes';
   import {eventClock, recapSources, sourceName, staticRecap, type SourceRecord, type RecapEvent} from './soccerRecap';
 
   export let actions: SourceRecord[] = [];

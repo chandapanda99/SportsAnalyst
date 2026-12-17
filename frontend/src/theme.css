@@ -2,7 +2,7 @@
     color-scheme: dark;
 
     /*Typography: one family, bundled with the app (main.ts), so it renders the same on every machine and offline*/
-    --font-sans: "Manrope", "Inter Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: "Manrope", "Segoe UI", "Inter Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
     --font-weight-strong: 600;
     --font-width-display: 100%;

@@ -2,9 +2,9 @@ import {cleanup, fireEvent, render, screen, within} from '@testing-library/svelt
 import {afterEach, expect, it, vi} from 'vitest';
 import SoccerPitchRecap from './SoccerPitchRecap.svelte';
 import SoccerMatchTablet from './SoccerMatchTablet.svelte';
-import type {Evidence} from './types';
-import fotmobCapture from '../../tests/fixtures/soccer/fotmob_match.json';
-import * as teamPalettes from './teamPalettes';
+import type {Evidence} from '../types';
+import fotmobCapture from '../../../tests/fixtures/soccer/fotmob_match.json';
+import * as teamPalettes from '../teamPalettes';
 
 afterEach(() => {cleanup(); vi.useRealTimers(); vi.restoreAllMocks();});
 

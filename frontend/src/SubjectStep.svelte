@@ -1,6 +1,6 @@
 <script lang="ts">
   import type {ComponentProps} from 'svelte';
-  import CFBDiscovery from './CFBDiscovery.svelte';
+  import CFBDiscovery from './cfb/CFBDiscovery.svelte';
   import Icon from './Icon.svelte';
   import PlayerPortrait from './PlayerPortrait.svelte';
   import SubjectSearch from './SubjectSearch.svelte';

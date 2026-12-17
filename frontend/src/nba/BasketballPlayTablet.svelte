@@ -1,10 +1,10 @@
 <script lang="ts">
-    import {gameLabel} from './reportText';
-    import type {Evidence} from './types';
-    import PlayerPortrait from './PlayerPortrait.svelte';
-    import {nbaCourt, nbaCenterToTablet} from './surfaceGeometry';
-    import SchematicViewport from './SchematicViewport.svelte';
-    import {colorContrastRatio, teamChartDisplayPalette, teamChartPalette, teamLogoUrl} from './teamPalettes';
+    import {gameLabel} from '../reportText';
+    import type {Evidence} from '../types';
+    import PlayerPortrait from '../PlayerPortrait.svelte';
+    import {nbaCourt, nbaCenterToTablet} from '../surfaceGeometry';
+    import SchematicViewport from '../SchematicViewport.svelte';
+    import {colorContrastRatio, teamChartDisplayPalette, teamChartPalette, teamLogoUrl} from '../teamPalettes';
 
     export let play: Evidence;
     export let onclose: () => void;

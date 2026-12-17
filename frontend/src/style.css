@@ -534,7 +534,7 @@ main.soccer-background {
     --art-scrim: 78%;
     background-image: linear-gradient(color-mix(in srgb, var(--color-canvas) var(--art-scrim), transparent), color-mix(in srgb, var(--color-canvas) var(--art-scrim), transparent)),
     url("/Soccer/Background/Desktop.svg"),
-    radial-gradient(circle at 75% -15%, var(--color-canvas-glow) 0, transparent 32%)
+    radial-gradient(circle at 75% -15%, var(--color-canvas-glow) 0, transparent 30%)
 }
 
 .nba-theme input:not([type="checkbox"]):not([type="radio"]),
@@ -3174,6 +3174,20 @@ button.analyst-bubble:focus-visible,
         min-height: 195px
     }
 }
-.supplemental-charts {margin-top:1.25rem;border:1px solid var(--line);border-radius:var(--radius-md);padding:1rem;}
-.supplemental-charts > summary {cursor:pointer;font-weight:600;min-height:2rem;}
-.supplemental-charts[open] > summary {margin-bottom:.75rem;}
+
+.supplemental-charts {
+    margin-top: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 1rem;
+}
+
+.supplemental-charts > summary {
+    cursor: pointer;
+    font-weight: 600;
+    min-height: 2rem;
+}
+
+.supplemental-charts[open] > summary {
+    margin-bottom: .75rem;
+}

@@ -1,10 +1,10 @@
 <script lang="ts">
-import type {Evidence} from "./types";
+import type {Evidence} from "../types";
 import {buildPlaySchematic, FOOTBALL_FIELD_WIDTH, NFL_HASH_FROM_SIDELINE, OFFENSIVE_LINE_HALF_WIDTH, type SchematicPlayer} from "./playSchematic";
-import {colorContrastRatio} from "./teamPalettes";
+import {colorContrastRatio} from "../teamPalettes";
 import FootballField from "./FootballField.svelte";
 import FootballTooltip from "./FootballTooltip.svelte";
-import SchematicViewport from './SchematicViewport.svelte';
+import SchematicViewport from '../SchematicViewport.svelte';
 export let play: Evidence;
 export let homeTeamName: string; export let homeTeam: string; export let homeLogo: string | null;
 export let homePalette: readonly string[]; export let offensePalette: readonly string[]; export let defensePalette: readonly string[]; export let endzoneTextColor: string;

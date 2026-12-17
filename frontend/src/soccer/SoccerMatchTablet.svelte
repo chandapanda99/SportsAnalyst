@@ -2,9 +2,9 @@
   import {tick} from 'svelte';
   import SoccerAnalytics from './SoccerAnalytics.svelte';
   import SoccerPitchRecap from './SoccerPitchRecap.svelte';
-  import type {Evidence, PlayVisualization} from './types';
-  import TeamBadge from './TeamBadge.svelte';
-  import {teamLogoUrl, teamChartPalette} from './teamPalettes';
+  import type {Evidence, PlayVisualization} from '../types';
+  import TeamBadge from '../TeamBadge.svelte';
+  import {teamLogoUrl, teamChartPalette} from '../teamPalettes';
 
   export let play: Evidence;
   export let onclose: () => void;

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import BasketballLoadingAnimation from './BasketballLoadingAnimation.svelte';
-  import SoccerLoadingAnimation from './SoccerLoadingAnimation.svelte';
+  import BasketballLoadingAnimation from './nba/BasketballLoadingAnimation.svelte';
+  import SoccerLoadingAnimation from './soccer/SoccerLoadingAnimation.svelte';
 
   export let activeSport: string;
   /** True while data downloads; otherwise an analysis is running. */

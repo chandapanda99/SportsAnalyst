@@ -1,8 +1,8 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/svelte';
 import {afterEach, expect, it, vi} from 'vitest';
 import NBAGameTablet from './NBAGameTablet.svelte';
-import {api} from './api';
-import type {Evidence, NBAGamePlays} from './types';
+import {api} from '../api';
+import type {Evidence, NBAGamePlays} from '../types';
 
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 const base = {sport: 'nba', home_team_abbreviation: 'BOS', away_team_abbreviation: 'LAL', home_team_name: 'Celtics',

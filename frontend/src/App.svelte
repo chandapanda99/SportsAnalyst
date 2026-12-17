@@ -4,7 +4,7 @@
   import type {EventStreamResponse} from './api';
   import AnalysisBrief from './AnalysisBrief.svelte';
   import AnalysisProgress from './AnalysisProgress.svelte';
-  import CFBDiscovery from './CFBDiscovery.svelte';
+  import CFBDiscovery from './cfb/CFBDiscovery.svelte';
   import DataManager from './DataManager.svelte';
   import FilmRoomRail from './FilmRoomRail.svelte';
   import GettingStartedGuide from './GettingStartedGuide.svelte';

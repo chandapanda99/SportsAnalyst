@@ -1,6 +1,6 @@
-import type {CFBAttributionConflict, CFBGameRosterPlayer, CFBRecordedPlay, CFBTeamContext, PlayVisualization} from './types';
-import {buildPlaySchematic} from './playSchematic';
-import {resolveSpecialTeams} from './specialTeamsSchematic';
+import type {CFBAttributionConflict, CFBGameRosterPlayer, CFBRecordedPlay, CFBTeamContext, PlayVisualization} from '../types';
+import {buildPlaySchematic} from '../football/playSchematic';
+import {resolveSpecialTeams} from '../football/specialTeamsSchematic';
 
 /** ESPN sends camelCase roles (passDefender, sackedBy, assistedBy, forcedBy); compare them as snake_case. */
 const normalizeRole = (role: string) => role.trim().replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[ -]+/g, '_');

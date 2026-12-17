@@ -1,9 +1,9 @@
 /** Lazy imports keep the loading preview paintable before tablet code evaluates. */
 export async function loadTablet(sport: string) {
-  if (sport === 'cfb') return {kind: 'cfb' as const, component: (await import('./CFBGameTablet.svelte')).default};
-  if (sport === 'nba') return {kind: 'nba' as const, component: (await import('./NBAGameTablet.svelte')).default};
-  if (sport === 'soccer') return {kind: 'soccer' as const, component: (await import('./SoccerMatchTablet.svelte')).default};
-  return {kind: 'nfl' as const, component: (await import('./NFLGameTablet.svelte')).default};
+  if (sport === 'cfb') return {kind: 'cfb' as const, component: (await import('./cfb/CFBGameTablet.svelte')).default};
+  if (sport === 'nba') return {kind: 'nba' as const, component: (await import('./nba/NBAGameTablet.svelte')).default};
+  if (sport === 'soccer') return {kind: 'soccer' as const, component: (await import('./soccer/SoccerMatchTablet.svelte')).default};
+  return {kind: 'nfl' as const, component: (await import('./nfl/NFLGameTablet.svelte')).default};
 }
 
 export function paintTabletPlaceholder() {

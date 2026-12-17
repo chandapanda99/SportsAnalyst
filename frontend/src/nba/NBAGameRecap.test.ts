@@ -2,7 +2,7 @@ import {cleanup, fireEvent, render, screen} from '@testing-library/svelte';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import NBAGameRecap from './NBAGameRecap.svelte';
 import {elapsedSeconds, gameShots, leadChanges, marginTimeline, timeouts} from './nbaRecap';
-import type {Evidence} from './types';
+import type {Evidence} from '../types';
 
 afterEach(() => {cleanup(); vi.useRealTimers();});
 
