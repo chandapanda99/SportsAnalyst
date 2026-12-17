@@ -1,14 +1,12 @@
 :root {
     color-scheme: dark;
 
-    /* Typography: one family, bundled with the app (main.ts), so it renders the same on every machine and offline.
-       Its width axis gives the slightly condensed display style and the condensed figures in the stat sheet. */
-    --font-sans: "Archivo Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    /* Code only: the SQL and parameters listed under Method. */
+    /*Typography: one family, bundled with the app (main.ts), so it renders the same on every machine and offline*/
+    --font-sans: "Manrope", "Inter Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
     --font-weight-strong: 600;
-    --font-width-display: 87.5%;
-    --font-width-figures: 75%;
+    --font-width-display: 100%;
+    --font-width-figures: 100%;
 
     /* Surfaces: four roles, two interaction shades and three line weights. Each sport theme below fills the same roles. */
     --navy-background: #000a14;
@@ -101,8 +99,8 @@
     --space-12: 48px;
     --space-16: 64px;
 
-    /* Type scale. The larger steps follow the classic sequence (18, 21, 24, 30, 36); the small steps stay dense for
-       labels and chips. Schematic and field labels below 11px stay in their own SVG units. */
+    /* Type scale. The larger steps follow the classic sequence (18, 21, 24, 30, 36); the small steps stay dense for labels and chips.
+    Schematic and field labels below 11px stay in their own SVG units. */
     --text-2xs: 11px;
     --text-xs: 12px;
     --text-sm: 13px;
@@ -128,7 +126,7 @@
 
     /* Data visualization */
     --chart-series-1: #1efafa;
-    --chart-series-2: #f2c86f;
+    --chart-series-2: #ffc355;
     --chart-series-3: #325f7d;
     --chart-series-4: #df9c7c;
     --chart-positive: #00ff1e;
@@ -233,7 +231,7 @@ h1, h2, h3, h4, strong, b {
     font-weight: var(--font-weight-strong);
 }
 
-/* Headings take the slightly condensed display width of the one type family. */
+/* Headings take the display width of the one type family (normal width, see --font-width-display). */
 h1, h2, h3 {
     font-stretch: var(--font-width-display);
 }

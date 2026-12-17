@@ -4,6 +4,12 @@ import polars as pl
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _no_release_probes(monkeypatch):
+    """Tests never ask the NBA source whether a season is published; the date rule stands."""
+    monkeypatch.setattr("sports_analyst.datasets.nba.release_asset_published", lambda *args: None)
+
+
 def synthetic_pbp(season: int, epa_shift: float = 0.0) -> pl.DataFrame:
     rows = []
     formations = ["SHOTGUN", "SINGLEBACK"]

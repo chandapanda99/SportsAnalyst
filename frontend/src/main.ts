@@ -1,4 +1,4 @@
-import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/inter/opsz.css';
 import './style.css';
 import './workbench.css';
 import { mount } from 'svelte';

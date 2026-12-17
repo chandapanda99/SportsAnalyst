@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sports_analyst.api import create_app
 from sports_analyst.application.service import AnalystApplication
 from sports_analyst.config import Settings
-from sports_analyst.datasets.nba import NBA_DEFAULT_DATASETS, SportsDataverseNBAConnector
+from sports_analyst.datasets.nba import NBA_DEFAULT_DATASETS, SportsDataverseNBAConnector, latest_game_season
 from sports_analyst.models import AnalysisRequest, AnalysisScope, AnalysisSubject, AnalysisWindow
 from sports_analyst.plugins.nba import NBAPlugin
 
@@ -426,7 +426,7 @@ def test_team_and_player_nba_investigations_share_the_nfl_flow(tmp_path: Path, m
     assert options["dataset_min_seasons"]["lineups"] == 2008
     assert options["dataset_min_seasons"]["stats_rosters"] == 1997
     assert options["dataset_min_seasons"]["player_crosswalk"] == 2026
-    assert options["dataset_available_seasons"]["stats_rosters"] == list(range(1997, 2027))
+    assert options["dataset_available_seasons"]["stats_rosters"] == list(range(1997, latest_game_season() + 1))
     assert options["syncable_seasons"][0] == 2027
     assert options["syncable_seasons"][-1] == 1996
     assert "stats_game_rosters" in options["syncable_datasets"]
@@ -499,3 +499,56 @@ def test_nba_head_to_head_compares_two_teams_in_one_season(tmp_path: Path) -> No
     points = next(item for item in bundle.aggregate_evidence if item.metric == "points_per_game")
     assert points.baseline_value != points.comparison_value
     assert [chart.specification["usermeta"]["comparisonKind"] for chart in bundle.charts] == ["subject-comparison"]
+
+
+def test_nba_catalog_seasons_follow_the_calendar():
+    from sports_analyst.datasets.nba import NBA_DATASETS, latest_game_season, latest_listing_season
+
+    # Game files for 2026-27 (end year 2027) start in October; schedules and rosters from July.
+    assert latest_game_season(date(2026, 9, 30)) == 2026
+    assert latest_game_season(date(2026, 10, 1)) == 2027
+    assert latest_game_season(date(2027, 6, 30)) == 2027
+    assert latest_listing_season(date(2026, 6, 30)) == 2026
+    assert latest_listing_season(date(2026, 7, 1)) == 2027
+    assert NBA_DATASETS["play_by_play"].available_seasons[-1] == latest_game_season()
+    assert NBA_DATASETS["schedules"].available_seasons[-1] == latest_listing_season()
+
+
+def test_new_nba_season_is_offered_only_once_its_files_are_published():
+    from sports_analyst.datasets.nba import NBA_DATASETS, refresh_published_seasons
+
+    october = date(2027, 10, 5)  # the date rule already counts 2027-28 (2028) as a game season
+    try:
+        refresh_published_seasons(october, probe=lambda release, stem, season: False, force=True)
+        assert NBA_DATASETS["play_by_play"].available_seasons[-1] == 2027
+        assert NBA_DATASETS["schedules"].available_seasons[-1] == 2027
+        published = {"espn_nba_schedules"}
+        refresh_published_seasons(october, probe=lambda release, stem, season: release in published, force=True)
+        assert NBA_DATASETS["play_by_play"].available_seasons[-1] == 2027
+        assert NBA_DATASETS["schedules"].available_seasons[-1] == 2028
+        refresh_published_seasons(october, probe=lambda release, stem, season: True, force=True)
+        assert NBA_DATASETS["play_by_play"].available_seasons[-1] == 2028
+        assert NBA_DATASETS["stats_rosters"].available_seasons[-1] == 2028
+        refresh_published_seasons(october, probe=lambda release, stem, season: None, force=True)
+        assert NBA_DATASETS["play_by_play"].available_seasons[-1] == 2028  # unknown: the date rule stands
+    finally:
+        refresh_published_seasons(probe=lambda release, stem, season: None, force=True)
+
+
+def test_release_asset_check_reads_the_redirect(monkeypatch):
+    from urllib.error import HTTPError
+
+    from sports_analyst.datasets import nba
+
+    monkeypatch.undo()  # use the real check, with the network replaced below
+
+    def opener_for(code):
+        class Opener:
+            def open(self, request, timeout):
+                assert request.get_method() == "HEAD" and request.full_url.endswith("/espn_nba_pbp/play_by_play_2028.parquet")
+                raise HTTPError(request.full_url, code, "", {}, None)
+        return lambda *handlers: Opener()
+
+    for code, expected in ((302, True), (404, False), (403, None)):
+        monkeypatch.setattr(nba, "build_opener", opener_for(code))
+        assert nba.release_asset_published("espn_nba_pbp", "play_by_play", 2028) is expected

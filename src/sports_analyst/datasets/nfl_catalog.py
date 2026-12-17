@@ -1,6 +1,15 @@
 """NFL source package metadata, independent of connectors and analytical plugins."""
 
-LATEST_SYNCABLE_SEASON = 2026
+from datetime import UTC, date, datetime
+
+
+def latest_syncable_season(today: date | None = None) -> int:
+    """The newest NFL season nflverse publishes: the season starts, and its files appear, in September."""
+    today = today or datetime.now(UTC).date()
+    return today.year if today.month >= 9 else today.year - 1
+
+
+LATEST_SYNCABLE_SEASON = latest_syncable_season()
 
 SOURCE_TEMPLATES = {
     "play_by_play": "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_{season}.parquet",

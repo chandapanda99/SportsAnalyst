@@ -1566,7 +1566,7 @@
     if (isReferenceDataset(dataset)) {
       return datasets.some((item) => (item.sport ?? 'nfl') === activeSport && item.dataset === dataset) ? [] : selectedSeasons.slice(0, 1);
     }
-    const currentNflSeason = activeSport === 'nfl' ? 2026 : null;
+    const currentNflSeason = activeSport === 'nfl' ? currentSeason : null;
     const now = new Date();
     const currentNbaSeason = activeSport === 'nba' ? now.getUTCFullYear() + (now.getUTCMonth() >= 6 ? 1 : 0) : null;
     const currentSoccerSeason = activeSport === 'soccer' ? now.getFullYear() +

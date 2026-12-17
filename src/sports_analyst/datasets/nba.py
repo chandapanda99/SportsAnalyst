@@ -5,10 +5,14 @@ import importlib.util
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, date, datetime
 from functools import lru_cache
 from pathlib import Path
-from time import perf_counter
+from threading import Lock
+from time import monotonic, perf_counter
 from typing import NamedTuple
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import polars as pl
 
@@ -52,49 +56,73 @@ def _seasons(first: int, last: int) -> tuple[int, ...]:
     return tuple(range(first, last + 1))
 
 
-# Reviewed against the published sportsdataverse-data assets on 2026-08-28.
+def latest_game_season(today: date | None = None) -> int:
+    """END year of the newest season with published game files.
+
+    SportsDataverse starts a season's game, box-score and stats files when it tips off in October.
+    """
+    today = today or datetime.now(UTC).date()
+    return today.year + int(today.month >= 10)
+
+
+def latest_listing_season(today: date | None = None) -> int:
+    """END year of the newest season with schedules, rosters, draft and crosswalk files (from July)."""
+    today = today or datetime.now(UTC).date()
+    return today.year + int(today.month >= 7)
+
+
+GAME_SEASON = latest_game_season()
+LISTING_SEASON = latest_listing_season()
+
+# Release tags reviewed against the published sportsdataverse-data assets on 2026-12-14; every tag
+# below publishes files through the 2026-27 season. The last season follows the calendar, so a new
+# season appears without editing this table.
 # Only high-level release loaders belong in the sync UI; live endpoint wrappers
 # and predictive/model helpers remain behind analysis tools.
 NBA_DATASETS: dict[str, NBADatasetDefinition] = {
-    "play_by_play": NBADatasetDefinition("load_nba_pbp", 2002, "espn_nba_pbp", _seasons(2002, 2026)),
-    "schedules": NBADatasetDefinition("load_nba_schedule", 2002, "espn_nba_schedules", _seasons(2002, 2027)),
-    "team_boxscores": NBADatasetDefinition("load_nba_team_boxscore", 2002, "espn_nba_team_boxscores", _seasons(2002, 2026)),
-    "player_boxscores": NBADatasetDefinition("load_nba_player_boxscore", 2002, "espn_nba_player_boxscores", _seasons(2002, 2026)),
-    "shots": NBADatasetDefinition("load_nba_shots", 2002, "espn_nba_shots", _seasons(2002, 2026)),
-    "game_rosters": NBADatasetDefinition("load_nba_game_rosters", 2002, "espn_nba_game_rosters", _seasons(2002, 2026)),
-    "rosters": NBADatasetDefinition("load_nba_rosters", 2025, "espn_nba_rosters", _seasons(2025, 2027)),
-    "officials": NBADatasetDefinition("load_nba_officials", 2002, "espn_nba_officials", _seasons(2002, 2026)),
-    "standings": NBADatasetDefinition("load_nba_standings", 2002, "espn_nba_standings", _seasons(2002, 2026)),
-    "player_season_stats": NBADatasetDefinition("load_nba_player_season_stats", 2002, "espn_nba_player_season_stats", _seasons(2002, 2026)),
-    "team_season_stats": NBADatasetDefinition("load_nba_team_season_stats", 2002, "espn_nba_team_season_stats", _seasons(2002, 2026)),
-    "draft": NBADatasetDefinition("load_nba_draft", 2003, "espn_nba_draft", _seasons(2003, 2027)),
-    "stats_schedules": NBADatasetDefinition("load_nba_stats_schedules", 1996, "nba_stats_schedules", _seasons(1996, 2026)),
-    "stats_coaches": NBADatasetDefinition("load_nba_stats_coaches", 1997, "nba_stats_coaches", _seasons(1997, 2026)),
-    "stats_game_rosters": NBADatasetDefinition("load_nba_stats_game_rosters", 1997, "nba_stats_game_rosters", _seasons(1997, 2026)),
-    "lineups": NBADatasetDefinition("load_nba_stats_lineups", 2008, "nba_stats_lineups", _seasons(2008, 2026)),
-    "stats_officials": NBADatasetDefinition("load_nba_stats_officials", 1997, "nba_stats_officials", _seasons(1997, 2026)),
-    "stats_play_by_play": NBADatasetDefinition("load_nba_stats_pbp", 1996, "nba_stats_pbp", _seasons(1996, 2026)),
+    "play_by_play": NBADatasetDefinition("load_nba_pbp", 2002, "espn_nba_pbp", _seasons(2002, GAME_SEASON)),
+    "schedules": NBADatasetDefinition("load_nba_schedule", 2002, "espn_nba_schedules", _seasons(2002, LISTING_SEASON)),
+    "team_boxscores": NBADatasetDefinition("load_nba_team_boxscore", 2002, "espn_nba_team_boxscores", _seasons(2002, GAME_SEASON)),
+    "player_boxscores": NBADatasetDefinition("load_nba_player_boxscore", 2002, "espn_nba_player_boxscores", _seasons(2002, GAME_SEASON)),
+    "shots": NBADatasetDefinition("load_nba_shots", 2002, "espn_nba_shots", _seasons(2002, GAME_SEASON)),
+    "game_rosters": NBADatasetDefinition("load_nba_game_rosters", 2002, "espn_nba_game_rosters", _seasons(2002, GAME_SEASON)),
+    "rosters": NBADatasetDefinition("load_nba_rosters", 2025, "espn_nba_rosters", _seasons(2025, LISTING_SEASON)),
+    "officials": NBADatasetDefinition("load_nba_officials", 2002, "espn_nba_officials", _seasons(2002, GAME_SEASON)),
+    "standings": NBADatasetDefinition("load_nba_standings", 2002, "espn_nba_standings", _seasons(2002, GAME_SEASON)),
+    "player_season_stats": NBADatasetDefinition(
+        "load_nba_player_season_stats", 2002, "espn_nba_player_season_stats", _seasons(2002, GAME_SEASON)
+    ),
+    "team_season_stats": NBADatasetDefinition("load_nba_team_season_stats", 2002, "espn_nba_team_season_stats", _seasons(2002, GAME_SEASON)),
+    "draft": NBADatasetDefinition("load_nba_draft", 2003, "espn_nba_draft", _seasons(2003, LISTING_SEASON)),
+    "stats_schedules": NBADatasetDefinition("load_nba_stats_schedules", 1996, "nba_stats_schedules", _seasons(1996, GAME_SEASON)),
+    "stats_coaches": NBADatasetDefinition("load_nba_stats_coaches", 1997, "nba_stats_coaches", _seasons(1997, GAME_SEASON)),
+    "stats_game_rosters": NBADatasetDefinition("load_nba_stats_game_rosters", 1997, "nba_stats_game_rosters", _seasons(1997, GAME_SEASON)),
+    "lineups": NBADatasetDefinition("load_nba_stats_lineups", 2008, "nba_stats_lineups", _seasons(2008, GAME_SEASON)),
+    "stats_officials": NBADatasetDefinition("load_nba_stats_officials", 1997, "nba_stats_officials", _seasons(1997, GAME_SEASON)),
+    "stats_play_by_play": NBADatasetDefinition("load_nba_stats_pbp", 1996, "nba_stats_pbp", _seasons(1996, GAME_SEASON)),
     "stats_player_boxscores": NBADatasetDefinition(
-        "load_nba_stats_player_boxscores", 1997, "nba_stats_player_boxscores", _seasons(1997, 2026)
+        "load_nba_stats_player_boxscores", 1997, "nba_stats_player_boxscores", _seasons(1997, GAME_SEASON)
     ),
     "stats_player_game_logs": NBADatasetDefinition(
-        "load_nba_stats_player_game_logs", 1997, "nba_stats_player_game_logs", _seasons(1997, 2026)
+        "load_nba_stats_player_game_logs", 1997, "nba_stats_player_game_logs", _seasons(1997, GAME_SEASON)
     ),
     "stats_player_season_stats": NBADatasetDefinition(
-        "load_nba_stats_player_season_stats", 1997, "nba_stats_player_season_stats", _seasons(1997, 2026)
+        "load_nba_stats_player_season_stats", 1997, "nba_stats_player_season_stats", _seasons(1997, GAME_SEASON)
     ),
-    "stats_rosters": NBADatasetDefinition("load_nba_stats_rosters", 1997, "nba_stats_rosters", _seasons(1997, 2026)),
-    "stats_shots": NBADatasetDefinition("load_nba_stats_shots", 1997, "nba_stats_shots", _seasons(1997, 2026)),
-    "stats_standings": NBADatasetDefinition("load_nba_stats_standings", 1997, "nba_stats_standings", _seasons(1997, 2026)),
-    "stats_team_boxscores": NBADatasetDefinition("load_nba_stats_team_boxscores", 1997, "nba_stats_team_boxscores", _seasons(1997, 2026)),
+    "stats_rosters": NBADatasetDefinition("load_nba_stats_rosters", 1997, "nba_stats_rosters", _seasons(1997, GAME_SEASON)),
+    "stats_shots": NBADatasetDefinition("load_nba_stats_shots", 1997, "nba_stats_shots", _seasons(1997, GAME_SEASON)),
+    "stats_standings": NBADatasetDefinition("load_nba_stats_standings", 1997, "nba_stats_standings", _seasons(1997, GAME_SEASON)),
+    "stats_team_boxscores": NBADatasetDefinition(
+        "load_nba_stats_team_boxscores", 1997, "nba_stats_team_boxscores", _seasons(1997, GAME_SEASON)
+    ),
     "stats_team_season_stats": NBADatasetDefinition(
-        "load_nba_stats_team_season_stats", 1997, "nba_stats_team_season_stats", _seasons(1997, 2026)
+        "load_nba_stats_team_season_stats", 1997, "nba_stats_team_season_stats", _seasons(1997, GAME_SEASON)
     ),
-    "player_crosswalk": NBADatasetDefinition("load_nba_player_crosswalk", 2026, "nba_crosswalk", _seasons(2026, 2027)),
-    "schedule_crosswalk": NBADatasetDefinition("load_nba_schedule_crosswalk", 2026, "nba_crosswalk", _seasons(2026, 2027)),
-    "team_crosswalk": NBADatasetDefinition("load_nba_team_crosswalk", 2026, "nba_crosswalk", _seasons(2026, 2027)),
-    "player_core": NBADatasetDefinition("load_nba_player_core", 2002, "espn_nba_player_core", _seasons(2002, 2026)),
-    "player_impact": NBADatasetDefinition("load_nba_player_impact", 1997, "nba_player_impact", _seasons(1997, 2026)),
+    "player_crosswalk": NBADatasetDefinition("load_nba_player_crosswalk", 2026, "nba_crosswalk", _seasons(2026, LISTING_SEASON)),
+    "schedule_crosswalk": NBADatasetDefinition("load_nba_schedule_crosswalk", 2026, "nba_crosswalk", _seasons(2026, LISTING_SEASON)),
+    "team_crosswalk": NBADatasetDefinition("load_nba_team_crosswalk", 2026, "nba_crosswalk", _seasons(2026, LISTING_SEASON)),
+    "player_core": NBADatasetDefinition("load_nba_player_core", 2002, "espn_nba_player_core", _seasons(2002, GAME_SEASON)),
+    "player_impact": NBADatasetDefinition("load_nba_player_impact", 1997, "nba_player_impact", _seasons(1997, GAME_SEASON)),
 }
 
 # Loadable for saved/local investigations, but deliberately not syncable: the
@@ -105,6 +133,77 @@ NBA_LOCAL_ONLY_DATASETS: dict[str, NBADatasetDefinition] = {
     "possessions_v3": NBADatasetDefinition("load_nba_stats_possessions_v3", 2025, "nba_stats_possessions_v3", ()),
 }
 NBA_ALL_DATASETS = {**NBA_DATASETS, **NBA_LOCAL_ONLY_DATASETS}
+
+# The date rules above only guess when a new season's files appear. Before a season is offered,
+# one representative file per release family is checked on the source, so a season never shows
+# up ahead of its files. Without an answer (offline, rate limited) the date rule stands.
+RELEASE_BASE_URL = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download"
+LISTING_DATASETS = frozenset({"schedules", "rosters", "draft", "player_crosswalk", "schedule_crosswalk", "team_crosswalk"})
+PUBLICATION_PROBES = {  # family -> (release tag, file stem) of the file whose presence stands for the family
+    "espn_games": ("espn_nba_pbp", "play_by_play"),
+    "espn_listings": ("espn_nba_schedules", "nba_schedule"),
+    "stats_games": ("nba_stats_pbp", "nba_play_by_play"),
+    "crosswalks": ("nba_crosswalk", "nba_schedule_crosswalk"),
+}
+PROBE_RETRY_SECONDS = 3600
+_publication_lock = Lock()
+_published_through: dict[str, int] = {}
+_next_probe: dict[str, float] = {}
+
+
+def _release_family(dataset: str, definition: NBADatasetDefinition) -> str:
+    if definition.release == "nba_crosswalk":
+        return "crosswalks"
+    if definition.release.startswith("espn_"):
+        return "espn_listings" if dataset in LISTING_DATASETS else "espn_games"
+    return "stats_games"
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def release_asset_published(release: str, stem: str, season: int) -> bool | None:
+    """True when the release has the season's parquet file, False when it does not, None when unknown."""
+    request = Request(f"{RELEASE_BASE_URL}/{release}/{stem}_{season}.parquet", method="HEAD")
+    try:
+        with build_opener(_NoRedirect).open(request, timeout=3) as response:
+            return 200 <= response.status < 400
+    except HTTPError as error:  # the release answers with a redirect to the file, or 404 without one
+        return True if 300 <= error.code < 400 else False if error.code == 404 else None
+    except (OSError, ValueError):
+        return None
+
+
+def refresh_published_seasons(today: date | None = None, probe: Callable[[str, str, int], bool | None] | None = None,
+                              force: bool = False) -> None:
+    """Offer the newest season only once its files are published; checked at most hourly until they are."""
+    probe = probe or release_asset_published
+    candidate = latest_listing_season(today)  # the newest season that can have any file yet
+    with _publication_lock:
+        ends: dict[str, int] = {}
+        for family, (release, stem) in PUBLICATION_PROBES.items():
+            fallback = latest_listing_season(today) if family in {"espn_listings", "crosswalks"} else latest_game_season(today)
+            if not force and _published_through.get(family) == candidate:
+                ends[family] = candidate
+                continue
+            if not force and monotonic() < _next_probe.get(family, 0.0):
+                ends[family] = _published_through.get(family, fallback)
+                continue
+            published = probe(release, stem, candidate)
+            if published is None:
+                ends[family] = fallback
+                _published_through.pop(family, None)
+            else:
+                ends[family] = candidate if published else candidate - 1
+                _published_through[family] = ends[family]
+            if ends[family] != candidate:
+                _next_probe[family] = monotonic() + PROBE_RETRY_SECONDS
+        for dataset, definition in NBA_DATASETS.items():
+            first = definition.available_seasons[0]
+            updated = definition._replace(available_seasons=_seasons(first, ends[_release_family(dataset, definition)]))
+            NBA_DATASETS[dataset] = NBA_ALL_DATASETS[dataset] = updated
 
 NBA_DEFAULT_DATASETS = ["play_by_play", "schedules", "team_boxscores", "player_boxscores"]
 

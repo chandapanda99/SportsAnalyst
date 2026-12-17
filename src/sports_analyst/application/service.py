@@ -324,6 +324,10 @@ class AnalystApplication:
     def analysis_options(self, sport: str = "nfl", competition: str | None = None) -> AnalysisOptions:
         from sports_analyst.application.preparation import current_season
 
+        if sport == "nba":
+            from sports_analyst.datasets.nba import refresh_published_seasons
+
+            refresh_published_seasons()  # offer a new season only once its files are published
         options = self._analysis_options(sport, competition)
         return options.model_copy(update={"current_season": current_season(sport, competition or "eng.1")})
 

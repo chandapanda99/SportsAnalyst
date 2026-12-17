@@ -778,3 +778,13 @@ def test_player_limit_keeps_recent_players_instead_of_cutting_the_alphabet(monke
                           "posteam": ["GB", "BUF", "KC"]})
     sources = [(2010, frame.head(1)), (2025, frame.tail(2))]
     assert [player.name for player in nfl.NFLPlugin().resolve_players("", sources)] == ["Josh Allen", "Patrick Mahomes"]
+
+
+def test_latest_nfl_season_rolls_over_in_september():
+    from datetime import date
+
+    from sports_analyst.datasets.nfl_catalog import latest_syncable_season
+
+    assert latest_syncable_season(date(2026, 12, 14)) == 2026
+    assert latest_syncable_season(date(2027, 8, 31)) == 2026
+    assert latest_syncable_season(date(2027, 9, 1)) == 2027
