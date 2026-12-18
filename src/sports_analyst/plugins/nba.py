@@ -483,6 +483,42 @@ METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
     ),
 }
 
+# Game states only the college play-by-play records: bonus free-throw trips and foul trouble. The college plugin
+# attaches each count to box-score rows; a metric is Σ numerator / Σ denominator, or Σ numerator per game when the
+# denominator is None, over the games whose play-by-play recorded it.
+GAME_STATE_METRICS: dict[str, tuple[str, str | None]] = {
+    "bonus_trips_per_game": ("bonus_trips", None),
+    "one_and_one_trips_per_game": ("one_and_one_trips", None),
+    "double_bonus_trips_per_game": ("double_bonus_trips", None),
+    "one_and_one_front_end_pct": ("one_and_one_front_end_made", "one_and_one_trips"),
+    "bonus_free_throw_points_per_game": ("bonus_free_throw_points", None),
+    "opponent_bonus_trips_per_game": ("opp_bonus_trips", None),
+    "opponent_one_and_one_front_end_pct": ("opp_one_and_one_front_end_made", "opp_one_and_one_trips"),
+    "foul_trouble_game_pct": ("foul_trouble_games", None),
+    "foul_trouble_minutes_per_game": ("foul_trouble_minutes_sat", None),
+}
+METRICS.update({
+    "bonus_trips_per_game": ("Bonus free-throw trips per game", "Fouls and bonus", "fouls", ["team"],
+                             "Free-throw trips earned because the opponent was in the bonus.", True),
+    "one_and_one_trips_per_game": ("1-and-1 trips per game", "Fouls and bonus", "fouls", ["team"],
+                                   "Bonus trips with the opponent at 7 to 9 team fouls in the half.", None),
+    "double_bonus_trips_per_game": ("Double-bonus trips per game", "Fouls and bonus", "fouls", ["team"],
+                                    "Bonus trips with the opponent at 10 or more team fouls in the half.", True),
+    "one_and_one_front_end_pct": ("1-and-1 front-end make rate", "Fouls and bonus", "fouls", ["team"],
+                                  "Share of 1-and-1 trips whose first free throw went in.", True),
+    "bonus_free_throw_points_per_game": ("Bonus free-throw points per game", "Fouls and bonus", "fouls", ["team"],
+                                         "Points scored on bonus free throws.", True),
+    "opponent_bonus_trips_per_game": ("Opponent bonus trips per game", "Fouls and bonus", "fouls", ["team"],
+                                      "Bonus free-throw trips the team's fouling gave the opponent.", False),
+    "opponent_one_and_one_front_end_pct": ("Opponent 1-and-1 front-end make rate", "Fouls and bonus", "fouls", ["team"],
+                                           "Share of opponent 1-and-1 trips whose first free throw went in.", False),
+    "foul_trouble_game_pct": ("Foul-trouble game rate", "Foul trouble", "fouls", ["player"],
+                              "Share of games with 2 fouls in the first half or 4 fouls later.", False),
+    "foul_trouble_minutes_per_game": ("Minutes sat in foul trouble per game", "Foul trouble", "fouls", ["player"],
+                                      "Game minutes on the bench after reaching foul trouble, until returning or the half ended.",
+                                      False),
+})
+
 # A player domain is offered for a season only when the player's box scores record the activity it measures.
 PLAYER_DOMAIN_ACTIVITY = {
     "scoring": ("points", "field_goals_attempted"),
@@ -669,7 +705,24 @@ def _complete(frame: pl.DataFrame, columns: Iterable[str]) -> pl.DataFrame | Non
     return frame.filter(pl.all_horizontal(_numeric(frame, column).is_not_null() for column in columns))
 
 
+def _game_state_metric(frame: pl.DataFrame, name: str) -> float | None:
+    numerator, denominator = GAME_STATE_METRICS[name]
+    if numerator not in frame.columns or (denominator and denominator not in frame.columns):
+        return None
+    rows = frame.filter(pl.col(numerator).is_not_null() & (pl.col(denominator).is_not_null() if denominator else pl.lit(True)))
+    if rows.is_empty():
+        return None
+    total = float(rows.get_column(numerator).cast(pl.Float64).sum())
+    if denominator:
+        base = float(rows.get_column(denominator).cast(pl.Float64).sum())
+        return total / base if base else None
+    games = rows.get_column("game_id").n_unique() if "game_id" in rows.columns else rows.height
+    return total / games if games else None
+
+
 def _metric(frame: pl.DataFrame, name: str, subject_type: str) -> float | None:
+    if name in GAME_STATE_METRICS:
+        return _game_state_metric(frame, name)
     games = frame.get_column("game_id").n_unique() if "game_id" in frame.columns else frame.height
     points_col = "team_score" if subject_type == "team" else "points"
     rebound_col = "total_rebounds" if subject_type == "team" else "rebounds"
@@ -1177,8 +1230,8 @@ class NBAPlugin:
 
     @staticmethod
     def _offers_metric(metric: str) -> bool:
-        """Per-40 rates belong to the college leagues; the NBA offers per-36."""
-        return metric not in PER_40
+        """Per-40 rates and bonus/foul-trouble game states belong to the college leagues; the NBA offers per-36."""
+        return metric not in PER_40 and metric not in GAME_STATE_METRICS
 
     def explain_metric(self, metric: str) -> MetricDefinition:
         normalized = metric.strip().lower()
@@ -1210,6 +1263,9 @@ class NBAPlugin:
             **{name: f"100 × {column.replace('_', ' ')} / Σ(team possessions × minutes / (team minutes / 5))"
                for name, column in PER_100.items() if name not in {"points_per_100", "assists_per_100", "rebounds_per_100"}},
             "on_court_defensive_rating": "Σ(unit defensive rating × unit possessions) / Σ unit possessions, over units including the player",
+            **{name: (f"Σ {numerator.replace('_', ' ')} / Σ {denominator.replace('_', ' ')}" if denominator
+                      else f"Σ {numerator.replace('_', ' ')} / games with play-by-play")
+               for name, (numerator, denominator) in GAME_STATE_METRICS.items()},
             **{name: f"ESPN published {stats.get('player', stats.get('team'))[1]}" for name, stats in PUBLISHED_STATS.items()},
         }
         limitations = ["Estimated possessions = FGA − ORB + TOV + 0.44 × FTA, averaged with the opponent's estimate when "
@@ -1496,6 +1552,8 @@ class NBAPlugin:
             raise ValueError(f"metrics are incompatible with a {_lg()} {subject_type} subject: {incompatible}")
         selected_splits = self._splits(request)
         lineup_source: dict[str, Any] | None = None
+        # Game-level metrics (plus/minus per game) keep the box-score windows when lineup units replace them.
+        box_windows = (baseline, comparison)
         if request.analysis_domain in {"lineups", "impact"} and any(name.startswith("lineup_") for name in selected_metrics):
             (baseline, comparison), lineup_source = self._lineup_windows(
                 request, datasets, supplemental,
@@ -1527,6 +1585,8 @@ class NBAPlugin:
                 return _published_value(published[season], metric, subject_type)
             if metric == "on_court_defensive_rating":
                 return _metric(on_court[index], "lineup_def_rating", "team") if on_court else None
+            if lineup_source and not metric.startswith("lineup_"):
+                frame = box_windows[index]
             return _metric(frame, metric, subject_type)
 
         def window_sample(frame: pl.DataFrame, index: int, season: int, metric: str) -> int:
@@ -1535,6 +1595,8 @@ class NBAPlugin:
             if metric == "on_court_defensive_rating" and on_court:
                 weight = next((column for column in ("poss", "min") if column in on_court[index].columns), None)
                 return int(_sum(on_court[index], weight) or 0) if weight else on_court[index].height
+            if lineup_source and not metric.startswith("lineup_"):
+                frame = box_windows[index]
             return _sample_size(frame, metric)
 
         started_at, started = datetime.now(UTC), perf_counter()

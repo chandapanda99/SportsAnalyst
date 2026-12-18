@@ -219,7 +219,9 @@ def loader_season(dataset: str, season: int) -> int:
 
 
 def season_label_verified(manifest: DatasetManifest) -> bool:
-    return manifest.dataset not in NBA_STATS_START_YEAR_DATASETS or bool(manifest.coverage.get(SEASON_LABEL_MARKER))
+    # Only NBA Stats packages are labelled by start year; college files share dataset names but not the convention.
+    return (manifest.sport != "nba" or manifest.dataset not in NBA_STATS_START_YEAR_DATASETS
+            or bool(manifest.coverage.get(SEASON_LABEL_MARKER)))
 
 
 @lru_cache(maxsize=1)

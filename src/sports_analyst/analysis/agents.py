@@ -163,7 +163,7 @@ def _higher_is_better(metric: str, analytical_context: dict[str, Any] | None = N
         return bool(plugin)
     if _depth:
         return None
-    if metric.startswith(_RANK_PREFIXES) or metric.endswith("_league_rank"):
+    if metric.startswith(_RANK_PREFIXES) or metric.endswith(("_league_rank", "_conference_rank")):
         return False
     if metric.startswith("league_percentile_"):
         return True

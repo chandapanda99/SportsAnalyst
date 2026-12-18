@@ -71,6 +71,10 @@ def requirements(request, first_install):
         # analysis needs plays, and is optional because some seasons (2004-05) have none.
         required = {"schedules", "team_boxscores", "conferences", "standings", *({"player_boxscores"} if player else set())}
         optional = {"play_by_play"}
+        if request.analysis_domain in {"lineups", "impact"} or (request.analysis_domain == "defense" and player):
+            # Lineup ratings, plus-minus and on-court defense come from NCAA lineup stints (2010 onward).
+            required.add("player_boxscores")
+            optional.add("lineups")
         if request.analysis_domain == "published":
             required.add("player_season_stats" if player else "team_season_stats")
         return required, optional - required

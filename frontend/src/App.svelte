@@ -1383,9 +1383,12 @@
   }
 
   function examplesFor(sport = activeSport, type = subjectType, domain = analysisDomain, player = selectedPlayer) {
-    const primary = questionBanks[sport]?.[type]?.[domain] ?? [];
-    const supplemental = supplementalQuestionBanks[sport]?.[type]?.[domain] ?? [];
-    const expanded = expandedQuestions[sport]?.[type]?.[domain] ?? [];
+    // College basketball has its own questions for college-only domains and reuses the NBA questions for the rest.
+    const sports = isCollegeBasketball(sport) ? [sport, 'nba'] : [sport];
+    const fromBank = (bank: typeof questionBanks) => sports.flatMap(name => bank[name]?.[type]?.[domain] ?? []);
+    const primary = fromBank(questionBanks);
+    const supplemental = fromBank(supplementalQuestionBanks);
+    const expanded = fromBank(expandedQuestions);
     const available = [...new Set([...primary, ...supplemental, ...expanded])];
     const base = available.length ? available : [initialQuestion];
     const contextualized = base.map(example => contextualizeQuestion(example, type, player));

@@ -101,4 +101,30 @@ def evaluation_cases() -> list[EvaluationCase]:
             expected_dimensions=["rebuilt_lineups", "resolved_periods", "possessions", "net_rating"],
         ),
     ]
-    return nfl_cases + nba_cases
+    mbb_cases = [
+        EvaluationCase(
+            sport="mbb",
+            question="How did Duke's offense change from non-conference play to ACC play, and where does it rank in the ACC?",
+            expected_tools=["compare_time_windows", "benchmark_against_league", "adjust_for_opponents"],
+            expected_dimensions=["offensive_rating", "offensive_rating_conference_rank", "opponent_adjusted_offensive_rating"],
+        ),
+        EvaluationCase(
+            sport="mbb",
+            question="Did Houston get to the bonus more often in conference play, and did it make its one-and-one front ends?",
+            expected_tools=["compare_time_windows", "analyze_game_trends"],
+            expected_dimensions=["bonus_trips_per_game", "one_and_one_front_end_pct", "double_bonus_trips_per_game"],
+        ),
+        EvaluationCase(
+            sport="mbb",
+            question="Was this player in foul trouble more often in the NCAA tournament, and how many minutes did it cost?",
+            expected_tools=["compare_time_windows", "analyze_game_trends"],
+            expected_dimensions=["foul_trouble_game_pct", "foul_trouble_minutes_per_game", "fouls_per_40"],
+        ),
+        EvaluationCase(
+            sport="mbb",
+            question="Which Kentucky lineups had the best net rating, and what was the starters' plus-minus?",
+            expected_tools=["analyze_lineup_performance", "compare_time_windows"],
+            expected_dimensions=["net_rating", "possessions", "plus_minus_per_game"],
+        ),
+    ]
+    return nfl_cases + nba_cases + mbb_cases

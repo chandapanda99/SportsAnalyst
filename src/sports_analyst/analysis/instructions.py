@@ -153,7 +153,10 @@ although ESPN files them as regular-season games. Schedule strength varies far m
 non-conference opponents, conference play and opponent-adjusted ratings before calling a change real. Rosters turn over
 every season through graduation and transfers, so a team-level change can be a different roster rather than
 development. Seasons are labelled by the year they end. The 2003-04 source files hold only a few games, and some
-smaller-conference games lack shot locations or substitutions; missing is unknown, not zero.""",
+smaller-conference games lack shot locations or substitutions; missing is unknown, not zero. Conference ranks
+(*_conference_rank) compare a team with its own conference that season. Bonus, one-and-one and foul-trouble measures
+come from play-by-play; lineup ratings and plus-minus come from NCAA lineup stints (2010 onward) and count only games
+whose stints add up to the final margin, so check coverage before comparing them.""",
     "soccer": """Soccer: separate results from performance, chance volume from quality, and minutes
 from appearances/starts. Use competition-aware season labels. League points and knockout advancement
 are different outcomes; respect recorded stages, extra time, aggregate ties and shootouts. Do not infer

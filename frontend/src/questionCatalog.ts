@@ -1,5 +1,20 @@
 import type {QuestionBank} from './expandedQuestions';
 export const questionBanks: QuestionBank = {
+  mbb: {
+    team: {
+      fouls: [
+        "Did this team reach the bonus more often, and how many of those trips were one-and-ones versus the double bonus?",
+        "How well did this team convert the front end of one-and-ones, and how many points did bonus free throws add?",
+        "Did opponents get to the bonus against this team more or less often as the season went on?"
+      ]
+    },
+    player: {
+      fouls: [
+        "Was this player in foul trouble more often, and how many minutes did it cost?",
+        "Did this player's fouls per 40 minutes change, and did early fouls keep them on the bench?"
+      ]
+    }
+  },
   nfl: {
     team: {
       passing: [

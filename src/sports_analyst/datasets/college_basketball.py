@@ -101,7 +101,7 @@ def dataset_definitions(league: CollegeLeague) -> dict[str, CollegeDatasetDefini
         "player_value": CollegeDatasetDefinition(f"load_{p}_player_value", 2006, f"{p}_player_value",
                                                  "SportsDataverse box plus/minus."),
         "lineups": CollegeDatasetDefinition(f"load_ncaa_{p}_lineups", 2010, f"ncaa_{p}_lineups",
-                                            "Five-player units from NCAA play-by-play."),
+                                            "Five-player stints from NCAA play-by-play, matched to ESPN games and players."),
         "possessions": CollegeDatasetDefinition(f"load_ncaa_{p}_possessions", 2010, f"ncaa_{p}_possessions",
                                                 "Possessions from NCAA play-by-play."),
     }
@@ -185,6 +185,8 @@ class CollegeBasketballConnector:
                             self.sport_id, dataset, season, error)
                 return index, unavailable_snapshot(path, season, lambda target, frame: self.manifest_for(target, season, frame, dataset))
             frame = raw if isinstance(raw, pl.DataFrame) else pl.from_pandas(raw)
+            if dataset == "lineups" and not frame.is_empty():
+                frame = self._espn_lineups(frame, season)
             if frame.is_empty():
                 # The release skips a season it has no asset for (for example play-by-play in 2004-05).
                 return index, unavailable_snapshot(path, season, lambda target, frame: self.manifest_for(target, season, frame, dataset))
@@ -213,9 +215,24 @@ class CollegeBasketballConnector:
                     manifest_callback(manifest)
         return [manifests[index] for index in sorted(manifests)]
 
+    def _espn_lineups(self, frame: pl.DataFrame, season: int) -> pl.DataFrame:
+        """Re-key NCAA stints to ESPN ids with SportsDataverse's crosswalks and the season's ESPN schedule."""
+        from sports_analyst.datasets.college_lineups import espn_stints
+
+        code = self.league.code
+        crosswalk = load_optional_module(f"sportsdataverse.{code}.{code}_ncaa_espn_crosswalk", f"{self.league.label} lineup sync")
+        local = self.data_dir / f"schedules_{season}.parquet"
+        schedule = pl.read_parquet(local) if local.exists() else self._loader("schedules")([season], return_as_pandas=False)
+        schedule = schedule if isinstance(schedule, pl.DataFrame) else pl.from_pandas(schedule)
+        teams = crosswalk.ncaa_espn_team_crosswalk(code)
+        players = crosswalk.ncaa_espn_player_crosswalk(season, code)
+        return espn_stints(frame, teams, players, schedule, season)
+
     @staticmethod
     def normalize(frame: pl.DataFrame, season: int, dataset: str) -> pl.DataFrame:
         """The NBA connector's ESPN column aliases apply unchanged: both leagues come from the same ESPN release shape."""
+        if dataset == "lineups":  # Already ESPN-keyed by _espn_lineups.
+            return frame
         if dataset == "conferences":
             return frame.with_columns(pl.lit(season).cast(pl.Int32).alias("season"),
                                       *[pl.col(column).cast(pl.String) for column in ("team_id", "conference_id") if column in frame.columns])
@@ -244,7 +261,7 @@ class CollegeBasketballConnector:
         except importlib.metadata.PackageNotFoundError:
             package_version = "unknown"
         coverage: dict[str, int] = {}
-        if frame is not None and "game_id" in frame.columns and dataset in {"team_boxscores", "player_boxscores", "schedules"}:
+        if frame is not None and "game_id" in frame.columns and dataset in {"team_boxscores", "player_boxscores", "schedules", "lineups"}:
             # 2003-04 releases hold only a handful of games; the game count lets the app say so.
             coverage["games"] = frame.get_column("game_id").n_unique()
         return DatasetManifest(
