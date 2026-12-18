@@ -14,11 +14,6 @@
   export let comparison: number;
   export let currentSeason: number | null;
   export let resolvedTeam: string;
-  export let cfbConference: string;
-  export let cfbConferenceLabel: string;
-  export let cfbLoading: boolean;
-  export let cfbError: string;
-  export let cfbTeams: TeamOption[];
   export let syncSeasons: number[];
   export let syncDatasets: string[];
   export let downloadScope: DownloadSelection;
@@ -39,16 +34,14 @@
   export let sourceRole: (source: string) => string;
   export let seasonPackageStatus: (season: number) => string;
   export let packageCoverage: (dataset: string, selectedSeasons?: number[]) => string;
-  export let packageInstallStatus: (dataset: string, selectedSeasons?: number[], selectedTeam?: string) => PackageStatus | null;
-  export let packageEligible: (dataset: string, selectedSeasons?: number[]) => boolean;
-  export let focusSection: (id: string) => Promise<void>;
+  export let packageInstallStatus: (dataset: string, selectedSeasons?: number[], selectedTeam?: string, scope?: DownloadSelection) => PackageStatus | null;
+  export let packageEligible: (dataset: string, selectedSeasons?: number[], scope?: DownloadSelection) => boolean;
   export let refresh: () => Promise<void>;
   export let chooseQuickSetup: () => void;
   export let toggleSyncSeason: (season: number) => void;
   export let toggleSyncDataset: (dataset: string) => void;
   export let toggleAllSyncDatasets: () => void;
   export let syncData: () => Promise<void>;
-  export let syncCFBConference: () => Promise<void>;
   export let clearDownloadedData: () => Promise<void>;
   export let backToAnalysis: () => Promise<void>;
 </script>
@@ -72,21 +65,11 @@
         </div>
       {/if}
     </div>
-    {#if activeSport === 'cfb'}
-      <div class="cfb-data-scope" aria-live="polite">
-        <div>
-          <strong>{resolvedTeam ? `Downloading for ${cfbTeams.find(option => option.value === resolvedTeam)?.label ?? resolvedTeam}` : 'Choose a school first'}</strong>
-          <p>{resolvedTeam ? 'Downloads cover this school for the seasons and sources below, including its nonconference games.' : 'Choose a school above. Browsing a conference does not download its schools.'}</p>
-        </div>
-        {#if !resolvedTeam}
-          <button type="button" on:click={() => focusSection('library-school-heading')}>Choose a school</button>
-        {/if}
-      </div>
-    {/if}
-    {#if activeSport !== 'cfb' && analysisOptions}
+    {#if analysisOptions}
       {#key `${activeSport}:${selectedCompetition}`}
         <DownloadScope sport={activeSport} season={syncSeasons[0] ?? comparison}
           competition={activeSport === 'soccer' ? selectedCompetition : undefined}
+          strategy={setup?.detail_strategy ?? 'season_file'} initialTeam={resolvedTeam}
           teams={analysisOptions.teams} disabled={busy} onchange={(selection) => downloadScope = selection}/>
       {/key}
     {/if}
@@ -137,10 +120,10 @@
           </legend>
           <div class="dataset-options">
             {#each visibleSyncDatasets as dataset}
-              {@const installStatus = packageInstallStatus(dataset, syncSeasons, resolvedTeam)}
+              {@const installStatus = packageInstallStatus(dataset, syncSeasons, resolvedTeam, downloadScope)}
               <label><input type="checkbox" aria-label={datasetLabel(dataset)}
                             checked={syncDatasets.includes(dataset)}
-                            disabled={!packageEligible(dataset, syncSeasons)}
+                            disabled={!packageEligible(dataset, syncSeasons, downloadScope)}
                             on:change={() => toggleSyncDataset(dataset)}/><span>
                 <span class="dataset-name"><span>{datasetLabel(dataset)}</span>
                   {#if installStatus}
@@ -153,7 +136,7 @@
                              class:required-source={requiredSources.includes(dataset)}>{sourceRole(dataset)}</span> · {packageCoverage(dataset, syncSeasons)}</small>
                 {#if setup?.descriptions[dataset] && setup.descriptions[dataset].toLowerCase() !== datasetLabel(dataset).toLowerCase()}<small>{setup.descriptions[dataset]}</small>{/if}
                 {#if activeSport === 'cfb'}
-                  {#each datasets.filter(item => item.sport === 'cfb' && item.partition_key === `team:${resolvedTeam}` && item.dataset === dataset && syncSeasons.includes(item.season) && item.availability_message) as snapshot}
+                  {#each datasets.filter(item => item.sport === 'cfb' && (setup?.league_datasets?.includes(dataset) ? !item.partition_key : item.partition_key === `team:${downloadScope.team_ids?.[0] ?? resolvedTeam}`) && item.dataset === dataset && syncSeasons.includes(item.season) && item.availability_message) as snapshot}
                     <small class="validation">{snapshot.season}: {snapshot.availability_message}</small>
                   {/each}
                 {/if}</span></label>
@@ -166,23 +149,13 @@
           results are published.{activeSport === 'nfl' ? ' For like-for-like comparisons, select matching week ranges.' : ''}</p>
       {/if}
       <button class="download-data-button"
-              disabled={busy || !syncSeasons.length || !syncDatasets.length || (activeSport !== 'cfb' && !downloadScope.ready) || (activeSport === 'cfb' && (!resolvedTeam || cfbLoading || Boolean(cfbError)))}
+              disabled={busy || !syncSeasons.length || !syncDatasets.length || !downloadScope.ready}
               on:click={syncData}>
-        {currentSeason != null && syncSeasons.includes(currentSeason) ? 'Download or refresh' : 'Download'} {syncDatasets.filter(source => visibleSyncDatasets.includes(source) && packageEligible(source)).length}
+        {currentSeason != null && syncSeasons.includes(currentSeason) ? 'Download or refresh' : 'Download'} {syncDatasets.filter(source => visibleSyncDatasets.includes(source) && packageEligible(source, syncSeasons, downloadScope)).length}
         sources for {syncSeasons.length} seasons
-        {#if activeSport !== 'cfb' && downloadScope.kind !== 'league'} · {downloadScope.label}{/if}
+        {#if downloadScope.kind !== 'league'} · {downloadScope.label}{/if}
         <Icon name="database-import" size={20}/>
       </button>
-      {#if activeSport === 'cfb'}
-        <div class="cfb-conference-download">
-          <p><strong>Optional: a whole conference</strong><span>{cfbConference && !cfbLoading ? `${cfbConferenceLabel}, ${cfbTeams.length} schools. Uses the seasons and sources above; this is a larger download.` : 'Choose a conference above to download all of its schools. A team or player report does not need this.'}</span>
-          </p>
-          <button type="button"
-                  disabled={busy || !cfbConference || !cfbTeams.length || cfbLoading || Boolean(cfbError) || !syncSeasons.length || !syncDatasets.length}
-                  on:click={() => void syncCFBConference()}>Download entire conference
-          </button>
-        </div>
-      {/if}
       {#if datasets.length}
         <div class="reset-data-zone">
           <p><strong>Clear downloaded data</strong><span>Removes every downloaded file for this {activeSport === 'soccer' ? 'competition' : 'sport'}. Saved reports stay.</span></p>

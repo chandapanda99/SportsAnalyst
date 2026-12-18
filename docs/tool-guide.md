@@ -36,7 +36,7 @@ downloaded or what will download when the analysis runs, and links to the Data l
 readiness item focuses the relevant step. **Run analysis** stays disabled while another analysis, download or follow-up is running, because they share one
 progress channel.
 
-The **Data library** (`#/data`) holds explicit downloads: seasons, packages, download scope, college-football conference downloads, current-season refreshes
+The **Data library** (`#/data`) holds optional pre-fetching: seasons, packages, per-team game details for college football and soccer, current-season refreshes
 and clearing downloaded data. Downloads require an explicit click, with local installation status displayed separately from package selection. College-football
 downloads are scoped to one school; the library and the setup page share that selection.
 

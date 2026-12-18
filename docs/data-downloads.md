@@ -7,12 +7,36 @@ the deterministic analysis still verifies attribution, required fields and quali
 invent player history, historical roster membership or missing source statistics. Explicit downloads in the **Data library** remain available for offline use and
 bulk research.
 
+## Download standard: league data and game detail
+
+Every sport splits its packages into two tiers, declared once in `datasets/tiers.py` and sent to the UI in `data_setup`
+(`league_datasets`, `detail_datasets`, `detail_strategy`):
+
+- **League data** (schedules, standings, conferences, team and player box scores) is a few megabytes a season and always
+  downloads for the whole league, so league and conference ranks work in every analysis. It is never stored per team.
+- **Game detail** (play-by-play, lineups, participation, match details, shots) follows its source:
+
+| Sport | League data | Game detail | Strategy |
+|---|---|---|---|
+| NFL | schedules, player stats, rosters, injuries, snaps, NGS/PFR, references | play-by-play, participation, FTN charting | `season_file`: one whole-league file per season |
+| NBA | schedules, team/player box scores, season stats, standings, rosters, crosswalks | play-by-play, shots, lineups | `season_file` |
+| College basketball | schedules, box scores, standings, conferences, ratings, rosters | play-by-play, shots, lineups, possessions | `on_demand`: fetched when an analysis needs it |
+| Soccer | fixtures and results for every club (`play_by_play`) | team stats, lineups, key events, xG, match analytics | `per_team`: match details one request each |
+| College football | national `league_schedules`, `league_team_boxscores`, `league_player_boxscores`, `league_conferences` | ESPN game packages (`schedules`, `team_stats`, `player_stats`, `rosters`, `scoring_events`, plays) | `per_team` |
+
+Analyses download whatever they are missing when they run in every sport. The Data library's **Pre-fetch** panel is
+optional: it offers a team or conference choice only for `per_team` sports, and then only for game detail. NFL and NBA
+team-only snapshots are no longer created; a whole-league season file that an earlier team download cached is adopted
+instead of downloaded again. College football ranks points, yards, conversions and turnovers among FBS teams and within
+the conference from the national files (`plugins/cfb_league_box.py`); FCS teams are not ranked because ESPN's national box
+scores cover only some FCS games.
+
 NFL/NBA retain their published bulk package formats. Ordinary preparation fetches core/metric dependencies rather than every optional package.
 Successful historical snapshots are reused; incomplete acquisition is retried. Automatic current-season preparation reuses snapshots acquired within one hour,
 then refreshes needed packages. Explicit sync retains its existing current-season refresh behavior. Preparation leases coalesce desktop workers on shared local storage
 and cloud replicas when durable conditional-write persistence is configured. Without durable persistence, cloud caches/coordination remain instance-local.
 
-Soccer team investigations prepare **team/competition/season partitions**, fetching summaries only for that team's fixtures, including its opponents.
+Soccer team investigations read competition-wide fixtures (league data) and prepare **team/competition/season partitions** for match details, fetching summaries only for that team's fixtures, including its opponents.
 An existing complete competition snapshot can be projected locally without source downloads or overwriting that snapshot; original acquisition time and provenance
 are preserved. Fixtures still use the provider's competition schedule discovery; this is scoped match-detail acquisition, not a claim of team-filtered network
 scoreboard downloads. Successful raw summaries are shared locally and, when configured, durably across preparations. Simultaneous current-season summary refreshes

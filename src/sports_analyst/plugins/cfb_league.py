@@ -103,7 +103,9 @@ def _window_rows(table: pl.DataFrame, window: Any, season_type: str, week_ranges
     return rows
 
 
-def _summary(rows: pl.DataFrame, team: str, side: str, total: str, higher: bool) -> dict[str, Any] | None:
+def _summary(rows: pl.DataFrame, team: str, side: str, total: str, higher: bool, denominator: str = "plays",
+             minimum: int = MINIMUM_PLAYS) -> dict[str, Any] | None:
+    """Rank ``total / denominator`` among teams of the subject's division (and conference) with ``minimum`` or more."""
     key, division_column, conference_column = (("offense_id", "offense_division", "offense_conference") if side == "offense"
                                                else ("defense_id", "defense_division", "defense_conference"))
     mine = rows.filter(pl.col(key) == team)
@@ -114,10 +116,10 @@ def _summary(rows: pl.DataFrame, team: str, side: str, total: str, higher: bool)
     if division is None:
         return None
     # Each team's own division and its most frequent conference label in the window.
-    teams = (rows.group_by(key).agg(plays=pl.col("plays").sum(), total=pl.col(total).sum(),
+    teams = (rows.group_by(key).agg(plays=pl.col(denominator).sum(), total=pl.col(total).sum(),
                                     division=pl.col(division_column).mode().first(),
                                     conference=pl.col(conference_column).mode().first())
-             .filter((pl.col("division") == division) & (pl.col("plays") >= MINIMUM_PLAYS))
+             .filter((pl.col("division") == division) & (pl.col("plays") >= minimum) & (pl.col("plays") > 0))
              .with_columns(rate=pl.col("total") / pl.col("plays")))
     values = dict(zip(teams[key].to_list(), teams["rate"].to_list(), strict=True))
     if team not in values or len(values) < 10:

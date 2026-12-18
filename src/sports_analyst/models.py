@@ -324,6 +324,11 @@ class DataSetup(BaseModel):
     descriptions: dict[str, str] = Field(default_factory=dict)
     label: str = "Recommended data"
     description: str = "Choose sources for your analysis."
+    # The shared download standard (datasets/tiers.py): league-tier packages always cover the whole league; detail
+    # packages download per team, per season file, or on demand.
+    league_datasets: list[str] = Field(default_factory=list)
+    detail_datasets: list[str] = Field(default_factory=list)
+    detail_strategy: Literal["season_file", "on_demand", "per_team"] = "season_file"
 
 
 class AnalysisOptions(BaseModel):

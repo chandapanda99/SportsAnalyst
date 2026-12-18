@@ -334,6 +334,16 @@ class AnalystApplication:
         return options.model_copy(update={"current_season": current_season(sport, competition or "eng.1")})
 
     def _analysis_options(self, sport: str, competition: str | None) -> AnalysisOptions:
+        from sports_analyst.datasets.tiers import tiers
+
+        options = self._sport_analysis_options(sport, competition)
+        offered = list(dict.fromkeys([*options.syncable_datasets, *options.data_setup.required_datasets,
+                                      *options.data_setup.recommended_datasets]))
+        league, detail = tiers(sport).split(offered)
+        return options.model_copy(update={"data_setup": options.data_setup.model_copy(update={
+            "league_datasets": league, "detail_datasets": detail, "detail_strategy": tiers(sport).strategy})})
+
+    def _sport_analysis_options(self, sport: str, competition: str | None) -> AnalysisOptions:
         connector, plugin = self._sport(sport)
         manifests = [item for item in self.store.manifests(sport=sport,
             **({"provider_id": None, "processing_version": None} if sport == "soccer" else {})) if item.row_count > 0]
@@ -592,7 +602,27 @@ class AnalystApplication:
                     self.events.emit(identifier, "preparing", f"Modeling college-football plays · {season} · game {game} · {index + 1}/{total}", 0.18,
                                      season=season, partition_key=partition, dataset="enriched_plays")
                 connector.prepare_enriched(season, partition, selected_schedule, self.store.save_manifest, model_progress)
+        if subject.type == "team":
+            self._prepare_cfb_league({request.scope.baseline_season, request.scope.comparison_season}, identifier)
         return partition, seasons
+
+    def _prepare_cfb_league(self, seasons, identifier: str) -> None:
+        """League tier: national schedules and team box scores, for division and conference ranks. Context only."""
+        from sports_analyst.application.preparation import reusable
+        from sports_analyst.datasets.cfb_league_files import latest_season
+
+        names = ["league_schedules", "league_team_boxscores"]
+        current = latest_season()
+        fresh = {(item.dataset, item.season) for item in self.store.manifests(sport="cfb")
+                 if item.dataset in names and item.partition_key is None and reusable(item, current)}
+        if all((name, season) in fresh for name in names for season in seasons):
+            return
+        self.events.emit(identifier, "preparing", "Preparing national college-football schedules and box scores", 0.16)
+        try:
+            self.connectors["cfb"].league_files.sync(sorted(seasons), names, manifest_callback=self.store.save_manifest, skip=fresh)
+        except Exception as error:  # Ranks are context; the report never depends on them.
+            logger.warning("cfb_league_files_unavailable seasons=%s error_type=%s detail=%s",
+                           sorted(seasons), type(error).__name__, str(error)[:300])
 
     def _investigation_metadata(self, request: AnalysisRequest, identifier: str, thread_id: str) -> dict[str, Any]:
         subject = request.subject

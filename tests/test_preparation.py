@@ -140,5 +140,6 @@ def test_soccer_scopes_matches_resumes_and_projects_installed_competition_data(t
     other = request.model_copy(update={"subject": request.subject.model_copy(update={"id": "3"})})
     prepare_investigation(app, other, "project")
     assert calls == before
-    assert app.store.manifest_for_season(2024, "play_by_play", "soccer", "eng.1", "team:3").row_count == 1
+    # Fixtures are league data: read for the whole competition. Match details are projected for the subject's team.
+    assert app.store.manifest_for_season(2024, "key_events", "soccer", "eng.1", "team:3").coverage["completed_matches"] == 1
     assert app.store.manifest_for_season(2024, "play_by_play", "soccer", "eng.1").row_count == 2

@@ -150,7 +150,6 @@
   let cfbBrowseSeason = 2025;
   let cfbSubdivision = 'fbs';
   let cfbConference = '';
-  let cfbConferenceLabel = '';
   let cfbLoading = false;
   let cfbError = '';
   let cfbHistoryLoading = false;
@@ -592,7 +591,7 @@
   $: selectedAvailableMetricCount = availableMetrics.filter((metric) => selectedMetrics.includes(metric.value)).length;
   $: allAvailableMetricsSelected = availableMetrics.length > 0 && selectedAvailableMetricCount === availableMetrics.length;
   $: eligibleSyncDatasets = syncSeasons.length
-      ? (analysisOptions?.syncable_datasets ?? []).filter((dataset) => packageEligible(dataset, syncSeasons))
+      ? (analysisOptions?.syncable_datasets ?? []).filter((dataset) => packageEligible(dataset, syncSeasons, downloadScope))
       : [];
   $: allEligibleSyncDatasetsSelected = eligibleSyncDatasets.length > 0
       && eligibleSyncDatasets.every((dataset) => syncDatasets.includes(dataset));
@@ -1037,7 +1036,6 @@
     cfbBrowseSeason = selection.season;
     cfbSubdivision = selection.subdivision;
     cfbConference = selection.conference;
-    cfbConferenceLabel = selection.conferenceLabel;
     cfbLoading = selection.loading;
     cfbError = selection.error;
     if (analysisOptions && selection.seasons.length) {
@@ -1444,6 +1442,9 @@
     syncDatasets = allEligibleSyncDatasetsSelected ? [] : [...eligibleSyncDatasets];
   }
 
+  // A per-team scope change (league only, a team, a conference) changes which detail packages can be pre-fetched.
+  $: downloadScope, selectLocallyAvailablePackages();
+
   function selectLocallyAvailablePackages() {
     if (!syncSeasons.length) {
       syncDatasets = [];
@@ -1463,8 +1464,18 @@
     return packageLabel(dataset, activeSport);
   }
 
+  // League-tier packages always cover the whole league; only per-team detail is stored by team.
+  function isLeagueDataset(dataset: string) {
+    return analysisOptions?.data_setup?.league_datasets?.includes(dataset) ?? false;
+  }
+
+  function scopeAllows(dataset: string, scope = downloadScope) {
+    return isLeagueDataset(dataset) || analysisOptions?.data_setup?.detail_strategy !== 'per_team' || scope.kind !== 'league';
+  }
+
   function snapshotMatchesTeam(dataset: DatasetManifest, selectedTeam = resolvedTeam, fullLibrary = false) {
     if (activeSport === 'soccer' && dataset.competition !== selectedCompetition) return false;
+    if (isLeagueDataset(dataset.dataset)) return !dataset.partition_key;
     if (activeSport === 'cfb') return dataset.partition_key === `team:${selectedTeam}`;
     return !dataset.partition_key || (!fullLibrary && dataset.partition_key === `team:${selectedTeam}`);
   }
@@ -1525,12 +1536,15 @@
     return minimumLabel || 'offered for selected seasons';
   }
 
-  function packageInstallStatus(dataset: string, selectedSeasons = syncSeasons, selectedTeam = resolvedTeam)
+  // `scope` is passed explicitly by templates so the package list re-renders when the Pre-fetch choice changes.
+  function packageInstallStatus(dataset: string, selectedSeasons = syncSeasons, selectedTeam = resolvedTeam, scope = downloadScope)
       : {state: string; label: string; detail?: string} | null {
-    if (activeSport !== 'cfb' && ['conference', 'division'].includes(downloadScope.kind))
+    const league = isLeagueDataset(dataset);
+    if (!scopeAllows(dataset, scope)) return {state: 'partial', label: 'Per team · choose a team or conference above'};
+    if (!league && ['conference', 'division'].includes(scope.kind))
       return {state: 'partial', label: 'Per-season group coverage checked on sync'};
-    if (activeSport !== 'cfb' && downloadScope.kind === 'team') selectedTeam = downloadScope.team_ids?.[0] ?? '';
-    const fullLibrary = activeSport !== 'cfb' && downloadScope.kind === 'league';
+    if (!league && scope.kind === 'team') selectedTeam = scope.team_ids?.[0] ?? '';
+    const fullLibrary = league || scope.kind === 'league';
     if (isReferenceDataset(dataset)) {
       return datasets.some((item) => item.dataset === dataset)
           ? {state: 'installed', label: 'Installed'}
@@ -1550,7 +1564,7 @@
     const local = eligibleSeasons.filter((season) => syncedPackages(season, selectedTeam, fullLibrary).has(dataset)).length;
     if (!local) return null;
     if (activeSport === 'cfb') {
-      const snapshots = datasets.filter(item => item.sport === 'cfb' && item.partition_key === `team:${selectedTeam}`
+      const snapshots = datasets.filter(item => item.sport === 'cfb' && snapshotMatchesTeam(item, selectedTeam, fullLibrary)
           && item.dataset === dataset && eligibleSeasons.includes(item.season));
       if (snapshots.some(item => item.availability === 'download_failed')) return {state: 'partial', label: 'Download failed · retry'};
       if (snapshots.some(item => item.availability === 'season_unverified')) return {state: 'partial', label: 'Season unverified · recheck'};
@@ -1582,7 +1596,8 @@
         : {state: 'partial', label: `Local ${local}/${eligibleSeasons.length}`};
   }
 
-  function packageEligible(dataset: string, selectedSeasons = syncSeasons) {
+  function packageEligible(dataset: string, selectedSeasons = syncSeasons, scope = downloadScope) {
+    if (!scopeAllows(dataset, scope)) return false;
     if (isReferenceDataset(dataset)) return true;
     return eligibleSelectedSeasons(dataset, selectedSeasons).length > 0;
   }
@@ -1606,7 +1621,7 @@
   }
 
   function missingSyncSeasons(dataset: string, selectedSeasons = syncSeasons) {
-    if (activeSport !== 'cfb' && downloadScope.kind !== 'league') return eligibleSelectedSeasons(dataset, selectedSeasons);
+    if (!isLeagueDataset(dataset) && downloadScope.kind !== 'league') return eligibleSelectedSeasons(dataset, selectedSeasons);
     if (isReferenceDataset(dataset)) {
       return datasets.some((item) => (item.sport ?? 'nfl') === activeSport && item.dataset === dataset) ? [] : selectedSeasons.slice(0, 1);
     }
@@ -2023,12 +2038,8 @@
   }
 
   async function syncData() {
-    if (activeSport !== 'cfb' && !downloadScope.ready) {
+    if (!downloadScope.ready) {
       error = 'Choose a valid download team or group first.';
-      return;
-    }
-    if (activeSport === 'cfb' && !resolvedTeam) {
-      error = 'Choose a college-football school before an explicit sync.';
       return;
     }
     if (!syncSeasons.length || !syncDatasets.length) return;
@@ -2047,15 +2058,13 @@
     try {
       const missingSeasons = [...new Set(requestedDatasets.flatMap(dataset => missingSyncSeasons(dataset, requestedSeasons)))];
       const stream = await api.syncStream(activeSport, missingSeasons, requestedDatasets, activeSport === 'soccer' ? selectedCompetition : undefined,
-          activeSport === 'cfb' ? [resolvedTeam] : downloadScope.team_ids,
-          activeSport === 'cfb' ? undefined : {conference_id: downloadScope.conference_id, division_id: downloadScope.division_id});
+          downloadScope.team_ids, {conference_id: downloadScope.conference_id, division_id: downloadScope.division_id});
       await streamDatasetSync(stream);
       syncComplete = true;
       await refresh();
       busy = false;
       syncing = false;
-      notifyCompletion('Download complete', activeSport === 'cfb' ? 'Your data library has been refreshed.'
-          : `${downloadScope.label} library refreshed. Check the source coverage below before running.`,
+      notifyCompletion('Download complete', `${downloadScope.label} library refreshed. Check the source coverage below before running.`,
           progressOpen || libraryOpen ? null : {label: 'Open data library', run: () => void openLibrary()});
     } catch (problem) {
       error = problemMessage(problem);
@@ -2066,26 +2075,6 @@
       }
       busy = false;
       syncing = false;
-    }
-  }
-
-  async function syncCFBConference() {
-    const sources = syncDatasets.filter(source => analysisOptions?.syncable_datasets.includes(source) && packageEligible(source, syncSeasons));
-    if (activeSport !== 'cfb' || !cfbConference || cfbLoading || cfbError || !cfbTeams.length || !syncSeasons.length || !sources.length) return;
-    error = '';
-    busy = syncing = true;
-    progress = 0.03;
-    stage = 'Preparing selected conference teams';
-    try {
-      const stream = await api.syncStream('cfb', syncSeasons, sources, undefined, undefined,
-          {subdivision: cfbSubdivision, conference_id: cfbConference});
-      await streamDatasetSync(stream);
-      await refresh();
-      syncComplete = true;
-    } catch (problem) {
-      error = problemMessage(problem);
-    } finally {
-      busy = syncing = false;
     }
   }
 
@@ -2418,23 +2407,13 @@
           <p class="section-help">Download seasons ahead of time, refresh a season that is still being played, or clear what is stored. Analyses
             download anything they are missing when they run.</p>
           {#if activeSport === 'soccer'}{@render competitionPicker()}{/if}
-          {#if activeSport === 'cfb'}
-            <section class="scope-card cfb-subject-card" aria-labelledby="library-school-heading">
-              <div class="scope-heading">
-                <div><h2 id="library-school-heading" tabindex="-1">Choose a school</h2></div>
-              </div>
-              <p class="section-help">College football downloads one school at a time. It is the same school your analysis uses.</p>
-              <CFBDiscovery initialSeason={cfbBrowseSeason} initialSubdivision={cfbSubdivision}
-                            initialConference={cfbConference} initialTeam={team} disabled={busy} onchange={cfbSelectionChanged}/>
-            </section>
-          {/if}
           <DataManager {activeSport} {sports} {selectedCompetition} {analysisOptions} {setup} {datasets} {comparison} {currentSeason}
-                       {resolvedTeam} {cfbConference} {cfbConferenceLabel} {cfbLoading} {cfbError} {cfbTeams} {syncSeasons} {syncDatasets}
+                       {resolvedTeam} {syncSeasons} {syncDatasets}
                        bind:downloadScope bind:customizeSources {syncComplete} {busy} {stage} {workspaceLoading}
                        {workspaceLoadError} {serviceOffline} {requiredSources} {visibleSyncDatasets}
                        {sourceGaps} {eligibleSyncDatasets} {allEligibleSyncDatasetsSelected} {seasonLabel} {datasetLabel} {sourceRole}
-                       {seasonPackageStatus} {packageCoverage} {packageInstallStatus} {packageEligible} {focusSection} {refresh}
-                       {chooseQuickSetup} {toggleSyncSeason} {toggleSyncDataset} {toggleAllSyncDatasets} {syncData} {syncCFBConference}
+                       {seasonPackageStatus} {packageCoverage} {packageInstallStatus} {packageEligible} {refresh}
+                       {chooseQuickSetup} {toggleSyncSeason} {toggleSyncDataset} {toggleAllSyncDatasets} {syncData}
                        {clearDownloadedData} {backToAnalysis}/>
         </div>
       </section>

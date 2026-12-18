@@ -61,6 +61,8 @@ export type DatasetManifest = {
 };
 export type AnalysisWindow = { season: number; weeks: [number, number]; segment?: string; start_date?: string; end_date?: string };
 export type TeamOption = { value: string; label: string; group?: string | null };
+/** How a sport's large game-detail data downloads: one whole-league file per season, when an analysis needs it, or per team. */
+export type DetailStrategy = 'season_file' | 'on_demand' | 'per_team';
 export type DownloadSelection = {kind: 'league' | 'team' | 'conference' | 'division'; ready: boolean; label: string;
   team_ids?: string[]; conference_id?: string; division_id?: string};
 export type DownloadCatalog = {teams: TeamOption[]; conferences: TeamOption[]; divisions: TeamOption[]; season: number};
@@ -88,7 +90,8 @@ export type SplitDimensionOption = {
 export type ComparisonWindowOption = { value: string; label: string; description: string };
 export type AnalysisOptions = {
   automatic_preparation?: boolean; preparable_seasons?: number[];
-  data_setup?: { required_datasets: string[]; recommended_datasets: string[]; descriptions: Record<string, string>; label: string; description: string };
+  data_setup?: { required_datasets: string[]; recommended_datasets: string[]; descriptions: Record<string, string>; label: string; description: string;
+    league_datasets?: string[]; detail_datasets?: string[]; detail_strategy?: DetailStrategy };
   sport: string;
   teams: TeamOption[];
   available_seasons: number[];

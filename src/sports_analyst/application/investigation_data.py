@@ -6,6 +6,7 @@ import logging
 import polars as pl
 
 from sports_analyst.application.preparation import prepare_investigation
+from sports_analyst.datasets.tiers import tiers
 from sports_analyst.models import DatasetManifest
 from sports_analyst.plugins.basketball import COLLEGE_BASKETBALL_SPORTS
 
@@ -13,7 +14,12 @@ logger = logging.getLogger("sports_analyst.service")
 
 
 def primary_manifest(app, request, season, partition):
-    """The season's play-by-play, or its schedule where college play-by-play is not published (2004-05)."""
+    """The season's play-by-play, or its schedule where college play-by-play is not published (2004-05).
+
+    League-tier packages (soccer fixtures) are read for the whole league even when detail is partitioned by team.
+    """
+    if tiers(request.sport).is_league("play_by_play"):
+        partition = None
     if request.sport == "cfb":
         return app.store.manifest_for_season(season, "schedules", request.sport, request.scope.competition, partition)
     if request.sport in COLLEGE_BASKETBALL_SPORTS:
@@ -84,6 +90,7 @@ def load_investigation_data(app, request, identifier, connector, plugin):
     }
     if request.sport == "cfb" and request.subject and request.subject.type == "team":
         load_cfb_opponent_games(app, request, identifier, connector, datasets, supplemental)
+        load_cfb_league_games(app, request, connector, supplemental_manifests, supplemental)
         if getattr(app.settings, "cfb_cfbd_enabled", False):
             load_cfbd_league_tables(app, request, identifier, connector, supplemental)
     if request.sport == "soccer" and request.subject and request.subject.type == "player" and "assists" in request.metrics:
@@ -164,6 +171,29 @@ def load_cfb_opponent_games(app, request, identifier, connector, datasets, suppl
                 datasets[season], team, season, getattr(connector, "schedule"), installed_stats, progress)
         except Exception as error:  # Context only: the report never depends on it.
             logger.warning("cfb_opponent_context_unavailable season=%s error=%s", season, error)
+
+
+def load_cfb_league_games(app, request, connector, supplemental_manifests, supplemental):
+    """Per-team game rows from the national league-tier files, for FBS and conference ranks. Context only."""
+    from sports_analyst.plugins.cfb_league_box import team_game_table
+
+    installed = [item for item in app.store.manifests(sport="cfb") if item.partition_key is None and item.row_count
+                 and item.availability == "available" and item.dataset in {"league_schedules", "league_team_boxscores"}]
+    for season in sorted({request.scope.baseline.season, request.scope.comparison.season}):
+        latest = {}
+        for item in installed:  # Newest first.
+            if item.season == season:
+                latest.setdefault(item.dataset, item)
+        if len(latest) < 2:
+            continue
+        try:
+            supplemental.setdefault("cfb_league_games", {})[season] = team_game_table(
+                app._load_dataset(connector, latest["league_schedules"]), app._load_dataset(connector, latest["league_team_boxscores"]))
+            for dataset, manifest in latest.items():
+                supplemental_manifests.setdefault(dataset, {})[season] = manifest
+        except Exception as error:  # Context only: the report never depends on it.
+            logger.warning("cfb_league_games_unavailable season=%s error_type=%s detail=%s",
+                           season, type(error).__name__, str(error)[:300])
 
 
 def load_cfbd_league_tables(app, request, identifier, connector, supplemental):

@@ -9,6 +9,7 @@ import logging
 import math
 import time
 from datetime import UTC, datetime
+from functools import cached_property
 from urllib.parse import urlparse
 
 import polars as pl
@@ -119,6 +120,13 @@ class SportsDataverseCFBConnector:
         self.data_dir = settings.data_dir / "raw" / "cfb"
         self.source = CFBSource(self.data_dir, concurrency=settings.dataset_sync_concurrency)
         self._reader = SnapshotReader(self.settings, self.data_dir)
+
+    @cached_property
+    def league_files(self):
+        """National season files (league tier); stored under this connector's directory, so ``load`` reads them."""
+        from sports_analyst.datasets.cfb_league_files import CFBLeagueFiles
+
+        return CFBLeagueFiles(self.settings)
 
     @staticmethod
     def validate_id(value):

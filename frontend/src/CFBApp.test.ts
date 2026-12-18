@@ -4,7 +4,7 @@ import App from './App.svelte';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState({}, '', '/'); });
 
-it.each(['analysis', 'school download', 'conference download', 'conference download with school', 'player selection', 'head-to-head', 'player head-to-head'])(
+it.each(['analysis', 'school download', 'conference download', 'player selection', 'head-to-head', 'player head-to-head'])(
   'keeps CFB subject selection first and scopes the %s workflow', async (workflow) => {
   const storage = new Map<string, string>();
   vi.stubGlobal('localStorage', {getItem: (key: string) => storage.get(key) ?? null,
@@ -27,9 +27,12 @@ it.each(['analysis', 'school download', 'conference download', 'conference downl
         subject_types: sport === 'cfb' ? [{value: 'team', label: 'Team'}, {value: 'player', label: 'Player'}] : [{value: 'team', label: 'Team'}], split_dimensions: [],
         comparison_windows: [{value: 'full_seasons', label: 'Full seasons', description: 'Compare recorded games'},
                              {value: 'head_to_head', label: 'Head-to-head', description: 'Compare two schools'}],
-        syncable_datasets: ['schedules', 'team_stats', 'rosters'], dataset_min_seasons: {schedules: null, team_stats: null, rosters: null},
-        week_values: [1, 2], data_setup: {required_datasets: ['schedules'], recommended_datasets: ['team_stats', 'rosters'], descriptions: {schedules: 'Schedule'},
-                                       label: 'Selected college data', description: 'Prepared on demand'}});
+        syncable_datasets: ['league_schedules', 'schedules', 'team_stats', 'rosters'],
+        dataset_min_seasons: {league_schedules: null, schedules: null, team_stats: null, rosters: null},
+        week_values: [1, 2], data_setup: {required_datasets: ['league_schedules', 'schedules'], recommended_datasets: ['team_stats', 'rosters'],
+                                       descriptions: {schedules: 'Schedule'}, label: 'Selected college data', description: 'Prepared on demand',
+                                       league_datasets: ['league_schedules'], detail_datasets: ['schedules', 'team_stats', 'rosters'],
+                                       detail_strategy: sport === 'cfb' ? 'per_team' : 'season_file'}});
     }
     if (url.pathname === '/api/sports/cfb/catalog') {
       if (!url.searchParams.has('season')) return response({seasons: [2025, 2024], conferences: [], teams: []});
@@ -37,6 +40,8 @@ it.each(['analysis', 'school download', 'conference download', 'conference downl
       return response({conferences: [{value: '8', label: 'Selected Conference'}],
                        teams: url.searchParams.has('conference_id') ? [{value: '1', label: 'Selected School'}, {value: '2', label: 'Other School'}] : [], cached: true});
     }
+    if (url.pathname === '/api/sports/cfb/download-catalog') return response({teams: [{value: '1', label: 'Selected School'}],
+      conferences: [{value: 'cfb:selected', label: 'Selected Conference'}], divisions: []});
     if (url.pathname === '/api/sports/cfb/players') return response(url.searchParams.get('team_id') === '2'
       ? [{player_id: '20', name: 'Other Player', teams: ['2'], positions: ['QB'], seasons: [2025]}]
       : [{player_id: '10', name: 'School Player', teams: ['1'], positions: ['QB'], seasons: [2025, 2024]}]);
@@ -79,66 +84,32 @@ it.each(['analysis', 'school download', 'conference download', 'conference downl
   expect(subject.querySelector('.step-label')?.textContent).toBe('2Subject');
   expect(subject.querySelector('#sport-team')).toBeNull(); // School selection is the single team control.
   expect(document.querySelector('.analysis-brief')?.textContent).toContain('Choose a school first');
-  let dataSetup = document.createElement('section');
   if (workflow.includes('download')) {
     await fireEvent.click(screen.getByRole('button', {name: 'Data library'}));
     await screen.findByRole('heading', {level: 1, name: 'Data library'});
-    await screen.findByRole('option', {name: 'Selected Conference'});
-    dataSetup = document.getElementById('data-setup')!;
-    expect(dataSetup.querySelector('.cfb-conference-download')).toBeTruthy();
+    const dataSetup = document.getElementById('data-setup')!;
+    // One Pre-fetch panel: league data covers every school; game details download per school or conference.
+    expect(screen.queryByRole('heading', {name: 'Choose a school'})).toBeNull();
+    const school = workflow === 'school download';
+    await fireEvent.change(screen.getByLabelText('Game details for'), {target: {value: school ? 'team' : 'conference'}});
+    await screen.findByRole('option', {name: school ? 'Selected School' : 'Selected Conference'});
     expect((dataSetup.querySelector('.download-data-button') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', {name: 'Download entire conference'}) as HTMLButtonElement).disabled).toBe(true);
-    await fireEvent.click(screen.getByRole('button', {name: 'Choose a school'}));
-    expect(document.activeElement?.id).toBe('library-school-heading');
+    await fireEvent.change(screen.getByLabelText(school ? 'School' : 'Conference'), {target: {value: school ? '1' : 'cfb:selected'}});
+    await waitFor(() => expect((dataSetup.querySelector('.download-data-button') as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(dataSetup.querySelector('.download-data-button')!);
+    await waitFor(() => expect(downloaded).not.toBeNull());
+    expect(downloaded).toMatchObject(school ? {team_ids: ['1']} : {conference_id: 'cfb:selected'});
+    expect(downloaded.datasets).toEqual(expect.arrayContaining(['league_schedules', 'schedules']));
+    return;
   }
   if (workflow === 'player selection' || workflow === 'player head-to-head') {
     await fireEvent.click(screen.getByRole('button', {name: 'Player'}));
     expect((screen.getByRole('combobox', {name: 'Player'}) as HTMLInputElement).disabled).toBe(true);
   }
-  if (workflow === 'conference download with school') {
-    await fireEvent.change(screen.getByLabelText('Browse season'), {target: {value: '2024'}});
-    await fireEvent.change(screen.getByLabelText('Subdivision'), {target: {value: 'fcs'}});
-    await waitFor(() => expect((screen.getByLabelText('Conference') as HTMLSelectElement).disabled).toBe(false));
-  }
   await fireEvent.change(screen.getByLabelText('Conference'), {target: {value: '8'}});
   await screen.findByRole('option', {name: 'Selected School'});
   expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
-  if (workflow.startsWith('conference download')) {
-    expect((dataSetup.querySelector('.download-data-button') as HTMLButtonElement).disabled).toBe(true);
-    if (workflow === 'conference download with school') {
-      await fireEvent.change(screen.getByLabelText('School'), {target: {value: '1'}});
-    }
-    await fireEvent.click(screen.getByRole('checkbox', {name: 'Rosters'}));
-    await fireEvent.click(screen.getByRole('button', {name: 'Download entire conference'}));
-    await waitFor(() => expect(downloaded).not.toBeNull());
-    expect(downloaded).toMatchObject({subdivision: workflow === 'conference download with school' ? 'fcs' : 'fbs', conference_id: '8', seasons: [2025, 2024]});
-    expect(downloaded.team_ids).toBeUndefined();
-    expect(downloaded.datasets).not.toContain('rosters');
-    expect(downloaded.datasets).toContain('schedules');
-    await waitFor(() => {
-      expect((screen.getByLabelText('Conference') as HTMLSelectElement).value).toBe('8');
-      expect((screen.getByLabelText('Conference') as HTMLSelectElement).disabled).toBe(false);
-      expect((screen.getByLabelText('School') as HTMLSelectElement).value).toBe(workflow === 'conference download with school' ? '1' : '');
-      expect((screen.getByLabelText('Browse season') as HTMLSelectElement).value).toBe(workflow === 'conference download with school' ? '2024' : '2025');
-      expect((screen.getByLabelText('Subdivision') as HTMLSelectElement).value).toBe(workflow === 'conference download with school' ? 'fcs' : 'fbs');
-    });
-    return;
-  }
   await fireEvent.change(screen.getByLabelText('School'), {target: {value: '1'}});
-  if (workflow === 'school download') {
-    expect(await screen.findByText('Downloading for Selected School')).toBeTruthy();
-    await fireEvent.click(dataSetup.querySelector('.download-data-button')!);
-    await waitFor(() => expect(downloaded).not.toBeNull());
-    expect(downloaded).toMatchObject({team_ids: ['1'], seasons: [2025, 2024]});
-    expect(downloaded.conference_id).toBeUndefined();
-    await waitFor(() => {
-      expect((screen.getByLabelText('Conference') as HTMLSelectElement).value).toBe('8');
-      expect((screen.getByLabelText('School') as HTMLSelectElement).value).toBe('1');
-      expect((screen.getByLabelText('School') as HTMLSelectElement).disabled).toBe(false);
-      expect((screen.getByLabelText('Browse season') as HTMLSelectElement).value).toBe('2025');
-    });
-    return;
-  }
   if (workflow === 'player selection' || workflow === 'player head-to-head') {
     await waitFor(() => expect(fetch.mock.calls.some(([input]) => String(input).includes('/cfb/players?'))).toBe(true));
     const player = screen.getByRole('combobox', {name: 'Player'});
@@ -198,7 +169,8 @@ it.each(['analysis', 'school download', 'conference download', 'conference downl
   // The Data library shows this school's coverage; returning keeps the school and the question.
   await fireEvent.click(screen.getByRole('button', {name: 'Open data library'}));
   expect(window.location.hash).toBe('#/data');
-  expect(await screen.findByText('Downloading for Selected School')).toBeTruthy();
+  // The Pre-fetch panel starts on the analysis school, so the library shows that school's coverage.
+  await waitFor(() => expect((screen.getByLabelText('School') as HTMLSelectElement).value).toBe('1'));
   const season = await screen.findByRole('checkbox', {name: '2025 season'});
   if (!(season as HTMLInputElement).checked) await fireEvent.click(season);
   await screen.findByText('Limited source coverage · recheck hourly');

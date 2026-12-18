@@ -545,23 +545,13 @@ describe('Open Sports Analyst workbench', () => {
     expect(JSON.parse(String(syncCall?.[1]?.body))).toEqual({seasons: [2026], datasets: ['play_by_play']});
   });
 
-  it('sends the chosen conference with explicit downloads even when league data is already local', async () => {
-    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
-      if (String(input).includes('/download-catalog?')) return new Response(JSON.stringify({
-        teams:[{value:'KC',label:'Kansas City Chiefs'}], conferences:[{value:'nfl:afc',label:'AFC'}], divisions:[]
-      }));
-      return defaultFetch(input, init);
-    });
+  it('pre-fetches NFL data for the whole league, with no team or conference choice', async () => {
     render(App);
     await openDataLibrary();
-    await fireEvent.change(screen.getByLabelText('Download by'), {target:{value:'conference'}});
-    await waitFor(() => expect(screen.getByRole('option',{name:'AFC'})).toBeTruthy());
-    await fireEvent.change(screen.getByLabelText('Conference to download'), {target:{value:'nfl:afc'}});
-    await fireEvent.click(screen.getByRole('button', {name:/Download 1 sources for 2 seasons · AFC/}));
-    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith('/datasets/nfl/sync-stream'))).toBe(true));
-    const call = vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith('/datasets/nfl/sync-stream'));
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({seasons:[2025,2024],datasets:['play_by_play'],conference_id:'nfl:afc'});
+    expect(screen.queryByLabelText('Game details for')).toBeNull();
+    expect(screen.getByText(/one file per season for the whole league/)).toBeTruthy();
+    expect(screen.getByRole('button', {name:/Download 1 sources for 2 seasons$/})).toBeTruthy();
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes('/download-catalog'))).toBe(false);
   });
 
   it('starts a newly opened sport on its latest completed synced seasons, not seasons carried over', async () => {

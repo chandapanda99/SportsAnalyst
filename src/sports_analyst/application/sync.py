@@ -11,6 +11,9 @@ from sports_analyst.application.runtime import sport_registries
 from sports_analyst.config import Settings
 from sports_analyst.datasets.acquisition import timed_stage
 from sports_analyst.datasets.availability import completion_message
+from sports_analyst.datasets.cfb import CFB_BASE_DATASETS
+from sports_analyst.datasets.cfb_league_files import LEAGUE_DATASETS
+from sports_analyst.datasets.cfb_league_files import latest_season as latest_cfb_season
 from sports_analyst.datasets.college_basketball import DEFAULT_DATASETS as COLLEGE_DEFAULT_DATASETS
 from sports_analyst.datasets.errors import SyncFailure
 from sports_analyst.datasets.nba import NBA_DEFAULT_DATASETS
@@ -21,6 +24,7 @@ from sports_analyst.datasets.soccer.catalog import (
     SOCCER_DEFAULT_DATASETS,
     soccer_season_label,
 )
+from sports_analyst.datasets.tiers import tiers
 from sports_analyst.jobs.object_store import ObjectJobStore
 from sports_analyst.models import DatasetManifest, stable_id
 from sports_analyst.plugins.basketball import BASKETBALL_SPORTS, COLLEGE_BASKETBALL_SPORTS, SPORT_LABELS
@@ -104,10 +108,28 @@ def run_dataset_sync(
                 installed[manifest.manifest_id] = manifest
                 saved.append(manifest)
 
+            # League tier: national files for every school. Detail tier: ESPN game packages for the selected schools.
+            league, detail = tiers("cfb").split(datasets or [*LEAGUE_DATASETS, *CFB_BASE_DATASETS])
+            if detail and not team_ids:
+                raise ValueError("Choose schools or a conference for college-football game details; "
+                                 "national schedules and box scores need no school")
             try:
                 with timed_stage("sync", sport="cfb", job_id=key):
-                    manifests = connector.sync(seasons, datasets, team_ids=team_ids, progress_callback=report,
-                                               manifest_callback=register_cfb)
+                    manifests = []
+                    if league:
+                        current = latest_cfb_season()
+                        fresh = {(item.dataset, item.season) for item in installed.values()
+                                 if item.partition_key is None and item.season != current and item.availability == "available"}
+
+                        def league_progress(phase, dataset, season, completed, total):
+                            report(phase, dataset, season, completed, total, completed / max(total, 1) * (.3 if detail else 1),
+                                   f"National {dataset.removeprefix('league_').replace('_', ' ')}")
+
+                        manifests += connector.league_files.sync(seasons, league, progress_callback=league_progress,
+                                                                 manifest_callback=register_cfb, skip=fresh)
+                    if detail:
+                        manifests += connector.sync(seasons, detail, team_ids=team_ids, progress_callback=report,
+                                                    manifest_callback=register_cfb)
             finally:
                 # Per-item files and metadata are checkpointed immediately. Publish
                 # their catalog once, including successes from interrupted runs.
@@ -115,7 +137,7 @@ def run_dataset_sync(
                     with timed_stage("publish_catalog", sport="cfb", job_id=key):
                         application.store.publish_dataset_catalog(saved)
             gaps = [item for item in manifests if item.availability != "available"]
-            message = "Selected college-football data ready"
+            message = "College-football data ready"
             if gaps:
                 message = "College-football sync finished with coverage gaps: " + "; ".join(
                     f"{item.partition_key} · {item.season} · {item.dataset}: {item.availability_message}" for item in gaps)
@@ -254,16 +276,15 @@ def _run_dataset_sync(application, seasons, job_id, datasets, sport, competition
     context["step"] = "downloading selected datasets"
     try:
         with optional_dependencies(f"{sport.upper()} dataset sync"), timed_stage("acquire_datasets", sport=sport, competition=competition):
-            if scoped_teams and sport in {"nfl", "nba"}:
-                from sports_analyst.datasets.download_scope import sync_team_partitions
-
-                manifests = sync_team_partitions(application, seasons, selected_datasets, sport, scoped_teams, report_sync, register_manifest)
-            elif scoped_teams and sport == "soccer":
-                manifests = []
+            if scoped_teams:
+                # Per-team detail (soccer match details). Fixtures and results always cover the whole competition.
+                league, detail = tiers(sport).split(selected_datasets)
+                manifests = connector.sync(seasons, league, progress_callback=report_sync, manifest_callback=register_manifest,
+                                           skip=existing, **sync_kwargs) if league else []
                 for season, teams in scoped_teams.items():
-                    for team in teams:
+                    for team in teams if detail else []:
                         manifests.extend(connector.sync(
-                            [season], selected_datasets, progress_callback=report_sync, manifest_callback=register_manifest,
+                            [season], [*league, *detail], progress_callback=report_sync, manifest_callback=register_manifest,
                             team_id=team, **sync_kwargs))
             else:
                 manifests = connector.sync(

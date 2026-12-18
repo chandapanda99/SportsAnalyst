@@ -274,31 +274,28 @@ def create_app(application: AnalystApplication | None = None, frontend_dir: Path
             raise HTTPException(503, "Download groups could not load. Retry or use a team or full-league download.") from error
 
     def validate_sync_scope(sport, request):
-        if sport != "cfb":
-            from sports_analyst.datasets.download_scope import resolve_download_teams
+        from sports_analyst.datasets.download_scope import resolve_download_teams
 
-            try:
-                resolve_download_teams(sport, request.seasons, request.competition, request.team_ids,
-                                       request.conference_id, request.division_id)
-            except ValueError as error:
-                raise HTTPException(422, str(error)) from error
-            except Exception as error:
-                raise HTTPException(503, "Season-specific download groups could not be verified. Retry before downloading.") from error
+        try:
+            teams = resolve_download_teams(sport, request.seasons, request.competition, request.team_ids,
+                                           request.conference_id, request.division_id)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        except Exception as error:
+            raise HTTPException(503, "Season-specific download groups could not be verified. Retry before downloading.") from error
+        if sport != "cfb":
             return
-        connector = service.connectors["cfb"]
-        if not request.team_ids and request.conference_id:
-            ids = set()
-            for season in set(request.seasons):
-                catalog = connector.catalog(season, request.subdivision, request.conference_id)
-                ids.update(team["value"] for team in catalog["teams"])
-            request.team_ids = sorted(ids)
-        if not request.team_ids or len(request.team_ids) * len(set(request.seasons)) > 200:
-            raise HTTPException(422, "Select college-football teams; a download may contain at most 200 team-season selections.")
-        for identity in request.team_ids:
-            try:
-                connector.validate_id(identity)
-            except ValueError as error:
-                raise HTTPException(422, "College-football team IDs must be valid source identifiers.") from error
+        from sports_analyst.datasets.cfb import CFB_BASE_DATASETS
+        from sports_analyst.datasets.cfb_league_files import LEAGUE_DATASETS
+        from sports_analyst.datasets.tiers import tiers
+
+        # A conference resolves to its schools for every selected season; the sync itself takes school IDs.
+        request.team_ids = sorted({team for season_teams in (teams or {}).values() for team in season_teams}) or None
+        request.conference_id = request.division_id = None
+        _, detail = tiers("cfb").split(request.datasets or [*LEAGUE_DATASETS, *CFB_BASE_DATASETS])
+        if detail and (not request.team_ids or len(request.team_ids) * len(set(request.seasons)) > 200):
+            raise HTTPException(422, "Choose schools or a conference for college-football game details; a download may "
+                                     "contain at most 200 school-season selections.")
 
     @api.get("/api/sports/{sport}/metrics/{metric}", response_model=MetricDefinition)
     def metric_definition(sport: str, metric: str) -> MetricDefinition:

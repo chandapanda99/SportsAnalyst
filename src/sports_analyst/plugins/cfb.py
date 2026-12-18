@@ -12,6 +12,7 @@ import polars as pl
 
 from sports_analyst.analysis.ordering import canonical_records, unique_records
 from sports_analyst.datasets.cfb import CFB_DATASETS
+from sports_analyst.datasets.cfb_league_files import LEAGUE_DATASETS
 from sports_analyst.datasets.cfb_rendering import is_nullified
 from sports_analyst.models import (
     AggregateEvidence,
@@ -29,11 +30,12 @@ from sports_analyst.models import (
     stable_id,
 )
 from sports_analyst.plugins.cfb_context import CONTEXT_LABELS, CONTEXT_METRICS, context_frame, context_values
-from sports_analyst.plugins.cfb_opponents import SCHEDULE_ADJUSTED, schedule_adjusted_evidence
-from sports_analyst.plugins.cfb_opponents import definition as schedule_adjusted_definition
+from sports_analyst.plugins.cfb_evidence import select_plays
 from sports_analyst.plugins.cfb_league import LEAGUE_METRICS, league_evidence
 from sports_analyst.plugins.cfb_league import definition as league_definition
-from sports_analyst.plugins.cfb_evidence import select_plays
+from sports_analyst.plugins.cfb_league_box import box_league_evidence
+from sports_analyst.plugins.cfb_opponents import SCHEDULE_ADJUSTED, schedule_adjusted_evidence
+from sports_analyst.plugins.cfb_opponents import definition as schedule_adjusted_definition
 from sports_analyst.presentation.charts import metric_row_comparison_spec, season_range_comparison_spec
 
 # label, subject, domain, numerator, denominator (None means per game), unit
@@ -256,15 +258,18 @@ class CFBPlugin:
             subject_types=[{"value": "team", "label": "Team"}, {"value": "player", "label": "Player"}],
             week_values=list(range(1, 23)),
             split_dimensions=[],
-            syncable_datasets=CFB_DATASETS,
-            dataset_min_seasons={dataset: None for dataset in CFB_DATASETS},
+            syncable_datasets=[*LEAGUE_DATASETS, *CFB_DATASETS],
+            dataset_min_seasons={dataset: None for dataset in [*LEAGUE_DATASETS, *CFB_DATASETS]},
             data_setup={
-                "required_datasets": ["schedules"],
-                "recommended_datasets": ["team_stats", "player_stats", "rosters", "scoring_events"],
-                "label": "Selected college-football data",
-                "description": "Only selected teams/players and games are prepared on demand.",
+                "required_datasets": ["league_schedules", "league_team_boxscores", "league_conferences"],
+                "recommended_datasets": ["league_player_boxscores", "schedules", "team_stats", "player_stats", "rosters",
+                                         "scoring_events"],
+                "label": "College football data",
+                "description": "National schedules and box scores cover every FBS and FCS school. Game details download "
+                               "one school at a time.",
                 "descriptions": {
                     **DATASET_DESCRIPTIONS,
+                    **{name: item.description for name, item in LEAGUE_DATASETS.items()},
                     "enriched_plays": "Optional per-game SportsDataverse EPA/WPA pipeline; modeled values, not observed statistics.",
                 },
             },
@@ -701,7 +706,16 @@ class CFBPlugin:
             if league_context:
                 caveats.append("cfbd_* figures and their ranks use the CFBD-derived SportsDataverse season file and its own EPA "
                                "model; they are national context and are never combined with the app's ESPN-derived EPA.")
-        return CFBResult([*aggregates, *seasonal, *schedule_context, *league_context], evidence, charts, [execution, *executions],
+        box_context = []
+        if subject.type == "team" and supplemental.get("cfb_league_games"):
+            box_context = box_league_evidence(
+                supplemental["cfb_league_games"], dict(windows), request.scope.season_type,
+                request.scope.comparison_design == "week_ranges", str(subject.id), aggregates, ids, execution_id)
+            if box_context:
+                caveats.append("FBS and conference ranks come from the national schedule and ESPN box-score files, which "
+                               "cover every FBS game; no other school's game details are downloaded.")
+        return CFBResult([*aggregates, *seasonal, *schedule_context, *league_context, *box_context], evidence, charts,
+                         [execution, *executions],
                          list(dict.fromkeys(caveats)))
 
     def seasonal(self, request, datasets, supplemental, aggregates, source, subject, ids):

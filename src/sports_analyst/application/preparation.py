@@ -9,9 +9,11 @@ from pathlib import Path
 import polars as pl
 
 from sports_analyst.datasets.cfb_source import CFBSource
+from sports_analyst.datasets.download_scope import adopt_cached_league_file
 from sports_analyst.datasets.nba import NBA_DATASETS, season_label_verified
 from sports_analyst.datasets.nfl_catalog import DATASET_MIN_SEASONS, LATEST_SYNCABLE_SEASON
 from sports_analyst.datasets.soccer.catalog import SOCCER_COMPETITIONS
+from sports_analyst.datasets.tiers import tiers
 from sports_analyst.plugins.basketball import COLLEGE_BASKETBALL_SPORTS
 
 logger = logging.getLogger(__name__)
@@ -170,26 +172,18 @@ def prepare_investigation(app, request, identifier):
     competition = request.scope.competition
     if request.sport == "soccer" and competition not in SOCCER_COMPETITIONS:
         raise ValueError("Select a supported soccer competition before preparing data")
+    # League-tier packages always cover the whole league; only per-team detail (soccer match details) is partitioned.
+    data_tiers = tiers(request.sport)
     partition = None
-    if request.sport in {"nfl", "nba"}:
-        from sports_analyst.datasets.download_scope import canonical_team
-
-        identity = request.subject.team_id if request.subject and request.subject.type == "player" else request.scope.team
-        team = canonical_team(request.sport, identity)
-        if team:
-            candidate = f"team:{team}"
-            app.store.refresh_durable_datasets(request.sport, request.scope.included_seasons, ["play_by_play"], partition_key=candidate)
-            if any(item.partition_key == candidate for item in app.store.manifests("play_by_play", request.sport)):
-                full_years = {item.season for item in app.store.manifests("play_by_play", request.sport)
-                              if item.partition_key is None and item.row_count}
-                if not set(request.scope.included_seasons) <= full_years:
-                    partition = candidate
     if request.sport == "soccer" and (request.subject is None or request.subject.type == "team" or request.subject.team_id):
         team = (request.subject.team_id if request.subject and request.subject.type == "player"
                 else request.subject.id if request.subject else request.scope.team)
         if not team.isdigit():
             raise ValueError("Select a numeric ESPN soccer team ID")
         partition = f"team:{team}"
+    def scope(dataset):
+        return None if data_tiers.is_league(dataset) else partition
+
     current = current_season(request.sport, competition)
     if request.sport == "nfl" and any(year < 1999 or year > LATEST_SYNCABLE_SEASON for year in request.scope.included_seasons):
         raise ValueError("Choose NFL seasons offered by the current source catalog")
@@ -198,12 +192,13 @@ def prepare_investigation(app, request, identifier):
     for season in request.scope.included_seasons:
         with coordination.lease(f"prepare:{request.sport}:{competition}:{partition}:{season}", seconds=1800):
             initial_required, initial_optional = requirements(request, True)
-            app.store.refresh_durable_datasets(
-                request.sport, [season], sorted(initial_required | initial_optional), partition_key=partition, competition=competition
-            )
+            league, detail = data_tiers.split(sorted(initial_required | initial_optional))
+            app.store.refresh_durable_datasets(request.sport, [season], league, competition=competition)
+            if detail:
+                app.store.refresh_durable_datasets(request.sport, [season], detail, partition_key=partition, competition=competition)
             try:
-                app.store.manifest_for_season(season, "schedules" if request.sport in COLLEGE_BASKETBALL_SPORTS else "play_by_play",
-                                              request.sport, competition, partition)
+                primary = "schedules" if request.sport in COLLEGE_BASKETBALL_SPORTS else "play_by_play"
+                app.store.manifest_for_season(season, primary, request.sport, competition, scope(primary))
                 first_install = False
             except KeyError:
                 first_install = True
@@ -220,11 +215,13 @@ def prepare_investigation(app, request, identifier):
                         raise ValueError(f"{dataset} has no published NBA snapshot for {season}")
                     continue
                 try:
-                    manifest = app.store.manifest_for_season(season, dataset, request.sport, competition, partition,
+                    manifest = app.store.manifest_for_season(season, dataset, request.sport, competition, scope(dataset),
                         **({"provider_id": "understat", "processing_version": "understat-soccerdata-1"}
                            if dataset.startswith("understat_") else {}))
                 except KeyError:
-                    manifest = project_soccer(app, connector, competition, season, partition, dataset, current) if partition else None
+                    manifest = (project_soccer(app, connector, competition, season, partition, dataset, current) if scope(dataset)
+                                else adopt_cached_league_file(app, request.sport, season, dataset)
+                                if request.sport in {"nfl", "nba"} else None)
                 if manifest and reusable(manifest, current) and (app.store.persistence.durable or Path(manifest.local_path).exists()):
                     continue
                 pending.append(dataset)
@@ -247,24 +244,24 @@ def prepare_investigation(app, request, identifier):
                 identifier, "preparing", f"Preparing missing {_label(request.sport)} data · {season}; source coverage will be checked", 0.12
             )
             if request.sport == "soccer":
-                if "play_by_play" not in pending:
-                    pending.insert(0, "play_by_play")  # Publish refreshed acquisition status after a resumed summary download.
-                connector.sync(
-                    [season],
-                    pending,
-                    progress_callback=progress,
-                    manifest_callback=app.store.save_manifest,
-                    competition=competition,
-                    team_id=partition.split(":")[1] if partition else None,
-                    include_expected_goals="expected_goals" in pending,
-                    refresh_seasons={season} if season == current else set(),
-                )
+                league, detail = data_tiers.split(pending)
+                # Fixtures for every club first (competition ranks), then match details for the subject's team only.
+                for names, team_id in ((league, None), (detail, partition.split(":")[1] if partition else None)):
+                    if not names:
+                        continue
+                    if "play_by_play" not in names:
+                        names = ["play_by_play", *names]  # Publish refreshed acquisition status after a resumed summary download.
+                    connector.sync(
+                        [season],
+                        names,
+                        progress_callback=progress,
+                        manifest_callback=app.store.save_manifest,
+                        competition=competition,
+                        team_id=team_id,
+                        include_expected_goals="expected_goals" in names,
+                        refresh_seasons={season} if season == current else set(),
+                    )
             else:
-                if partition:
-                    from sports_analyst.datasets.download_scope import sync_team_partitions
-
-                    sync_team_partitions(app, [season], pending, request.sport, {season: [team]}, progress, app.store.save_manifest)
-                    pending = []
                 for dataset in pending:
                     try:
                         connector.sync([season], [dataset], progress_callback=progress, manifest_callback=app.store.save_manifest)
@@ -275,7 +272,7 @@ def prepare_investigation(app, request, identifier):
                         app.events.emit(identifier, "preparing", f"Optional {dataset} unavailable; continuing with recorded core data", 0.16)
             for dataset in required:
                 try:
-                    manifest = app.store.manifest_for_season(season, dataset, request.sport, competition, partition)
+                    manifest = app.store.manifest_for_season(season, dataset, request.sport, competition, scope(dataset))
                 except KeyError as error:
                     raise ValueError(f"Required {_label(request.sport)} {dataset} data are unavailable for {season}") from error
                 if manifest.row_count == 0 or manifest.availability == "source_unavailable":
