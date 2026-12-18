@@ -32,6 +32,8 @@ class AzureFoundryProvider:
             base_url=settings.foundry_endpoint,
             api_key=credential,
             use_responses_api=True,
+            timeout=getattr(settings, "model_timeout_seconds", 300),
+            max_retries=getattr(settings, "model_max_retries", 3),
             **options,
         )
         return ProviderModel(model, f"azure_foundry:{resolved_name}", authentication)

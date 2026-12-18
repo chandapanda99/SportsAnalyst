@@ -132,6 +132,7 @@ proposed_value:e.value*2,unit:e.unit}); "registered";'''
     responses = [evaluation(start, "start")]
     if exhausted:
         responses.extend(evaluation('await tools.inspectCalculationInputs({offset:-1});', f"invalid-{i}") for i in range(3))
+        responses.append(evaluation(finish, "wrap-up"))  # Past the limit, the planner still records its review.
     else:
         responses.extend(evaluation(f'await tools.inspectCalculationInputs({{offset:{i}}});', f"page-{i}") for i in range(11))
         responses.append(evaluation(finish, "review"))
@@ -144,13 +145,11 @@ proposed_value:e.value*2,unit:e.unit}); "registered";'''
     assert len([e for e in result.aggregate_evidence if e.metric == "derived_arithmetic"]) == 1
     execution = next(e for e in result.executions if e.tool.startswith("complete_calculations"))
     turn = execution.parameters["planning_turns"][0]
-    assert turn["model_calls"] == (4 if exhausted else 13)
-    assert turn["stop_reason"] == ("model_call_limit" if exhausted else "review_complete")
+    assert turn["model_calls"] == (5 if exhausted else 13)
+    assert turn["stop_reason"] == "review_complete"
     if exhausted:
-        assert execution.tool == "complete_calculations_failed"
-        assert execution.parameters["retained_evidence_ids"]
-        assert execution.parameters["tool_audit"][-1]["tool"] == "inspect_calculation_inputs"
-        assert "execution failure" in result.caveats[0]
+        assert turn["wrap_up"] and execution.tool == "complete_calculations"
+        assert "wrapped up early" in result.caveats[0]
     else:
         assert execution.tool == "complete_calculations" and not result.caveats
 

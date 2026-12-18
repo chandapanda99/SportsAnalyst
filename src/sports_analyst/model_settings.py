@@ -27,7 +27,24 @@ MODEL_FIELDS = (
     "foundry_api_key",
     "ollama_base_url",
     "ollama_model",
+    "planner_model",
+    "planner_reasoning_effort",
+    "synthesis_model",
+    "synthesis_reasoning_effort",
+    "review_model",
+    "review_reasoning_effort",
+    "model_timeout_seconds",
+    "model_max_retries",
+    "ollama_num_ctx",
 )
+# Agent roles that can use their own model and reasoning effort; blank uses the analysis model.
+ROLE_LABELS = {"planner": "research planner", "synthesis": "report writer", "review": "claim reviewer"}
+# Bounds match the Settings fields of the same names.
+LIMITS = {
+    "model_timeout_seconds": ("request timeout", 10, 1800),
+    "model_max_retries": ("retry count", 0, 10),
+    "ollama_num_ctx": ("context window", 4_096, 262_144),
+}
 REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 PROVIDER_LABELS = {"azure_foundry": "Azure AI Foundry", "ollama": "Ollama"}
 CHECK_TIMEOUT_SECONDS = 45
@@ -47,6 +64,16 @@ class ModelSettingsUpdate(BaseModel):
     clear_api_key: bool = False
     ollama_base_url: str | None = Field(default=None, max_length=512)
     ollama_model: str | None = Field(default=None, max_length=128)
+    # Optional per-role overrides and request limits. Omit to keep the current value; blank clears a role override.
+    planner_model: str | None = Field(default=None, max_length=128)
+    planner_reasoning_effort: str | None = Field(default=None, max_length=16)
+    synthesis_model: str | None = Field(default=None, max_length=128)
+    synthesis_reasoning_effort: str | None = Field(default=None, max_length=16)
+    review_model: str | None = Field(default=None, max_length=128)
+    review_reasoning_effort: str | None = Field(default=None, max_length=16)
+    model_timeout_seconds: int | None = None
+    model_max_retries: int | None = None
+    ollama_num_ctx: int | None = None
 
 
 class ModelSettingsError(ValueError):
@@ -87,6 +114,28 @@ def _name(value: str | None, field: str, label: str, *, required: bool) -> str |
     return name
 
 
+def _limit(value: int | None, field: str) -> int | None:
+    if value is None:
+        return None
+    label, low, high = LIMITS[field]
+    if not low <= value <= high:
+        raise ModelSettingsError(f"The {label} must be between {low:,} and {high:,}.", field)
+    return value
+
+
+def _roles(update: ModelSettingsUpdate, *, efforts: bool) -> dict[str, Any]:
+    """Role overrides present in ``update``; omitted ones keep their current value."""
+    values: dict[str, Any] = {}
+    for role, label in ROLE_LABELS.items():
+        field = f"{role}_model"
+        if getattr(update, field) is not None:
+            values[field] = _name(getattr(update, field), field, f"{label} model name", required=False)
+        field = f"{role}_reasoning_effort"
+        if efforts and getattr(update, field) is not None:
+            values[field] = _effort(getattr(update, field), field)
+    return values
+
+
 def _host(url: str) -> str:
     parsed = urlparse(url)
     return f"{parsed.scheme}://{(parsed.hostname or '').lower()}:{parsed.port or ''}"
@@ -109,6 +158,9 @@ def public_view(settings: Any) -> dict[str, Any]:
         "foundry_authentication": "api_key" if has_key else "azure_identity",
         "ollama_base_url": settings.ollama_base_url,
         "ollama_model": settings.ollama_model,
+        **{f"{role}_model": getattr(settings, f"{role}_model", None) or "" for role in ROLE_LABELS},
+        **{f"{role}_reasoning_effort": getattr(settings, f"{role}_reasoning_effort", None) or "" for role in ROLE_LABELS},
+        **{field: getattr(settings, field) for field in LIMITS},
     }
 
 
@@ -140,7 +192,11 @@ def merge(current: Any, update: ModelSettingsUpdate) -> tuple[Any, dict[str, str
             chat_model=_name(update.chat_model, "chat_model", "wording deployment name", required=False),
             reasoning_effort=_effort(update.reasoning_effort, "reasoning_effort"),
             chat_reasoning_effort=_effort(update.chat_reasoning_effort, "chat_reasoning_effort"),
+            **_roles(update, efforts=True),
         )
+        for field in ("model_timeout_seconds", "model_max_retries"):
+            if (limit := _limit(getattr(update, field), field)) is not None:
+                values[field] = limit
         had_key = bool(current.foundry_api_key and current.foundry_api_key.get_secret_value())
         moved = bool(current.foundry_endpoint) and _host(current.foundry_endpoint) != _host(endpoint)
         if new_key:
@@ -164,7 +220,11 @@ def merge(current: Any, update: ModelSettingsUpdate) -> tuple[Any, dict[str, str
             # The wording model names an Azure deployment; Ollama uses its one model for both.
             chat_model=None,
             chat_reasoning_effort=None,
+            # Ollama has no reasoning option, so role efforts are left as they are.
+            **_roles(update, efforts=False),
         )
+        if (num_ctx := _limit(update.ollama_num_ctx, "ollama_num_ctx")) is not None:
+            values["ollama_num_ctx"] = num_ctx
         if update.clear_api_key:
             values["foundry_api_key"] = None
     candidate = current.model_copy(update=values)
@@ -202,7 +262,27 @@ def describe_failure(error: BaseException, secrets: tuple[str | None, ...] = ())
     return f"The connection check failed ({name}){': ' + detail if detail else ''}."
 
 
-def check_connection(settings: Any, timeout: float = CHECK_TIMEOUT_SECONDS) -> str:
+def _role_probes(settings: Any) -> list[tuple[Any, str]]:
+    """Distinct role models that differ from the analysis model, with their settings."""
+    main = settings.ollama_model if settings.model_provider == "ollama" else settings.model
+    seen = {(main, settings.reasoning_effort)}
+    probes = []
+    for role in ROLE_LABELS:
+        if not hasattr(settings, "for_role"):
+            break
+        role_settings, role_model = settings.for_role(role)
+        if not role_model:
+            continue
+        key = (role_model, role_settings.reasoning_effort if settings.model_provider != "ollama" else None)
+        if key[0] == main and settings.model_provider == "ollama":
+            continue
+        if key not in seen:
+            seen.add(key)
+            probes.append((role_settings, role_model))
+    return probes
+
+
+def check_connection(settings: Any, timeout: float | None = None) -> str:
     """Build the configured models and make one tiny request to each.
 
     Returns the analysis model id; raises on any failure.
@@ -210,6 +290,10 @@ def check_connection(settings: Any, timeout: float = CHECK_TIMEOUT_SECONDS) -> s
     from sports_analyst.providers import get_provider
 
     provider = get_provider(settings.model_provider)
+    roles = _role_probes(settings)
+    if timeout is None:
+        # Each extra role model is one more short request; the app waits up to 90 seconds for the answer.
+        timeout = min(CHECK_TIMEOUT_SECONDS + 10 * len(roles), 85)
 
     def probe() -> str:
         resolved = provider.build(settings)
@@ -218,6 +302,8 @@ def check_connection(settings: Any, timeout: float = CHECK_TIMEOUT_SECONDS) -> s
             wording = provider.build(settings.model_copy(update={"reasoning_effort": settings.chat_reasoning_effort}),
                                      settings.chat_model)
             wording.chat_model.invoke("Reply with the single word OK.")
+        for role_settings, role_model in roles:
+            provider.build(role_settings, role_model).chat_model.invoke("Reply with the single word OK.")
         return resolved.model_id
 
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="model-check")

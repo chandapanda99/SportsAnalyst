@@ -61,6 +61,20 @@ describe('Model connection dialog', () => {
     expect(applied).toHaveBeenCalledOnce();
   });
 
+  it('sends per-role models and limits, and opens them when one is rejected', async () => {
+    nextResult = () => ({ok: false, error: 'The request timeout must be between 10 and 1,800.', field: 'model_timeout_seconds', settings: current});
+    render(ModelSettingsDialog, {open: true});
+    const planner = await screen.findByLabelText(/Research planner deployment/) as HTMLInputElement;
+    await fireEvent.input(planner, {target: {value: 'planner-big'}});
+    await fireEvent.change(screen.getByLabelText(/Reviewer reasoning/), {target: {value: 'high'}});
+    await fireEvent.input(screen.getByLabelText(/Request timeout/), {target: {value: '5'}});
+    await fireEvent.click(screen.getByRole('button', {name: 'Test & save'}));
+    await screen.findByRole('alert');
+    expect(saved[0]).toMatchObject({planner_model: 'planner-big', synthesis_model: '', review_reasoning_effort: 'high',
+      model_timeout_seconds: 5});
+    expect((planner.closest('details') as HTMLDetailsElement).open).toBe(true);
+  });
+
   it('switches to Ollama fields and shows a failed check as an alert', async () => {
     nextResult = () => ({ok: false, error: 'Could not reach the service.', field: null, settings: current});
     const failed = vi.fn();
@@ -68,11 +82,12 @@ describe('Model connection dialog', () => {
     const provider = await screen.findByLabelText('Provider') as HTMLSelectElement;
     await fireEvent.change(provider, {target: {value: 'ollama'}});
     expect(screen.queryByLabelText(/Endpoint/)).toBeNull();
-    const ollamaModel = screen.getByPlaceholderText('qwen3:8b') as HTMLInputElement;
+    const ollamaModel = screen.getByPlaceholderText('qwen3:32b') as HTMLInputElement;
     await fireEvent.input(ollamaModel, {target: {value: 'llama3.1'}});
     await fireEvent.click(screen.getByRole('button', {name: 'Test & save'}));
     expect((await screen.findByRole('alert')).textContent).toContain('Could not reach the service.');
-    expect(saved[0]).toEqual({provider: 'ollama', ollama_base_url: 'http://127.0.0.1:11434', ollama_model: 'llama3.1'});
+    expect(saved[0]).toEqual({provider: 'ollama', ollama_base_url: 'http://127.0.0.1:11434', ollama_model: 'llama3.1',
+      planner_model: '', synthesis_model: '', review_model: ''});
     expect(failed).toHaveBeenCalledWith(expect.objectContaining({detail: 'Could not reach the service.'}));
   });
 

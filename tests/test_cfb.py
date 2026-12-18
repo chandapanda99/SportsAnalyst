@@ -1462,3 +1462,45 @@ def test_camel_case_defensive_roles_trust_the_box_score_and_only_fall_back_to_po
     punt = teams_by_role(play("Punt Return", [("50", "punter"), ("60", "returner"), ("31", "tackler"), ("61", "assistedBy")], end="2"))
     assert punt["tackler"] == ("1", "ESPN game box score")
     assert punt["assistedBy"] == ("1", "Recorded return: the tackler opposes the returner")
+
+
+def test_schedule_adjusted_context_compares_each_game_with_the_opponents_other_games():
+    import polars as pl
+
+    from sports_analyst.plugins.cfb_opponents import collect_opponent_games, schedule_adjusted_evidence
+
+    def game(game_id, home, away, home_score, away_score):
+        return {"game_id": game_id, "home_team_id": home, "away_team_id": away, "home_score": home_score,
+                "away_score": away_score, "completed": True}
+
+    schedule = pl.DataFrame([game("g1", "1", "2", 30.0, 10.0), game("g2", "3", "1", 21.0, 24.0)])
+    opponents = {"2": {"g1": game("g1", "1", "2", 30, 10), "o1": game("o1", "2", "9", 14, 20), "o2": game("o2", "8", "2", 26, 7)},
+                 "3": {"g2": game("g2", "3", "1", 21, 24), "o3": game("o3", "3", "7", 35, 14), "o4": game("o4", "6", "3", 28, 31)}}
+    frame = collect_opponent_games(schedule, "1", 2025, lambda team, season: opponents[team])
+    assert sorted(frame["game_id"].to_list()) == ["o1", "o2", "o3", "o4"]  # Games against the team are excluded.
+    evidence = schedule_adjusted_evidence({"baseline": schedule, "comparison": schedule}, {"baseline": 2025, "comparison": 2025},
+                                          {2025: frame}, {}, "1", ["manifest"], "execution", "offense")
+    points_for = next(item for item in evidence if item.metric == "schedule_adjusted_points_for")
+    # Team 2 usually allows 23.0 (20, 26) and team 3 usually allows 21.0 (14, 28): (30-23 + 24-21) / 2 = 5.0.
+    assert points_for.comparison_value == 5.0 and points_for.sample_size == 2
+    assert {item.metric for item in evidence} == {"schedule_adjusted_points_for", "schedule_adjusted_points_allowed"}
+
+
+def test_cfbd_league_context_ranks_the_team_within_its_division_and_conference():
+    import polars as pl
+
+    from sports_analyst.models import AnalysisWindow
+    from sports_analyst.plugins.cfb_league import league_evidence
+
+    rows = [{"game_id": week * 100 + team, "week": week, "season_type": "regular", "date": f"2025-09-{week:02d}",
+             "offense_id": str(team), "defense_id": str((team + 1) % 12), "offense_division": "fbs", "defense_division": "fbs",
+             "offense_conference": "SEC" if team < 6 else "ACC", "defense_conference": "SEC",
+             "plays": 60, "epa": float(team if week <= 3 else 12 - team), "success": 30.0, "explosive": 6.0}
+            for team in range(12) for week in range(1, 7)]
+    table = pl.DataFrame(rows).with_columns(source_asset_sha256=pl.lit("sha256:test"))
+    windows = {"baseline": AnalysisWindow(season=2025, weeks=(1, 3)), "comparison": AnalysisWindow(season=2025, weeks=(4, 6))}
+    evidence = {item.metric: item for item in league_evidence({2025: table}, windows, "REG", True, "11", "offense", ["m"], "x")}
+    rank = evidence["league_rank_cfbd_epa_per_play"]
+    assert (rank.baseline_value, rank.comparison_value) == (1, 12)
+    assert evidence["conference_rank_cfbd_epa_per_play"].comparison_value == 6
+    assert "epa_per_play" not in evidence  # Provider values never reuse the app's own EPA metric name.

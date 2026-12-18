@@ -104,6 +104,12 @@ SPORT_GUIDANCE = {
 Follow verified athlete IDs across transfers, and report the schools represented in each game sample.
 Separate team net passing yards from individual passing yards. Compare totals with unequal game/attempt samples explicitly.
 Keep regular season, bowls and playoffs distinct. Raw game statistics are not opponent-adjusted talent measures.
+schedule_adjusted_* evidence compares each game with what that opponent usually allows or scores in its other games: use it
+to say whether a raw change reflects a softer or harder schedule, cite its game coverage, and call it schedule context, never
+an opponent-adjusted rating or proof of improvement. Its opponent averages include games played after the matchup.
+cfbd_* evidence and its league_rank_/conference_rank_/league_percentile_ rows come from the CFBD-derived SportsDataverse season
+file and its own EPA model: name that source, rank within the stated division and conference, and never compare or combine
+cfbd_* values with the app's own EPA figures.
 EPA and spread-free WPA are model-derived only when an enriched-play dataset supplies them; cite provider version and play coverage.
 Do not call WPA isolated player credit, EPA opponent-adjusted, or claim FBS/FCS model calibration without validation.
 Do not claim CPOE, recruiting effects, scheme, coverage assignments or formations without supporting values and definitions.

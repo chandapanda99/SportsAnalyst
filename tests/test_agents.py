@@ -93,8 +93,8 @@ def test_chat_model_only_rewords_the_completed_analytical_summary(sport, follow_
         def __init__(self) -> None:
             self.formatter = Formatter()
 
-        def with_structured_output(self, _schema):
-            return self.formatter
+        def invoke(self, messages, config=None):
+            return self.formatter.invoke(messages, config)
 
     claim = Claim(
         claim_id="claim-1",
@@ -198,8 +198,8 @@ def test_sport_analysis_contract_and_coverage_reach_every_agent(sport, domain, q
     builds = []
 
     def build_model(**kwargs):
-        model = SimpleNamespace(with_structured_output=lambda _schema: SimpleNamespace(
-            invoke=lambda messages, config=None: {"message": "The rate improved; unequal coverage limits interpretation."}))
+        model = SimpleNamespace(invoke=lambda messages, config=None: SimpleNamespace(
+            content=[{"type": "text", "text": "The rate improved; unequal coverage limits interpretation."}]))
         builds.append((kwargs, model))
         return model
 
@@ -331,3 +331,42 @@ def test_prompt_fingerprint_changes_whenever_prompt_text_changes(module, name, k
         assert prompt_fingerprint() == original
     finally:
         prompt_fingerprint.cache_clear()
+
+
+def test_evidence_rows_carry_direction_and_claims_are_capped_by_sample():
+    from sports_analyst.analysis.agents import change_annotations
+
+    allowed = aggregate_evidence().model_copy(update={"metric": "success_rate_allowed", "unit": "rate", "value": -0.04,
+                                                      "baseline_value": 0.46, "comparison_value": 0.42, "sample_size": 6})
+    row = change_annotations(allowed)
+    assert row["direction"] == "improved" and row["pp_change"] == -4.0 and row["sample_confidence"] == "low"
+    assert row["display"] == "46.0% to 42.0% (-4.0 pp)"
+    assert change_annotations(allowed, subjects=("CHI", "DET"))["leader"] == "DET"
+    assert change_annotations(allowed.model_copy(update={"metric": "league_rank_x", "unit": "rank (1 is best)"}))["direction"] == "improved"
+    ledger, payload, _ = _citation_ledger([allowed], [])
+    assert payload[0]["direction"] == "improved"
+    response_model = _citation_response_model(list(ledger))
+    draft = response_model.model_validate({"summary": "Better.", "claims": [
+        {"claim_type": "measured", "statement": "Allowed success fell to 42%.", "evidence_refs": ["E1"], "confidence": "high"}]})
+    caps = {row["citation_key"]: row["sample_confidence"] for row in payload}
+    assert _resolve_citation_draft(draft, ledger, caps).claims[0].confidence == "low"
+
+
+def test_claim_review_narrows_removes_and_never_empties_the_report():
+    from sports_analyst.analysis.agents import review_claims
+
+    claims = [Claim(claim_id=f"c{index}", claim_type=ClaimType.MEASURED, statement=text, evidence_ids=["e1"], confidence="high")
+              for index, text in enumerate(["EPA rose 0.1 because of the new coordinator.", "Passing collapsed."])]
+    draft = SynthesisDraft(summary="EPA rose.", claims=claims)
+
+    def reviewer(reply):
+        return SimpleNamespace(invoke=lambda messages, config=None: SimpleNamespace(content=json.dumps(reply)))
+
+    revised, notes = review_claims(reviewer({"verdicts": [
+        {"claim": 1, "verdict": "narrow", "statement": "EPA rose 0.1, consistent with a scheme change.", "confidence": "medium"},
+        {"claim": 2, "verdict": "remove", "reason": "unsupported"}]}), "Why?", draft, {"e1": {"value": 0.1}}, None, "nfl")
+    assert [claim.statement for claim in revised.claims] == ["EPA rose 0.1, consistent with a scheme change."]
+    assert revised.claims[0].confidence == "medium" and "removed=2" in notes
+    kept, notes = review_claims(reviewer({"verdicts": [{"claim": 1, "verdict": "remove"}, {"claim": 2, "verdict": "remove"}]}),
+                                "Why?", draft, {}, None, "nfl")
+    assert kept == draft and notes == ["all_removed_kept_original"]

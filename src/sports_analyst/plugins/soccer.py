@@ -139,6 +139,36 @@ def _match_window(frame: pl.DataFrame, start: str | None, end: str | None) -> pl
 
 HIGHER_IS_BETTER = {"points_per_match": True, "win_rate": True, "goals_for_per_match": True,
                     "goals_against_per_match": False, "loss_rate": False, "cards": False}
+# Chance creation, chance quality and completed passing read higher-is-better; conceding chances and discipline
+# lower-is-better. Defensive volume (tackles, clearances, saves), possession, PPDA, usage counts and goals minus xG
+# describe style or circumstance, so they stay without a better direction.
+_FIELD_DIRECTION = {
+    "shots": True, "shots_on_target": True, "total_shots": True, "xg": True, "expected_goals": True,
+    "non_penalty_xg": True, "non_penalty_expected_goals": True, "xg_difference": True, "expected_goals_on_target": True,
+    "expected_assists": True, "big_chances": True, "chances_created": True, "touches_opp_box": True,
+    "passes_into_final_third": True, "line_breaking_passes": True, "accurate_crosses": True, "accurate_long_balls": True,
+    "accurate_passes": True, "pass_completion_rate": True, "corners": True, "deep_completions": True,
+    "expected_points": True, "team_xgoals": True, "player_xgoals": True, "xt": True, "goals": True, "assists": True,
+    "duels_won": True, "aerials_won": True, "tackles_won": True,
+    "xga": False, "big_chances_missed": False, "fouls_committed": False, "yellow_cards": False, "red_cards": False,
+    "offsides": False,
+}
+
+
+# Result metrics every club's match results record, so the whole competition can be ranked from installed data.
+BENCHMARK_METRICS = ("points_per_match", "win_rate", "goals_for_per_match", "goals_against_per_match")
+
+
+def _metric_field(metric: str) -> str:
+    field = metric
+    for prefix in ("season_team_", "season_player_", "fotmob_", "understat_", "asa_", "open_"):
+        field = field.removeprefix(prefix)
+    return field.removesuffix("_per_match")
+
+
+for _metric in METRICS:
+    if _metric not in HIGHER_IS_BETTER and (_direction := _FIELD_DIRECTION.get(_metric_field(_metric))) is not None:
+        HIGHER_IS_BETTER[_metric] = _direction
 
 
 class SoccerPlugin:
@@ -321,6 +351,63 @@ class SoccerPlugin:
                          "opponent": item.get("away_team" if home else "home_team"), "home": home,
                          "competition": item.get("competition"), "competition_stage": item.get("competition_stage")})
         return sorted(rows, key=lambda row: (row["date"], row["game_id"]))
+
+    def _competition_benchmarks(self, request: AnalysisRequest, datasets: dict[int, pl.DataFrame],
+                                frames: dict[str, tuple[Any, list[dict]]], aggregates: list[AggregateEvidence],
+                                ids: list[str], execution_id: str) -> list[AggregateEvidence]:
+        """Rank the team among every club in the same competition and window on its result metrics.
+
+        Only metrics recorded by the match results (the competition-wide schedule) are ranked, so no club's
+        figure depends on a per-team download. Clubs with fewer than three completed matches are left out.
+        """
+        team = str(request.subject.id)
+        measured = [item for item in aggregates if item.metric in BENCHMARK_METRICS]
+        evidence: list[AggregateEvidence] = []
+        empty = pl.DataFrame()
+        for item in measured:
+            summaries = []
+            for label in ("baseline", "comparison"):
+                window, _rows = frames[label]
+                schedule = _match_window(datasets.get(window.season, empty), window.start_date, window.end_date)
+                clubs = ({str(value) for column in ("home_team_id", "away_team_id") if column in schedule.columns
+                          for value in schedule.get_column(column).drop_nulls().to_list()} if not schedule.is_empty() else set())
+                values = {}
+                for club in clubs:
+                    value, matches = self._value(item.metric, self._team_rows(schedule, club), empty, empty, empty, club)
+                    if value is not None and matches >= 3:
+                        values[club] = value
+                if team not in values or len(values) < 4:
+                    summaries = []
+                    break
+                higher = HIGHER_IS_BETTER[item.metric]
+                target = values[team]
+                ordered = sorted(values.values(), reverse=higher)
+                summaries.append({
+                    "league_rank": ordered.index(target) + 1,
+                    "league_percentile": 100 * sum(value <= target if higher else value >= target
+                                                   for value in values.values()) / len(values),
+                    "league_average_delta": target - sum(values.values()) / len(values),
+                    "teams": len(values)})
+            if len(summaries) != 2:
+                continue
+            for kind, label, unit in (("league_rank", "competition rank", "rank (1 is best)"),
+                                      ("league_percentile", "competition percentile", "percentile"),
+                                      ("league_average_delta", "distance from competition average", item.unit)):
+                before, after = float(summaries[0][kind]), float(summaries[1][kind])
+                payload = {"tool": "benchmark_against_competition", "metric": item.metric, "kind": kind,
+                           "competition": request.scope.competition, "team": team,
+                           "windows": [frames["baseline"][0].model_dump(), frames["comparison"][0].model_dump()]}
+                evidence.append(AggregateEvidence(
+                    evidence_id=stable_id("evidence", payload), metric=f"{kind}_{item.metric}", label=f"{item.label} {label}",
+                    value=round(after - before, 4), baseline_value=round(before, 4), comparison_value=round(after, 4),
+                    unit=unit, sample_size=item.sample_size, row_set_sha256=_sha(payload), dataset_manifest_ids=ids,
+                    tool_execution_id=execution_id,
+                    caveats=[f"Ranked among {summaries[0]['teams']} (baseline) and {summaries[1]['teams']} (comparison) clubs "
+                             "with at least three completed matches in the same competition and window; ties share the best "
+                             "rank. Not opponent-adjusted."],
+                    context={"benchmark": "competition", "league_teams": summaries[1]["teams"],
+                             "baseline_league_teams": summaries[0]["teams"], "base_metric": item.metric}))
+        return evidence
 
     @staticmethod
     def _value(metric: str, rows: list[dict], stats: pl.DataFrame, lineups: pl.DataFrame, events: pl.DataFrame,
@@ -562,6 +649,8 @@ class SoccerPlugin:
         monthly, monthly_limitations = monthly_evidence(self, request, frames, supplemental, aggregates, METRICS, execution_id, ids)
         aggregates.extend(seasonal)
         aggregates.extend(monthly)
+        if subject.type == "team":
+            aggregates.extend(self._competition_benchmarks(request, datasets, frames, aggregates, ids, execution_id))
         execution = execution.model_copy(update={"result_sha256": _sha([a.model_dump() for a in aggregates]),
             "parameters": {**parameters, "monthly_context": {
                 "method": "Recompute metric from recorded match observations by calendar YYYY-MM, preserving window and source",

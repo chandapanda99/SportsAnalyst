@@ -211,6 +211,9 @@ export type ModelSettings = {
   model: string; chat_model: string; reasoning_effort: string; chat_reasoning_effort: string;
   foundry_endpoint: string; foundry_api_key_set: boolean; foundry_authentication: 'api_key' | 'azure_identity';
   ollama_base_url: string; ollama_model: string;
+  planner_model: string; planner_reasoning_effort: string; synthesis_model: string; synthesis_reasoning_effort: string;
+  review_model: string; review_reasoning_effort: string;
+  model_timeout_seconds: number; model_max_retries: number; ollama_num_ctx: number;
   status: { state: 'idle' | 'connecting' | 'ready'; message: string | null; model_id: string | null };
   providers: Array<{ id: ModelProviderId; label: string }>; reasoning_efforts: string[];
   editable: boolean; read_only_reason: string | null; persistence: 'saved' | 'session'; persistence_detail: string;
@@ -218,6 +221,9 @@ export type ModelSettings = {
 export type ModelSettingsUpdate = {
   provider: ModelProviderId; model?: string; chat_model?: string; reasoning_effort?: string; chat_reasoning_effort?: string;
   foundry_endpoint?: string; foundry_api_key?: string; clear_api_key?: boolean; ollama_base_url?: string; ollama_model?: string;
+  planner_model?: string; planner_reasoning_effort?: string; synthesis_model?: string; synthesis_reasoning_effort?: string;
+  review_model?: string; review_reasoning_effort?: string;
+  model_timeout_seconds?: number; model_max_retries?: number; ollama_num_ctx?: number;
 };
 export type ModelSettingsResult = { ok: boolean; error: string | null; field?: string | null; warning?: string | null; settings: ModelSettings };
 export type SportOption = { value: string; label: string; available: boolean; live_available: boolean; live_message?: string };

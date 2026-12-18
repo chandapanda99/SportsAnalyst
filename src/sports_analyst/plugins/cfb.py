@@ -29,6 +29,10 @@ from sports_analyst.models import (
     stable_id,
 )
 from sports_analyst.plugins.cfb_context import CONTEXT_LABELS, CONTEXT_METRICS, context_frame, context_values
+from sports_analyst.plugins.cfb_opponents import SCHEDULE_ADJUSTED, schedule_adjusted_evidence
+from sports_analyst.plugins.cfb_opponents import definition as schedule_adjusted_definition
+from sports_analyst.plugins.cfb_league import LEAGUE_METRICS, league_evidence
+from sports_analyst.plugins.cfb_league import definition as league_definition
 from sports_analyst.plugins.cfb_evidence import select_plays
 from sports_analyst.presentation.charts import metric_row_comparison_spec, season_range_comparison_spec
 
@@ -179,6 +183,12 @@ HIGHER_IS_BETTER = {
        for metric, item in METRICS.items() if item[2] in {"defense", "defender"}},
 }
 NEUTRAL_ADVANCED_METRICS = {"pass_over_expected", "expected_pass_rate"}
+# Modeled efficiency (EPA, success, WPA, CPOE) reads higher-is-better, as explain_metric states; play-mix tendencies and
+# target-depth context stay without a direction.
+HIGHER_IS_BETTER.update({metric: True for metric in ADVANCED
+                         if metric not in NEUTRAL_ADVANCED_METRICS and metric not in CONTEXT_METRICS})
+HIGHER_IS_BETTER.update({metric: item[2] for metric, item in SCHEDULE_ADJUSTED.items()})
+HIGHER_IS_BETTER.update({metric: item[3] for metric, item in LEAGUE_METRICS.items()})
 DEFENSE_LIMITATIONS = {
     "defense": [
         "Allowed figures are the opponent's recorded box score in the same game; they also reflect the opponent's offense and pace.",
@@ -290,6 +300,10 @@ class CFBPlugin:
             {"enriched_plays"} if set(request.metrics) & ADVANCED.keys() else set())
 
     def explain_metric(self, metric):
+        if metric in SCHEDULE_ADJUSTED:
+            return schedule_adjusted_definition(metric)
+        if metric in LEAGUE_METRICS:
+            return league_definition(metric)
         if metric not in METRICS:
             raise ValueError("Unsupported college-football metric")
         label, subject, domain, numerator, denominator, unit = METRICS[metric]
@@ -671,7 +685,24 @@ class CFBPlugin:
                     f"{item.partition_key} {item.season}: {item.coverage.get('completed_matches', 0)}/"
                     f"{item.coverage.get('expected_matches', 0)} game summaries retrieved."
                 )
-        return CFBResult([*aggregates, *seasonal], evidence, charts, [execution, *executions], list(dict.fromkeys(caveats)))
+        schedule_context = []
+        if subject.type == "team" and supplemental.get("opponent_games"):
+            schedule_context = schedule_adjusted_evidence(
+                schedules, {name: window.season for name, window in windows}, supplemental["opponent_games"],
+                supplemental.get("team_stats", {}), str(subject.id), ids, execution_id, request.analysis_domain)
+            if schedule_context:
+                caveats.append("Schedule-adjusted figures compare each game with what that opponent usually allows or scores "
+                               "in its other games; they are schedule context, not opponent-adjusted ratings.")
+        league_context = []
+        if subject.type == "team" and supplemental.get("cfbd_team_games"):
+            league_context = league_evidence(
+                supplemental["cfbd_team_games"], dict(windows), request.scope.season_type,
+                request.scope.comparison_design == "week_ranges", str(subject.id), request.analysis_domain, ids, execution_id)
+            if league_context:
+                caveats.append("cfbd_* figures and their ranks use the CFBD-derived SportsDataverse season file and its own EPA "
+                               "model; they are national context and are never combined with the app's ESPN-derived EPA.")
+        return CFBResult([*aggregates, *seasonal, *schedule_context, *league_context], evidence, charts, [execution, *executions],
+                         list(dict.fromkeys(caveats)))
 
     def seasonal(self, request, datasets, supplemental, aggregates, source, subject, ids):
         """Measure every season of a season range with the endpoints' own definitions, so middle seasons are shown."""

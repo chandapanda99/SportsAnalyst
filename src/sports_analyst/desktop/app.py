@@ -65,7 +65,7 @@ input:invalid:not(:placeholder-shown){border-color:#d88b62}button{border:1px sol
 </div>
 <div class="provider-fields ollama" data-provider="ollama" hidden>
 <label class="wide"><span class="field-name">Ollama URL <span class="required" aria-hidden="true">*</span></span><input name="OLLAMA_BASE_URL" type="url" value="http://127.0.0.1:11434" required><span class="hint">The address of the Ollama service running on this computer or your network.</span></label>
-<label class="wide"><span class="field-name">Ollama model <span class="required" aria-hidden="true">*</span></span><input name="OLLAMA_MODEL" value="qwen3:8b" required><span class="hint">Use the exact name shown by Ollama, including its tag when applicable.</span></label>
+<label class="wide"><span class="field-name">Ollama model <span class="required" aria-hidden="true">*</span></span><input name="OLLAMA_MODEL" value="qwen3:32b" required><span class="hint">Use the exact name shown by Ollama, including its tag when applicable.</span></label>
 </div>
 <label class="wide"><span class="field-name">Chat model <span class="optional">Optional</span></span><input name="CHAT_MODEL" placeholder="Defaults to the provider's analysis model"><span class="hint">Only needed if summaries and follow-up responses should use a different model.</span></label>
 </div><div id="status"></div><div class="actions"><button type="button" id="skip">Use deterministic mode</button><button class="primary" type="submit">Save and launch</button></div></form>

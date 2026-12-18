@@ -16,6 +16,17 @@ class Settings(BaseSettings):
     model: str = "gpt-5.6-luna"
     chat_model: str | None = None
     chat_reasoning_effort: str | None = None
+    # Per-role model deployment and reasoning effort; blank uses MODEL / REASONING_EFFORT.
+    # planner = research planner, synthesis = report writer and its helpers, review = claim-level reviewer.
+    planner_model: str | None = None
+    planner_reasoning_effort: str | None = None
+    synthesis_model: str | None = None
+    synthesis_reasoning_effort: str | None = None
+    review_model: str | None = None
+    review_reasoning_effort: str | None = None
+    # Per-request limits for hosted model calls; transient rate-limit and server errors are retried.
+    model_timeout_seconds: int = Field(default=300, ge=10, le=1800)
+    model_max_retries: int = Field(default=3, ge=0, le=10)
     soccer_understat_enabled: bool = True
     soccer_whoscored_enabled: bool = True
     calculation_interpreter_enabled: bool = True
@@ -30,7 +41,9 @@ class Settings(BaseSettings):
     foundry_api_key: SecretStr | None = Field(default=None, repr=False)
     reasoning_effort: str | None = "medium"
     ollama_base_url: str = "http://127.0.0.1:11434"
-    ollama_model: str = "qwen3:8b"
+    ollama_model: str = "qwen3:32b"
+    # Context window sent to Ollama; its small default silently truncates the long analyst instructions.
+    ollama_num_ctx: int = Field(default=32_768, ge=4_096, le=262_144)
     sql_row_limit: int = Field(default=10_000, ge=1, le=100_000)
     event_stream_timeout_seconds: int = Field(default=120, ge=30, le=3_600)
     dataset_cache_mb: int = Field(default=384, ge=0, le=4_096)
@@ -80,6 +93,27 @@ class Settings(BaseSettings):
         if value is None:
             return None
         return str(value).strip().lower() or None
+
+    @field_validator("planner_reasoning_effort", "synthesis_reasoning_effort", "review_reasoning_effort", mode="before")
+    @classmethod
+    def normalize_role_reasoning(cls, value: object) -> str | None:
+        from sports_analyst.model_settings import REASONING_EFFORTS
+
+        effort = str(value).strip().lower() if value is not None else ""
+        if effort and effort not in REASONING_EFFORTS:
+            raise ValueError(f"Reasoning effort must be one of: {', '.join(REASONING_EFFORTS)}, or blank")
+        return effort or None
+
+    @field_validator("planner_model", "synthesis_model", "review_model", mode="before")
+    @classmethod
+    def normalize_role_model(cls, value: object) -> str | None:
+        return str(value).strip() or None if value is not None else None
+
+    def for_role(self, role: str) -> tuple[Settings, str | None]:
+        """Settings and model name for one agent role; unset role values fall back to MODEL and REASONING_EFFORT."""
+        effort = getattr(self, f"{role}_reasoning_effort", None)
+        settings = self.model_copy(update={"reasoning_effort": effort}) if effort else self
+        return settings, getattr(self, f"{role}_model", None) or None
 
     @field_validator("model_provider", "log_level", "persistence_backend", "job_backend", mode="before")
     @classmethod

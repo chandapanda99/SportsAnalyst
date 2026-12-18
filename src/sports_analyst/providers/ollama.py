@@ -14,5 +14,6 @@ class OllamaProvider:
 
         del include_reasoning
         resolved_name = model_name or settings.ollama_model
-        model = ChatOllama(model=resolved_name, base_url=settings.ollama_base_url)
+        model = ChatOllama(model=resolved_name, base_url=settings.ollama_base_url,
+                           num_ctx=getattr(settings, "ollama_num_ctx", 32_768))
         return ProviderModel(model, f"ollama:{resolved_name}", "local")

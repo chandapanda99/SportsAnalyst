@@ -21,7 +21,9 @@ availability and data-use terms still apply independently of library installatio
   wording only. Omit it to reuse `MODEL`. `REASONING_EFFORT` controls analysis
   reasoning; `CHAT_REASONING_EFFORT` independently controls the Azure Foundry
   wording model when `CHAT_MODEL` is set. Omit it or leave it blank to use that
-  model's default. Use an effort supported by the selected deployment; Ollama
+  model's default. `PLANNER_REASONING_EFFORT` raises or lowers effort for the
+  research planner alone. If the wording model rejects its reasoning option, the
+  app retries that call once without it. Use an effort supported by the selected deployment; Ollama
   does not currently apply these reasoning settings.
 - **Ollama instead:** set `MODEL_PROVIDER=ollama`, `OLLAMA_BASE_URL` and
   `OLLAMA_MODEL`. Foundry credentials are unnecessary for that provider.
@@ -101,7 +103,7 @@ before starting the API.
 ```dotenv
 MODEL_PROVIDER=ollama
 OLLAMA_BASE_URL=http://127.0.0.1:11434
-OLLAMA_MODEL=qwen3:8b
+OLLAMA_MODEL=qwen3:32b
 ```
 
 The selected Ollama model must support the structured output and tool-calling behavior needed by the agent workflow.
@@ -171,8 +173,14 @@ All settings use the following environment variables and may be placed in `.env`
 |         `FOUNDRY_ENDPOINT`         |               Empty               | HTTPS endpoint ending in `/openai/v1/`                          |
 |         `FOUNDRY_API_KEY`          |               Empty               | Optional API key; empty uses `DefaultAzureCredential`           |
 |         `REASONING_EFFORT`         |             `medium`              | Provider reasoning setting                                      |
+|     `PLANNER_REASONING_EFFORT`     |               Empty               | Research planner reasoning only; blank uses `REASONING_EFFORT`  |
+|  `PLANNER_MODEL` / `SYNTHESIS_MODEL` / `REVIEW_MODEL`  | Empty | Deployment for the research planner, report writer or claim reviewer; blank uses `MODEL` (or `OLLAMA_MODEL`) |
+| `SYNTHESIS_REASONING_EFFORT` / `REVIEW_REASONING_EFFORT` | Empty | Report-writer and claim-reviewer reasoning; blank uses `REASONING_EFFORT` |
+|      `MODEL_TIMEOUT_SECONDS`       |               `300`               | Azure Foundry per-request timeout                               |
+|        `MODEL_MAX_RETRIES`         |                `3`                | Azure Foundry retries for rate-limit and transient server errors |
 |         `OLLAMA_BASE_URL`          |     `http://127.0.0.1:11434`      | Ollama server                                                   |
-|           `OLLAMA_MODEL`           |            `qwen3:8b`             | Ollama model                                                    |
+|           `OLLAMA_MODEL`           |            `qwen3:32b`             | Ollama model                                                    |
+|          `OLLAMA_NUM_CTX`          |              `32768`              | Ollama context window (4096–262144); the Ollama default truncates the instructions |
 |          `SQL_ROW_LIMIT`           |              `10000`              | Maximum constrained-SQL result rows                             |
 |   `EVENT_STREAM_TIMEOUT_SECONDS`   |               `120`               | SSE inactivity timeout before frontend recovery                 |
 |         `DATASET_CACHE_MB`         |               `384`               | Shared in-memory snapshot cache across initialized sports per runtime; `0` disables it |

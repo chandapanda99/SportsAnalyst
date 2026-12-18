@@ -60,6 +60,10 @@ def load_investigation_data(app, request, identifier, connector, plugin):
         dataset: {season: app._load_dataset(connector, manifest) for season, manifest in season_manifests.items()}
         for dataset, season_manifests in supplemental_manifests.items()
     }
+    if request.sport == "cfb" and request.subject and request.subject.type == "team":
+        load_cfb_opponent_games(app, request, identifier, connector, datasets, supplemental)
+        if getattr(app.settings, "cfb_cfbd_enabled", False):
+            load_cfbd_league_tables(app, request, identifier, connector, supplemental)
     if request.sport == "soccer" and request.subject and request.subject.type == "player" and "assists" in request.metrics:
         for season in sorted(analysis_seasons):
             try:
@@ -110,3 +114,52 @@ def load_investigation_data(app, request, identifier, connector, plugin):
             except (OSError, ValueError) as error:
                 logger.warning("soccer_season_statistics_unavailable season=%s error=%s", season, error)
     return partition, manifests, datasets, supplemental_manifests, supplemental
+
+
+def load_cfb_opponent_games(app, request, identifier, connector, datasets, supplemental):
+    """Each opponent's other games in the comparison seasons, for schedule-adjusted context.
+
+    Points come from the opponents' ESPN team schedules (cached requests, no box-score downloads); yardage is added
+    only for opponents whose own team package is already installed. Failures leave the context out, never the report.
+    """
+    from sports_analyst.plugins.cfb_opponents import collect_opponent_games
+
+    team = str(request.subject.id)
+
+    def installed_stats(opponent, season):
+        manifests = [item for item in app.store.manifests("team_stats", "cfb", partition_key=f"team:{opponent}")
+                     if item.season == season and item.row_count]
+        return app._load_dataset(connector, manifests[-1]) if manifests else None
+
+    def progress(message):
+        app.events.emit(identifier, "loading", message, 0.2)
+
+    for season in sorted({request.scope.baseline.season, request.scope.comparison.season}):
+        if season not in datasets:
+            continue
+        try:
+            supplemental.setdefault("opponent_games", {})[season] = collect_opponent_games(
+                datasets[season], team, season, getattr(connector, "schedule"), installed_stats, progress)
+        except Exception as error:  # Context only: the report never depends on it.
+            logger.warning("cfb_opponent_context_unavailable season=%s error=%s", season, error)
+
+
+def load_cfbd_league_tables(app, request, identifier, connector, supplemental):
+    """Per-team game totals from the CFBD-derived season file, for national and conference context.
+
+    Runs only with CFB_CFBD_ENABLED (which itself requires CFB_SECONDARY_USAGE_CONFIRMED). The season file is
+    downloaded once, checksum-verified and cached; its per-team reduction is cached beside it.
+    """
+    from sports_analyst.datasets.cfb_secondary import SecondarySources
+    from sports_analyst.plugins.cfb_league import team_game_table
+
+    adapter = SecondarySources(connector.source, app.settings)
+    for season in sorted({request.scope.baseline.season, request.scope.comparison.season}):
+        app.events.emit(identifier, "loading", f"Loading national college-football play data · {season}", 0.2)
+        try:
+            path, asset = adapter.cfbd_season_asset(season)
+            table = team_game_table(path).with_columns(source_asset_sha256=pl.lit(str(asset.get("digest") or "")))
+            supplemental.setdefault("cfbd_team_games", {})[season] = table
+        except Exception as error:  # Context only: the report never depends on it.
+            logger.warning("cfbd_league_context_unavailable season=%s error_type=%s detail=%s",
+                           season, type(error).__name__, str(error)[:300])

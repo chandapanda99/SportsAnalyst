@@ -169,6 +169,39 @@ def test_successful_swap_applies_live_and_notifies_worker(tmp_path: Path, provid
     assert app.settings.foundry_api_key.get_secret_value() == "new-key-789"
 
 
+def test_role_models_and_limits_are_checked_saved_and_kept(tmp_path: Path, providers) -> None:
+    app = application(tmp_path, planner_model="planner-old", ollama_num_ctx=16_384)
+    saved: list = []
+
+    class Store:
+        description = "test store"
+
+        def save(self, values, api_key, clear):
+            saved.append(values)
+
+    app.model_settings_store = Store()
+    client = TestClient(create_app(app))
+    base = {"provider": "azure_foundry", "foundry_endpoint": ENDPOINT, "model": "analysis-old"}
+    bad = client.put("/api/model-settings", json={**base, "model_timeout_seconds": 5}).json()
+    assert bad["ok"] is False and bad["field"] == "model_timeout_seconds"
+    body = client.put("/api/model-settings", json={
+        **base, "synthesis_model": "writer", "review_model": "writer", "review_reasoning_effort": "high",
+        "planner_reasoning_effort": "low", "model_timeout_seconds": 600, "model_max_retries": 5}).json()
+    assert body["ok"] is True, body
+    view = body["settings"]
+    # Omitted planner_model keeps its value; a blank role effort means "same as analysis".
+    assert view["planner_model"] == "planner-old" and view["synthesis_model"] == "writer"
+    assert view["synthesis_reasoning_effort"] == "" and view["review_reasoning_effort"] == "high"
+    assert view["model_timeout_seconds"] == 600 and view["model_max_retries"] == 5 and view["ollama_num_ctx"] == 16_384
+    # Each distinct role model and effort is checked once.
+    assert [name for name, _key in providers["azure_foundry"].built] == ["analysis-old", "planner-old", "writer", "writer"]
+    assert saved[0]["review_reasoning_effort"] == "high" and saved[0]["model_timeout_seconds"] == "600"
+    assert client.put("/api/model-settings", json={**base, "planner_model": ""}).json()["settings"]["planner_model"] == ""
+    assert app.settings.planner_model is None
+    ollama = client.put("/api/model-settings", json={"provider": "ollama", "ollama_model": "q", "ollama_num_ctx": 65_536})
+    assert ollama.json()["ok"] is True and app.settings.ollama_num_ctx == 65_536
+
+
 def test_running_investigation_keeps_its_provider(tmp_path: Path, providers) -> None:
     app = application(tmp_path)
     started, release = Event(), Event()

@@ -156,7 +156,8 @@ class SecondarySources:
         payload, url = verified[0]
         return payload, self.input("ncaa", season, game, payload, url, callback)
 
-    def cfbd(self, game, season, summary, callback=None):
+    def cfbd_season_asset(self, season):
+        """The checksum-verified CFBD-derived season play-by-play file, cached locally (and durably when configured)."""
         ttl = 300 if season >= datetime.now(UTC).year else 86400
         release = self.cached(self.key("cfbd", "release_metadata", season, "season.json"), ttl,
                               lambda: self.fetch(RELEASE_API))
@@ -176,6 +177,10 @@ class SecondarySources:
                 path, reused = cached_asset(asset, season, cache_root, opener=self.opener)
             if self.source.persistence.durable and not reused:
                 self.source.persistence.upload_file(remote, path)
+        return path, asset
+
+    def cfbd(self, game, season, summary, callback=None):
+        path, asset = self.cfbd_season_asset(season)
         lazy = pl.scan_parquet(path)
         if "game_id" not in lazy.collect_schema():
             raise ValueError("CFBD asset has no game identity")

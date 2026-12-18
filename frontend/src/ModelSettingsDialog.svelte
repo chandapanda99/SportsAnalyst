@@ -32,6 +32,23 @@
   let ollamaBaseUrl = '';
   let ollamaModel = '';
 
+  // Optional per-role overrides. Blank uses the analysis model and its reasoning effort.
+  type Role = 'planner' | 'synthesis' | 'review';
+  const ROLES: Array<{id: Role; label: string; short: string; hint: string}> = [
+    {id: 'planner', label: 'Research planner', short: 'Planner', hint: 'Chooses and runs the research calculations.'},
+    {id: 'synthesis', label: 'Report writer', short: 'Writer', hint: 'Writes the report from the evidence.'},
+    {id: 'review', label: 'Claim reviewer', short: 'Reviewer', hint: 'Checks each claim against the evidence.'}
+  ];
+  const ADVANCED_FIELDS = [...ROLES.flatMap(role => [`${role.id}_model`, `${role.id}_reasoning_effort`]),
+    'model_timeout_seconds', 'model_max_retries', 'ollama_num_ctx'];
+  let roles: Record<Role, {model: string; effort: string}> = {
+    planner: {model: '', effort: ''}, synthesis: {model: '', effort: ''}, review: {model: '', effort: ''}
+  };
+  let timeoutSeconds: number | null = null;
+  let maxRetries: number | null = null;
+  let numCtx: number | null = null;
+  let advancedOpen = false;
+
   $: if (open !== wasOpen) {
     wasOpen = open;
     if (open) void show(); else hide();
@@ -51,6 +68,20 @@
     apiKey = '';
     ollamaBaseUrl = next.ollama_base_url;
     ollamaModel = next.ollama_model;
+    roles = {
+      planner: {model: next.planner_model ?? '', effort: next.planner_reasoning_effort ?? ''},
+      synthesis: {model: next.synthesis_model ?? '', effort: next.synthesis_reasoning_effort ?? ''},
+      review: {model: next.review_model ?? '', effort: next.review_reasoning_effort ?? ''}
+    };
+    timeoutSeconds = next.model_timeout_seconds ?? null;
+    maxRetries = next.model_max_retries ?? null;
+    numCtx = next.ollama_num_ctx ?? null;
+    advancedOpen ||= ROLES.some(role => roles[role.id].model || roles[role.id].effort);
+  }
+
+  function whole(value: number | null | undefined): number | undefined {
+    // An emptied number box keeps the current value.
+    return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
   }
 
   async function show() {
@@ -80,10 +111,16 @@
   }
 
   function update(): ModelSettingsUpdate {
-    if (provider === 'ollama') return {provider, ollama_base_url: ollamaBaseUrl, ollama_model: ollamaModel};
+    const roleModels = Object.fromEntries(ROLES.map(role => [`${role.id}_model`, roles[role.id].model]));
+    if (provider === 'ollama') {
+      return {provider, ollama_base_url: ollamaBaseUrl, ollama_model: ollamaModel, ...roleModels, ollama_num_ctx: whole(numCtx)};
+    }
     return {
       provider, foundry_endpoint: endpoint, model, chat_model: chatModel,
       reasoning_effort: reasoningEffort, chat_reasoning_effort: chatReasoningEffort,
+      ...roleModels,
+      ...Object.fromEntries(ROLES.map(role => [`${role.id}_reasoning_effort`, roles[role.id].effort])),
+      model_timeout_seconds: whole(timeoutSeconds), model_max_retries: whole(maxRetries),
       ...(authentication === 'api_key' && apiKey.trim() ? {foundry_api_key: apiKey.trim()} : {}),
       ...(authentication === 'azure_identity' && settings?.foundry_api_key_set ? {clear_api_key: true} : {})
     };
@@ -104,6 +141,7 @@
       } else {
         error = result.error || 'The connection check failed.';
         errorField = result.field ?? null;
+        if (errorField && ADVANCED_FIELDS.includes(errorField)) advancedOpen = true;
         dispatch('failed', error);
         await tick();
         dialog?.querySelector<HTMLElement>(errorField ? `[data-field="${errorField}"]` : '.model-settings-error')?.focus();
@@ -182,6 +220,40 @@
               </select>
             </label>
           </div>
+          <details class="model-settings-advanced" bind:open={advancedOpen}>
+            <summary>Per-role models and limits <span class="optional">optional</span></summary>
+            <p class="model-settings-help">Give an analysis role its own deployment or reasoning effort. Blank uses the analysis
+              deployment and its reasoning effort.</p>
+            {#each ROLES as role}
+              <div class="model-settings-pair">
+                <label>{role.label} deployment
+                  <input bind:value={roles[role.id].model} data-field="{role.id}_model" autocomplete="off" spellcheck="false"
+                         placeholder="Same as analysis" aria-invalid={errorField === `${role.id}_model`}
+                         aria-describedby="{role.id}-hint"/>
+                  <small id="{role.id}-hint">{role.hint}</small>
+                </label>
+                <label>{role.short} reasoning
+                  <select bind:value={roles[role.id].effort} data-field="{role.id}_reasoning_effort"
+                          aria-invalid={errorField === `${role.id}_reasoning_effort`}>
+                    <option value="">Same as analysis</option>
+                    {#each settings.reasoning_efforts as effort}<option value={effort}>{effort}</option>{/each}
+                  </select>
+                </label>
+              </div>
+            {/each}
+            <div class="model-settings-pair">
+              <label>Request timeout <span class="optional">seconds</span>
+                <input type="number" inputmode="numeric" step="1" bind:value={timeoutSeconds} data-field="model_timeout_seconds"
+                       aria-invalid={errorField === 'model_timeout_seconds'} aria-describedby="limits-hint"/>
+              </label>
+              <label>Retries
+                <input type="number" inputmode="numeric" step="1" bind:value={maxRetries} data-field="model_max_retries"
+                       aria-invalid={errorField === 'model_max_retries'} aria-describedby="limits-hint"/>
+              </label>
+            </div>
+            <small id="limits-hint">For each model request: 10 to 1,800 seconds, and 0 to 10 retries after rate limits or
+              temporary server errors.</small>
+          </details>
           <fieldset class="model-settings-auth">
             <legend>Sign-in</legend>
             <label class="choice"><input type="radio" bind:group={authentication} value="api_key"/> API key</label>
@@ -202,9 +274,26 @@
           </label>
           <label>Model
             <input bind:value={ollamaModel} data-field="ollama_model" required autocomplete="off" spellcheck="false"
-                   placeholder="qwen3:8b" aria-invalid={errorField === 'ollama_model'} aria-describedby="ollama-hint"/>
+                   placeholder="qwen3:32b" aria-invalid={errorField === 'ollama_model'} aria-describedby="ollama-hint"/>
             <small id="ollama-hint">The model must already be pulled and support tool calling.</small>
           </label>
+          <details class="model-settings-advanced" bind:open={advancedOpen}>
+            <summary>Per-role models and context <span class="optional">optional</span></summary>
+            <p class="model-settings-help">Give an analysis role its own pulled model. Blank uses the model above.</p>
+            {#each ROLES as role}
+              <label>{role.label} model
+                <input bind:value={roles[role.id].model} data-field="{role.id}_model" autocomplete="off" spellcheck="false"
+                       placeholder="Same as model" aria-invalid={errorField === `${role.id}_model`}
+                       aria-describedby="ollama-{role.id}-hint"/>
+                <small id="ollama-{role.id}-hint">{role.hint}</small>
+              </label>
+            {/each}
+            <label>Context window <span class="optional">tokens</span>
+              <input type="number" inputmode="numeric" step="1024" bind:value={numCtx} data-field="ollama_num_ctx"
+                     aria-invalid={errorField === 'ollama_num_ctx'} aria-describedby="num-ctx-hint"/>
+              <small id="num-ctx-hint">4,096 to 262,144. Smaller windows cut off the analyst instructions; larger ones need more memory.</small>
+            </label>
+          </details>
         {/if}
       </fieldset>
 
@@ -310,6 +399,24 @@
     display: grid;
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
     gap: 14px;
+  }
+
+  .model-settings-advanced {
+    display: grid;
+    gap: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border-strong);
+  }
+
+  .model-settings-advanced:not([open]) {
+    gap: 0;
+  }
+
+  .model-settings-advanced summary {
+    width: fit-content;
+    cursor: pointer;
+    font: 600 var(--text-sm) var(--font-sans);
+    color: var(--color-text-secondary);
   }
 
   .model-settings-auth {
