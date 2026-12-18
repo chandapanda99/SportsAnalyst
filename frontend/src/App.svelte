@@ -46,7 +46,7 @@
     nba: '/NBA/NBA-Logo.png',
     soccer: '/Soccer/Soccer-Ball.png',
     cfb: '/CFB/ncaa-logo.png',
-    mbb: '/CFB/ncaa-logo.png'
+    mbb: '/CBB/MBB-Logo.png'
   };
   class RunCancelled extends Error {}
 
@@ -2351,7 +2351,7 @@
         <button type="button" class:active={activeSport === sport.value} aria-pressed={activeSport === sport.value}
                 disabled={!sport.available || busy} on:click={() => switchSport(sport.value)}>
           {#if sportLogos[sport.value]}
-            <span class="sport-tab-logo" class:nba-logo={sport.value === 'nba'} class:ncaa-logo={sport.value === 'cfb' || isCollegeBasketball(sport.value)}>
+            <span class="sport-tab-logo" class:nba-logo={sport.value === 'nba'} class:mbb-logo={isCollegeBasketball(sport.value)} class:ncaa-logo={sport.value === 'cfb'}>
               <img src={sportLogos[sport.value]} alt="" aria-hidden="true"/>
             </span>
           {/if}

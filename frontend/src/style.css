@@ -625,8 +625,9 @@ main.soccer-background {
     object-fit: contain;
 }
 
-/* Optically balance the tall NBA mark against the wider league logos. */
-.sport-tab-logo.nba-logo img {
+/* Optically balance the tall NBA and college basketball marks against the wider league logos. */
+.sport-tab-logo.nba-logo img,
+.sport-tab-logo.mbb-logo img {
     width: auto;
     max-width: 100%;
     height: 44px;

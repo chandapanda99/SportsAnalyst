@@ -1549,7 +1549,8 @@ button:disabled {
         height: 24px;
     }
 
-    .sport-tab-logo.nba-logo img {
+    .sport-tab-logo.nba-logo img,
+    .sport-tab-logo.mbb-logo img {
         height: 24px;
     }
 
