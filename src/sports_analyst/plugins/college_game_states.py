@@ -25,7 +25,7 @@ _CLOCK = re.compile(r"^(?:(\d+):)?(\d+(?:\.\d+)?)$")
 
 
 def _ordered(pbp: pl.DataFrame) -> pl.DataFrame:
-    order = next((column for column in ("sequence_number", "play_id") if column in pbp.columns), None)
+    order = next((column for column in ("order_index", "game_play_number", "sequence_number") if column in pbp.columns), None)
     keyed = pbp.with_columns(pl.col("game_id").cast(pl.String), pl.col("team_id").cast(pl.String))
     if order is None:
         return keyed.with_row_index("_order")
@@ -133,3 +133,64 @@ def foul_trouble(pbp: pl.DataFrame, rules: BasketballRules, game_ids: set[str] |
         rows.extend({"game_id": game_id, "athlete_id": player, "foul_trouble_games": 1,
                      "foul_trouble_minutes_sat": round(sat.get(player, 0.0), 2)} for player in troubled)
     return pl.DataFrame(rows, schema=schema) if rows else pl.DataFrame(schema=schema)
+
+
+EVENT_STATE_FIELDS = ("home_team_fouls", "away_team_fouls", "home_bonus", "away_bonus", "player_fouls", "player_fouled_out")
+
+
+def _bonus(opponent_fouls: int | None, rules: BasketballRules) -> str | None:
+    """The free-throw state the shooting team is in, from the other team's fouls this half."""
+    if opponent_fouls is None:
+        return None
+    if rules.double_bonus_team_foul is not None and opponent_fouls >= rules.double_bonus_team_foul:
+        return "double_bonus"
+    if opponent_fouls >= rules.bonus_team_foul:
+        return "one_and_one" if rules.one_and_one else "bonus"
+    return None
+
+
+def event_states(pbp: pl.DataFrame, rules: BasketballRules) -> dict[tuple[str, int], dict[str, Any]]:
+    """Team fouls, bonus state and the event player's fouls after each recorded event, keyed by (game_id, play_id).
+
+    Team fouls follow ESPN's count for the fouling team, which runs for the half and carries into overtime. A team has
+    no count until its first recorded foul of the half (shown as 0). Player fouls count every foul ESPN credits to the
+    player so far; the foul-out flag uses the league's foul limit.
+    """
+    if pbp.is_empty() or not {"game_id", "play_id", "home_team_id", "away_team_id"} <= set(pbp.columns):
+        return {}
+    columns = {"period": None, "team_id": None, "is_foul": False, "foul_player_id": None, "team_fouls_period": None,
+               "athlete_id_1": None}
+    frame = _ordered(pbp.with_columns(*(pl.lit(default).alias(name) for name, default in columns.items()
+                                        if name not in pbp.columns)))
+    frame = frame.with_columns(pl.col("play_id").cast(pl.Float64, strict=False).alias("_play"))
+    states: dict[tuple[str, int], dict[str, Any]] = {}
+    game = None
+    for event in frame.select("game_id", "_play", "period", "team_id", "is_foul", "foul_player_id", "team_fouls_period",
+                              "athlete_id_1", "home_team_id", "away_team_id").iter_rows(named=True):
+        if event["game_id"] != game:
+            game, fouls, team_fouls, block = event["game_id"], {}, {}, None
+        if event["_play"] is None:
+            continue
+        period = int(event["period"] or 0)
+        current = period if rules.team_fouls_reset == "quarter" else min(period, 2)
+        if current != block:
+            team_fouls = {}
+            block = current
+        home, away = str(event["home_team_id"] or ""), str(event["away_team_id"] or "")
+        player = str(event["athlete_id_1"] or "") or None
+        if event["is_foul"]:
+            team = str(event["team_id"] or "")
+            recorded = event["team_fouls_period"]
+            if team:
+                team_fouls[team] = int(recorded) if recorded is not None else team_fouls.get(team, 0) + 1
+            player = str(event["foul_player_id"] or "") or player
+            if event["foul_player_id"]:
+                fouls[player] = fouls.get(player, 0) + 1
+        home_fouls, away_fouls = team_fouls.get(home, 0), team_fouls.get(away, 0)
+        count = fouls.get(player, 0) if player else None
+        states[(str(game), int(event["_play"]))] = {
+            "home_team_fouls": home_fouls, "away_team_fouls": away_fouls,
+            "home_bonus": _bonus(away_fouls, rules), "away_bonus": _bonus(home_fouls, rules),
+            "player_fouls": count, "player_fouled_out": count >= rules.foul_out if count is not None else None,
+        }
+    return states

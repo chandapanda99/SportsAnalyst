@@ -117,3 +117,47 @@ export function gameShots(plays: Evidence[]): RecapShot[] {
     }];
   });
 }
+
+/** "one_and_one" -> "1-and-1"; "double_bonus" -> "Double bonus". */
+export function bonusLabel(state?: string | null) {
+  return state === 'one_and_one' ? '1-and-1' : state === 'double_bonus' ? 'Double bonus' : state === 'bonus' ? 'Bonus' : null;
+}
+
+/** A college team's recorded short code for its ESPN team id, when the event carries it. */
+export function teamCode(play: Evidence | undefined, team: string | null | undefined) {
+  const visualization = play?.visualization;
+  if (!team) return '';
+  if (team === visualization?.home_team_abbreviation && visualization?.home_team_code) return visualization.home_team_code;
+  if (team === visualization?.away_team_abbreviation && visualization?.away_team_code) return visualization.away_team_code;
+  return team;
+}
+
+export type FoulMoment = {playId: number; elapsed: number; team: string; kind: 'one_and_one' | 'double_bonus' | 'foul_out'; label: string};
+
+/** When each team first shot in the 1-and-1 or double bonus each half, and each foul-out. Only recorded states are used. */
+export function foulMoments(plays: Evidence[]): FoulMoment[] {
+  const moments: FoulMoment[] = [];
+  const seen = new Set<string>();
+  for (const play of plays) {
+    const visualization = play.visualization;
+    const elapsed = elapsedSeconds(play);
+    if (!visualization || elapsed == null || play.play_id == null) continue;
+    const half = Math.min(visualization.period ?? 0, 2);
+    for (const side of ['home', 'away'] as const) {
+      const state = side === 'home' ? visualization.home_bonus : visualization.away_bonus;
+      const team = side === 'home' ? visualization.home_team_abbreviation : visualization.away_team_abbreviation;
+      if ((state !== 'one_and_one' && state !== 'double_bonus') || !team) continue;
+      const key = `${half}:${side}:${state}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      moments.push({playId: play.play_id, elapsed, team, kind: state,
+        label: `${teamCode(play, team)} in the ${bonusLabel(state)!.toLowerCase()} · ${periodLabel(visualization.period ?? 0, visualization.sport)} ${visualization.clock ?? ''}`});
+    }
+    if (visualization.player_fouled_out && /foul/i.test(visualization.event_type ?? '') && !seen.has(`out:${visualization.player_id}`)) {
+      seen.add(`out:${visualization.player_id}`);
+      moments.push({playId: play.play_id, elapsed, team: visualization.team_abbreviation ?? play.team ?? '', kind: 'foul_out',
+        label: `${visualization.player_name ?? 'Player'} fouled out · ${periodLabel(visualization.period ?? 0, visualization.sport)} ${visualization.clock ?? ''}`});
+    }
+  }
+  return moments;
+}

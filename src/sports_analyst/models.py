@@ -600,6 +600,17 @@ class PlayVisualization(BaseModel):
     secondary_player_role: str | None = None
     tertiary_player_name: str | None = None
     tertiary_player_role: str | None = None
+    # College basketball game state after the event: team fouls this half, the free-throw state each team shoots in
+    # ("one_and_one", "double_bonus"), and the event player's fouls so far.
+    home_team_fouls: int | None = None
+    away_team_fouls: int | None = None
+    home_bonus: str | None = None
+    away_bonus: str | None = None
+    player_fouls: int | None = None
+    player_fouled_out: bool | None = None
+    # College teams are keyed by ESPN team id; these are the recorded short codes to show beside the ids.
+    home_team_code: str | None = None
+    away_team_code: str | None = None
 
 
 class PlayEvidence(BaseModel):

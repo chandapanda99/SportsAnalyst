@@ -238,6 +238,24 @@ class CollegeBasketballConnector:
                                       *[pl.col(column).cast(pl.String) for column in ("team_id", "conference_id") if column in frame.columns])
         return SportsDataverseNBAConnector.normalize(frame, season, dataset)
 
+    def game_play_by_play(self, game_id: str, season: int) -> tuple[pl.DataFrame, DatasetManifest] | None:
+        """One game's play-by-play from ESPN, for browsing a game whose season file is not downloaded (~100 MB).
+
+        Cached per game under ``games/``; never registered as the season's play-by-play, so analyses still use the
+        season file.
+        """
+        path = self.data_dir / "games" / str(season) / f"{game_id}.parquet"
+        if not path.exists():
+            module = load_optional_module(f"sportsdataverse.{self.league.code}", f"{self.league.label} game play-by-play")
+            frame = getattr(module, f"espn_{self.league.code}_pbp")(int(game_id))
+            frame = frame if isinstance(frame, pl.DataFrame) else pl.from_pandas(frame)
+            if frame.is_empty():
+                return None
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.normalize(frame, season, "play_by_play").write_parquet(path)
+        frame = pl.read_parquet(path)
+        return frame, self.manifest_for(path, season, frame, "play_by_play")
+
     def register_local(self, path: Path, season: int, dataset: str = "play_by_play") -> DatasetManifest:
         if dataset not in self.datasets:
             raise ValueError(f"unsupported {self.league.label} dataset: {dataset}")

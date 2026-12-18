@@ -5,6 +5,7 @@
   import BasketballPlayTablet from './BasketballPlayTablet.svelte';
   import NBAGameRecap from './NBAGameRecap.svelte';
   import TabletLoading from '../TabletLoading.svelte';
+  import {teamCode} from './nbaRecap';
   export let play: Evidence;
   export let investigationId: string;
   export let onclose: () => void;
@@ -50,15 +51,26 @@
   $: index = visible.findIndex(item => String(item.play_id) === selectedId);
   $: home = play.visualization?.home_team_name ?? play.visualization?.home_team_abbreviation;
   $: away = play.visualization?.away_team_name ?? play.visualization?.away_team_abbreviation;
-  $: matchup = home && away ? `${away} at ${home}` : 'Recorded NBA game';
+  $: college = (play.visualization?.sport ?? 'nba') !== 'nba';
+  $: league = college ? 'College' : 'NBA';
+  $: context = detail?.box_score?.context;
+  $: ranked = (name: string | undefined, rank?: number | null) => rank ? `No. ${rank} ${name}` : name;
+  $: matchup = home && away
+    ? `${ranked(away, context?.away_rank)} ${context?.neutral_site ? 'vs.' : 'at'} ${ranked(home, context?.home_rank)}`
+    : `Recorded ${league === 'NBA' ? 'NBA' : 'college'} game`;
+  $: setting = context ? [context.event, context.conference_game === true ? 'Conference game' : context.conference_game === false ? 'Non-conference' : null,
+    context.neutral_site ? 'Neutral site' : null, [context.venue, context.city].filter(Boolean).join(', ') || null,
+    context.attendance ? `Attendance ${context.attendance.toLocaleString('en-US')}` : null].filter(Boolean).join(' · ') : '';
+  $: label = (team: string) => teamCode(play, team);
   $: seasonSpan = play.season ? `${play.season - 1}–${String(play.season).slice(-2)}` : '';
   $: boxScore = detail?.box_score;
 </script>
 
-<section class="nba-game-browser" aria-label="NBA game event browser">
-  <header><div><small>NBA · RECORDED GAME CONTEXT</small><h3>{matchup}</h3>
-    <p>{[seasonSpan, play.visualization?.game_date?.slice(0, 10)].filter(Boolean).join(' · ')}</p></div>
-    <button class="close-browser" type="button" on:click={onclose} aria-label="Close NBA game browser">×</button></header>
+<section class="nba-game-browser" aria-label={`${league} game event browser`}>
+  <header><div><small>{league.toUpperCase()} · RECORDED GAME CONTEXT</small><h3>{matchup}</h3>
+    <p>{[seasonSpan, play.visualization?.game_date?.slice(0, 10)].filter(Boolean).join(' · ')}</p>
+    {#if setting}<p class="game-setting">{setting}</p>{/if}</div>
+    <button class="close-browser" type="button" on:click={onclose} aria-label={`Close ${league === 'NBA' ? 'NBA' : 'college'} game browser`}>×</button></header>
   <p class="context-note">Browse both teams’ recorded events, including events outside the analysis filters. The saved report and its evidence stay unchanged.</p>
   {#if loading}<TabletLoading sport="nba" message="Loading game context…" detail="Loading recorded {play.visualization?.sport === 'mbb' ? 'college' : 'NBA'} game events… The cited event remains available below." compact/>{/if}
   {#if error}<p role="alert">{error} <button type="button" on:click={() => void load()}>Retry game events</button></p>{/if}
@@ -71,7 +83,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="table-scroll" role="region" aria-label="Team box score" tabindex="0">
       <table><thead><tr><th>Team</th><th>PTS</th><th>FG</th><th>3PT</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TOV</th></tr></thead>
-        <tbody>{#each boxScore.teams as team}<tr><th scope="row">{team.team}</th><td>{stat(team.points)}</td>
+        <tbody>{#each boxScore.teams as team}<tr><th scope="row">{college ? (team.name ?? label(team.team)) : team.team}</th><td>{stat(team.points)}</td>
           <td>{pair(team.field_goals_made, team.field_goals_attempted)}</td>
           <td>{pair(team.three_point_field_goals_made, team.three_point_field_goals_attempted)}</td>
           <td>{pair(team.free_throws_made, team.free_throws_attempted)}</td><td>{stat(team.rebounds)}</td><td>{stat(team.assists)}</td>
@@ -82,7 +94,7 @@
       <div class="table-scroll" role="region" aria-label="Top players" tabindex="0">
         <table><thead><tr><th>Player</th><th>Team</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>+/-</th></tr></thead>
           <tbody>{#each boxScore.players as player}<tr><th scope="row">{player.name}{player.position ? ` · ${player.position}` : ''}</th>
-            <td>{player.team}</td><td>{stat(player.minutes)}</td><td>{stat(player.points)}</td><td>{stat(player.rebounds)}</td>
+            <td>{label(player.team)}</td><td>{stat(player.minutes)}</td><td>{stat(player.points)}</td><td>{stat(player.rebounds)}</td>
             <td>{stat(player.assists)}</td><td>{stat(player.plus_minus)}</td></tr>{/each}</tbody></table>
       </div>
     {/if}
@@ -112,6 +124,7 @@
 </section>
 
 <style>
+  .game-setting {margin-top:2px;color:var(--color-text-secondary);font-size:var(--text-sm);}
   .nba-game-browser { padding: 20px; border: 1px solid #315063; background: #071724; margin-top: 12px; min-width: 0; }
   header { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; }
   header > div { min-width: 0; }

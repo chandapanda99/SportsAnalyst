@@ -10,6 +10,8 @@ from sports_analyst.analysis.ordering import unique_records
 from sports_analyst.models import DatasetManifest, PlayEvidence
 
 MAX_GAME_EVENTS = 1500
+GAME_STATE_FIELDS = ("home_team_fouls", "away_team_fouls", "home_bonus", "away_bonus", "player_fouls", "player_fouled_out",
+                     "home_team_code", "away_team_code")
 TOP_PLAYERS_PER_TEAM = 5
 # Small per-game context packages; each is filtered to the cited game before use.
 CONTEXT_DATASETS = ("lineups_v3", "possessions_v3", "game_rosters", "stats_game_rosters")
@@ -55,6 +57,15 @@ def game_plays(application, investigation_id: str, evidence_id: str) -> dict[str
     warnings: list[str] = []
     box_score = _box_score(application, connector, bundle, cited, warnings)
     frame, manifest = _game_frame(application, connector, bundle, cited, "play_by_play", warnings)
+    if (frame is None or manifest is None) and hasattr(connector, "game_play_by_play"):
+        # College seasons are ~100 MB; one game comes straight from ESPN instead.
+        try:
+            fetched = connector.game_play_by_play(str(cited.game_id), cited.season)
+        except Exception:  # noqa: BLE001 - any network or parse failure falls back to the saved cited event
+            fetched = None
+        if fetched is not None:
+            frame, manifest = fetched
+            warnings.append("This game's events were fetched from ESPN on their own; the season's play-by-play is not downloaded")
     if frame is None or manifest is None or "play_id" not in frame.columns:
         return fallback(cited, box_score)
     if cited.sport != "nba":
@@ -80,7 +91,7 @@ def game_plays(application, investigation_id: str, evidence_id: str) -> dict[str
     except (OSError, RuntimeError, ValueError):
         return fallback(cited, box_score)
     # Preserve the exact cited snapshot and selection metadata; browsing never rewrites the report.
-    plays = [cited if play.play_id == cited.play_id else play for play in plays]
+    plays = [_keep_cited(cited, play) if play.play_id == cited.play_id else play for play in plays]
     if not any(play.play_id == cited.play_id for play in plays):
         plays.append(cited)
         plays.sort(key=lambda play: play.play_id)
@@ -92,6 +103,15 @@ def game_plays(application, investigation_id: str, evidence_id: str) -> dict[str
             "coverage": f"{frame.height} recorded game events in the synced snapshot; completeness is not assumed",
             "message": "; ".join(warnings) or "Game context includes both teams and events outside the analysis. "
                        "Only the original cited event is report evidence."}
+
+
+def _keep_cited(cited: PlayEvidence, browsed: PlayEvidence) -> PlayEvidence:
+    """The saved cited event, plus game-state fields (team fouls, bonus) that older saved reports did not record."""
+    if cited.visualization is None or browsed.visualization is None:
+        return cited
+    state = {name: getattr(browsed.visualization, name) for name in GAME_STATE_FIELDS
+             if getattr(cited.visualization, name) is None and getattr(browsed.visualization, name) is not None}
+    return cited.model_copy(update={"visualization": cited.visualization.model_copy(update=state)}) if state else cited
 
 
 def fallback(cited: PlayEvidence, box_score: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -219,7 +239,37 @@ def _box_score(application, connector, bundle, cited: PlayEvidence, warnings: li
                     "starter": row.get("starter") if isinstance(row.get("starter"), bool) else None,
                     **{field: _number(row, names) for field, names in PLAYER_FIELDS.items()},
                 })
-    return {"teams": teams, "players": players,
-            "source_packages": [name for name, manifest in (("team_boxscores", team_manifest), ("player_boxscores", player_manifest))
+    context = _college_context(application, connector, bundle, cited, warnings) if cited.sport != "nba" else None
+    return {"teams": teams, "players": players, **({"context": context} if context else {}),
+            "source_packages": [name for name, manifest in (("team_boxscores", team_manifest), ("player_boxscores", player_manifest),
+                                                            ("schedules", context))
                                 if manifest is not None],
             "note": "Recorded box-score lines for this game; leaders are the top scorers per team. Missing statistics stay blank."}
+
+
+def _college_context(application, connector, bundle, cited: PlayEvidence, warnings: list[str]) -> dict[str, Any] | None:
+    """The college game's setting from the ESPN schedule: venue, neutral site, conference game, event and AP ranks."""
+    frame, _ = _game_frame(application, connector, bundle, cited, "schedules", warnings, required=False)
+    if frame is None or frame.is_empty():
+        return None
+    row = frame.row(0, named=True)
+
+    def rank(side: str) -> int | None:
+        value = _number(row, (f"{side}_current_rank",))
+        return int(value) if value is not None and 1 <= value <= 25 else None  # ESPN uses 99 for unranked
+
+    def flag(name: str) -> bool | None:
+        value = row.get(name)
+        return value if isinstance(value, bool) else None
+
+    context = {
+        "venue": _text(row, ("venue_full_name",)),
+        "city": ", ".join(part for part in (_text(row, ("venue_address_city",)), _text(row, ("venue_address_state",))) if part) or None,
+        "neutral_site": flag("neutral_site"),
+        "conference_game": flag("conference_competition"),
+        "event": _text(row, ("notes_headline",)),
+        "home_rank": rank("home"),
+        "away_rank": rank("away"),
+        "attendance": int(value) if (value := _number(row, ("attendance",))) else None,
+    }
+    return context if any(value is not None for value in context.values()) else None

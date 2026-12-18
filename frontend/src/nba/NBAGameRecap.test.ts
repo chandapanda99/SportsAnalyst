@@ -1,7 +1,7 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/svelte';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import NBAGameRecap from './NBAGameRecap.svelte';
-import {elapsedSeconds, gameShots, leadChanges, marginTimeline, timeouts} from './nbaRecap';
+import {elapsedSeconds, foulMoments, gameShots, leadChanges, marginTimeline, timeouts} from './nbaRecap';
 import type {Evidence} from '../types';
 
 afterEach(() => {cleanup(); vi.useRealTimers();});
@@ -91,4 +91,17 @@ describe('NBA game recap', () => {
     expect(container.querySelectorAll('.court .shot')).toHaveLength(1);
     expect(screen.getByText(/1 of 2 field-goal attempts/)).toBeTruthy();
   });
+});
+
+it('marks when a college team reaches the bonus and when a player fouls out', () => {
+  const event = (play_id: number, clock: string, extra: Record<string, unknown>) => ({evidence_id: `e${play_id}`, play_id, season: 2026,
+    visualization: {sport: 'mbb', period: 2, clock, home_team_abbreviation: '130', away_team_abbreviation: '41',
+      home_team_code: 'MICH', away_team_code: 'CONN', ...extra}}) as unknown as Evidence;
+  const moments = foulMoments([
+    event(1, '10:00', {home_bonus: 'one_and_one'}), event(2, '9:00', {home_bonus: 'one_and_one'}),
+    event(3, '1:07', {home_bonus: 'double_bonus', event_type: 'PersonalFoul', player_id: '9', player_name: 'A Guard',
+      player_fouled_out: true, team_abbreviation: '41'}),
+  ]);
+  expect(moments.map(moment => moment.kind)).toEqual(['one_and_one', 'double_bonus', 'foul_out']);
+  expect(moments[0].label).toBe('MICH in the 1-and-1 · H2 10:00');
 });

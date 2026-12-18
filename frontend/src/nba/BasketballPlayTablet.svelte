@@ -2,14 +2,13 @@
     import {gameLabel} from '../reportText';
     import type {Evidence} from '../types';
     import PlayerPortrait from '../PlayerPortrait.svelte';
-    import {nbaCourt, nbaCenterToTablet} from '../surfaceGeometry';
+    import {halfCourt, nbaCenterToTablet} from '../surfaceGeometry';
     import SchematicViewport from '../SchematicViewport.svelte';
     import {colorContrastRatio, teamChartDisplayPalette, teamChartPalette, teamLogoUrl} from '../teamPalettes';
-    import {periodLabel} from './nbaRecap';
+    import {bonusLabel, periodLabel, teamCode} from './nbaRecap';
 
     export let play: Evidence;
     export let onclose: () => void;
-    const arcY = nbaCourt.basket_center_to_baseline + Math.sqrt(nbaCourt.basket_center_to_three_point_arc[0] ** 2 - nbaCourt.basket_center_to_corner_three[0] ** 2);
     let selectedLabel = '';
     $: if (play.evidence_id) selectedLabel = '';
     function playerLabel(player: ReturnType<typeof lineupMarkers>[number]) {
@@ -17,8 +16,9 @@
     }
 
     $: visualization = play.visualization;
-    // College games reuse this NBA court until the NCAA court is drawn; colors and labels follow the league.
+    // College games draw the NCAA court (shorter arc, 12-foot lane); colors and labels follow the league.
     $: sport = visualization?.sport ?? 'nba';
+    $: court = halfCourt(sport);
     $: shot = courtPoint(visualization?.shot_x, visualization?.shot_y, visualization?.shot_coordinate_system);
     $: shotDistance = visualization?.shot_distance ?? describedDistance(play.description ?? '');
     $: madeShot = visualization?.shot_result?.toLowerCase() === 'made'
@@ -28,6 +28,10 @@
         || /\b(?:misses|missed)\b/i.test(play.description ?? '');
     $: home = visualization?.home_team_abbreviation ?? 'Home';
     $: away = visualization?.away_team_abbreviation ?? 'Away';
+    // College teams are keyed by ESPN id; text shows the recorded short code while colors and logos use the id.
+    $: label = (team: string | null | undefined) => teamCode(play, team);
+    $: league = sport === 'nba' ? 'NBA' : 'College';
+    $: foulState = visualization?.home_team_fouls != null || visualization?.away_team_fouls != null;
     $: eventTeam = visualization?.team_abbreviation ?? play.team ?? '';
     // A defensive rebound or defensive foul is credited to the defense; the possession belongs to the other team.
     $: offenseTeam = visualization?.possession_team ?? eventTeam;
@@ -144,33 +148,42 @@
 <section class="tablet basketball" style={`--nba-primary:${teamPalette[0]};--nba-secondary:${teamPalette[1]};--home-primary:${homeVenuePalette[0]};--home-secondary:${homeVenuePalette[1]}`}
          aria-label={`Basketball play for ${gameLabel(play)}, event ${play.play_id}`}>
     <header>
-        <div><span>NBA PLAY-BY-PLAY{gameDate ? ` · ${gameDate.toUpperCase()}` : ''}</span><h3>{gameLabel(play)} · Event #{play.play_id}</h3></div>
+        <div><span>{league.toUpperCase()} PLAY-BY-PLAY{gameDate ? ` · ${gameDate.toUpperCase()}` : ''}</span><h3>{gameLabel(play)} · Event #{play.play_id}</h3></div>
         <button type="button" aria-label="Close basketball play" on:click={onclose}>×</button>
     </header>
     <div class="scorebar">
-        <strong><span class="team-score" style={`--score-color:${awayPalette[0]}`}>{away} {visualization?.away_score ?? '—'}</span>
-            <i>–</i><span class="team-score" style={`--score-color:${homePalette[0]}`}>{home} {visualization?.home_score ?? '—'}</span></strong>
+        <strong><span class="team-score" style={`--score-color:${awayPalette[0]}`}>{label(away)} {visualization?.away_score ?? '—'}</span>
+            <i>–</i><span class="team-score" style={`--score-color:${homePalette[0]}`}>{label(home)} {visualization?.home_score ?? '—'}</span></strong>
         {#if margin}<span class="margin" title="Score margin when the play was recorded">{margin}</span>{/if}
         <span>{visualization?.period ? periodLabel(visualization.period, sport) : 'Period —'}</span>
         <span>{visualization?.clock ?? 'Clock —'}</span>
         {#if gameTimeLeft}<span title="Regulation game time remaining when the play started">{gameTimeLeft} game left</span>{/if}
         <b>{visualization?.event_type ?? (visualization?.shooting_play ? 'Shot' : 'Recorded event')}</b>
     </div>
+    {#if foulState}
+        <div class="foulbar" aria-label="Team fouls this half and bonus state after this event">
+            <span>Team fouls this half</span>
+            {#each [{team: away, fouls: visualization?.away_team_fouls, bonus: visualization?.away_bonus}, {team: home, fouls: visualization?.home_team_fouls, bonus: visualization?.home_bonus}] as side}
+                <span class="team-fouls"><strong>{label(side.team)}</strong> {side.fouls ?? '—'}
+                    {#if bonusLabel(side.bonus)}<em class:double={side.bonus === 'double_bonus'} title={`${label(side.team)} shoots ${bonusLabel(side.bonus)?.toLowerCase()} free throws on non-shooting fouls`}>{bonusLabel(side.bonus)}</em>{/if}</span>
+            {/each}
+        </div>
+    {/if}
     <div class="body">
         <div class="court-wrap">
             <SchematicViewport label="court" focusX={shot ? shot.x * 2 : 50} focusY={shot ? shot.y / 47 * 100 : 50} selection={selectedLabel} markers={markerOptions} selectedMarker={markerOptions.find(marker => marker.label === selectedLabel)?.id ?? ''} onselect={(id) => selectedLabel = markerOptions.find(marker => marker.id === id)?.label ?? ''} onclear={() => selectedLabel = ''}>
             <svg class="court" viewBox="0 0 50 47" role="img" aria-label={shot ? 'Half court with the recorded shot coordinate marked' : 'Half court; no shot coordinate was recorded'}>
                 <rect class="court-floor" x=".5" y=".5" width="49" height="46" rx=".8"/>
                 <line x1="0" x2="50" y1="46.5" y2="46.5"/>
-                <rect class="paint" x={(nbaCourt.court_width - nbaCourt.lane_width[0]) / 2} y="0" width={nbaCourt.lane_width[0]} height={nbaCourt.lane_length[0]}/>
-                <circle cx="25" cy={nbaCourt.lane_length[0]} r={nbaCourt.free_throw_circle_radius}/>
-                <path d={`M3 ${arcY} A${nbaCourt.basket_center_to_three_point_arc[0]} ${nbaCourt.basket_center_to_three_point_arc[0]} 0 0 0 47 ${arcY}`}/>
-                <path d={`M3 0 L3 ${arcY} M47 0 L47 ${arcY}`}/>
+                <rect class="paint" x={court.laneX} y="0" width={court.laneWidth} height={court.laneLength}/>
+                <circle cx="25" cy={court.laneLength} r={court.freeThrowRadius}/>
+                <path d={`M${court.cornerLeft} ${court.arcY} A${court.arcRadius} ${court.arcRadius} 0 0 0 ${court.cornerRight} ${court.arcY}`}/>
+                <path d={`M${court.cornerLeft} 0 L${court.cornerLeft} ${court.arcY} M${court.cornerRight} 0 L${court.cornerRight} ${court.arcY}`}/>
                 <line x1="22" x2="28" y1="4" y2="4" class="backboard"/>
-                <circle cx="25" cy={nbaCourt.basket_center_to_baseline} r={nbaCourt.basket_ring_inner_radius} class="rim"/>
-                <g class="court-brand" aria-label={`${home} home-court logo`}>
+                <circle cx="25" cy={court.basketY} r={court.rimRadius} class="rim"/>
+                <g class="court-brand" aria-label={`${label(home)} home-court logo`}>
                     <circle cx="25" cy="39" r="5.4"/>
-                    <text x="25" y="39.4">{home}</text>
+                    <text x="25" y="39.4">{label(home)}</text>
                     {#if homeLogo}<image href={homeLogo} x="20.5" y="34.5" width="9" height="9" preserveAspectRatio="xMidYMid meet"/>{/if}
                 </g>
                 {#each courtPlayers as player}
@@ -195,8 +208,8 @@
             <small>{shot ? 'Marker uses the source play-by-play coordinate; no player trajectory is inferred.' : 'No shot coordinate was recorded for this event.'}</small>
         </div>
         <div class="event-card">
-            <span>{visualization?.team_abbreviation ?? play.team}</span>
-            <h4>{visualization?.player_name ?? 'Recorded NBA event'}</h4>
+            <span>{label(visualization?.team_abbreviation ?? play.team)}</span>
+            <h4>{visualization?.player_name ?? `Recorded ${league === 'NBA' ? 'NBA' : 'college'} event`}</h4>
             {#if visualization?.player_id}<PlayerPortrait id={visualization.player_id} {sport} name={visualization.player_name ?? 'Player'}/>{/if}
             <p>{play.description}</p>
             <dl>
@@ -207,8 +220,11 @@
                 {#each credits as credit}
                     <div><dt>{credit.label}</dt><dd>{credit.name}</dd></div>
                 {/each}
+                {#if visualization?.player_fouls != null && visualization?.player_name}
+                    <div><dt>Player fouls</dt><dd>{visualization.player_fouls}{#if visualization.player_fouled_out}<em class="fouled-out"> · fouled out</em>{/if}</dd></div>
+                {/if}
                 {#if visualization?.possession_team && visualization.possession_team !== eventTeam}
-                    <div><dt>On offense</dt><dd>{visualization.possession_team}</dd></div>
+                    <div><dt>On offense</dt><dd>{label(visualization.possession_team)}</dd></div>
                 {/if}
                 {#if visualization?.possession_number != null}
                     <div><dt>Possession</dt><dd>#{visualization.possession_number}</dd></div>
@@ -216,8 +232,8 @@
             </dl>
             {#if visualization?.offense_player_ids?.length || visualization?.defense_player_ids?.length}
                 <div class="lineups">
-                    <div><strong>Offense · {offenseTeam}</strong><span>{offenseLineup}</span></div>
-                    <div><strong>Defense · {defenseTeam}</strong><span>{defenseLineup}</span></div>
+                    <div><strong>Offense · {label(offenseTeam)}</strong><span>{offenseLineup}</span></div>
+                    <div><strong>Defense · {label(defenseTeam)}</strong><span>{defenseLineup}</span></div>
                 </div>
             {/if}
         </div>
@@ -234,5 +250,6 @@
     .scorebar{justify-content:flex-start;background:var(--color-surface-raised);font-size:var(--text-sm)}.scorebar strong{display:flex;align-items:center;gap:7px;margin-right:auto}.scorebar strong i{color:var(--color-text-tertiary);font-style:normal}.scorebar strong .team-score{color:var(--score-color)}.scorebar>span{color:var(--color-text-secondary)}.scorebar .margin{color:var(--ink);font-weight:600}.scorebar b{color:var(--nba-secondary)}
     .body{display:grid;grid-template-columns:minmax(300px,1.1fr) minmax(260px,.9fr);gap:20px;padding:20px}.court-wrap{display:grid;gap:8px}.court{width:100%;max-height:430px;background:#d7a765;border:1px solid var(--home-secondary)}.court rect,.court line,.court circle,.court path{fill:none;stroke:#fff7e5;stroke-width:.35}.court .court-floor{fill:color-mix(in srgb,#d7a765 84%,var(--home-primary));stroke:var(--home-secondary);stroke-width:.55}.court .paint{fill:color-mix(in srgb,var(--home-primary) 15%,transparent);stroke:var(--home-secondary);stroke-opacity:.72}.court .backboard{stroke-width:.65}.court .rim{stroke:var(--home-secondary);stroke-width:.55}.court-brand circle{fill:color-mix(in srgb,var(--home-primary) 17%,transparent);stroke:var(--home-secondary);stroke-width:.3}.court-brand text{fill:var(--home-primary);font:700 1.7px var(--font-mono);text-anchor:middle;dominant-baseline:middle;opacity:.28}.court-brand image{opacity:.68;filter:drop-shadow(0 .35px .5px rgb(0 0 0 / 38%))}.court .court-player circle{stroke-width:.42}.court-player text{font:700 1.05px var(--font-mono);text-anchor:middle;dominant-baseline:middle;pointer-events:none}.shot>circle:first-child{fill:var(--nba-secondary);stroke:#fff;stroke-width:.35}.shot path{stroke:#fff;stroke-width:.45}.shot.made>circle:first-child{fill:var(--nba-primary)}.shot .made-dot{fill:#fff;stroke:none}.court-wrap small,footer{color:var(--color-text-tertiary);font-size:10px}
     .event-card{padding:18px;border:1px solid color-mix(in srgb,var(--nba-primary) 48%,var(--line));background:var(--color-surface-raised)}.event-card p{color:var(--color-text-secondary);line-height:1.55}.event-card dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.event-card dl div{padding:9px;background:var(--color-surface-panel)}dt{color:var(--muted);font-size:10px;text-transform:uppercase}dd{margin:3px 0 0}.lineups{display:grid;gap:7px;margin-top:12px}.lineups div{display:grid;gap:3px;padding:8px;border:1px solid var(--line)}.lineups span{font:10px var(--font-mono);color:var(--color-text-secondary)}footer{padding:11px 20px;border-top:1px solid var(--line)}
+    .foulbar{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:9px 20px;border-bottom:1px solid var(--line);font-size:var(--text-sm);color:var(--color-text-secondary)}.foulbar>span:first-child{font:10px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--color-text-tertiary)}.team-fouls strong{color:var(--ink)}.team-fouls em{margin-left:6px;padding:2px 7px;border-radius:var(--radius-sm);border:1px solid var(--color-border-strong);font-style:normal;font-size:11px;color:var(--ink)}.team-fouls em.double{border-color:var(--nba-secondary);color:var(--nba-secondary)}.fouled-out{font-style:normal;color:var(--nba-secondary)}
     @media(max-width:760px){.body{grid-template-columns:1fr}.scorebar{flex-wrap:wrap}}
 </style>

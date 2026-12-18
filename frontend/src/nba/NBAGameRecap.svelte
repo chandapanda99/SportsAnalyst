@@ -1,10 +1,10 @@
 <script lang="ts">
   import {onDestroy} from 'svelte';
   import type {Evidence} from '../types';
-  import {nbaCourt} from '../surfaceGeometry';
+  import {halfCourt} from '../surfaceGeometry';
   import {teamChartDisplayPalette} from '../teamPalettes';
   import {elapsedSeconds, gameShots, leadChanges, marginTimeline, periodLabel as leaguePeriodLabel, periodLength as leaguePeriodLength,
-    periodStart as leaguePeriodStart, regulationPeriods, timeouts, type RecapShot} from './nbaRecap';
+    periodStart as leaguePeriodStart, regulationPeriods, timeouts, foulMoments, teamCode, type RecapShot} from './nbaRecap';
 
   export let plays: Evidence[] = [];
   export let citedId: number | undefined = undefined;
@@ -14,7 +14,6 @@
   export let onopen: (playId: number) => void = () => undefined;
 
   const width = 640, height = 180, left = 40, right = 12, top = 16, bottom = 28;
-  const arcY = nbaCourt.basket_center_to_baseline + Math.sqrt(nbaCourt.basket_center_to_three_point_arc[0] ** 2 - nbaCourt.basket_center_to_corner_three[0] ** 2);
   let quarter = 'all';
   let team = 'all';
   let player = 'all';
@@ -26,12 +25,15 @@
 
   $: resetData(plays);
   $: sport = plays[0]?.visualization?.sport ?? 'nba';
+  $: court = halfCourt(sport);
   $: periodLabel = (period: number) => leaguePeriodLabel(period, sport);
   $: periodLength = (period: number) => leaguePeriodLength(period, sport);
   $: periodStart = (period: number) => leaguePeriodStart(period, sport);
   $: points = marginTimeline(plays);
   $: changes = leadChanges(points);
   $: stoppages = timeouts(plays);
+  $: moments = foulMoments(plays);
+  $: label = (code: string) => teamCode(plays[0], code);
   $: lastPeriod = Math.max(regulationPeriods(sport), ...plays.map(play => play.visualization?.period ?? 0));
   $: totalSeconds = periodStart(lastPeriod) + periodLength(lastPeriod);
   $: maxMargin = Math.max(5, ...points.map(point => Math.abs(point.margin)));
@@ -56,7 +58,7 @@
   function x(elapsed: number) { return left + (elapsed / totalSeconds) * (width - left - right); }
   function y(margin: number) { return top + (1 - (margin + maxMargin) / (2 * maxMargin)) * (height - top - bottom); }
   function color(code: string) { return (code === home ? homePalette : code === away ? awayPalette : ['#91b4bd', '#183c49'])[0]; }
-  function leader(margin: number) { return margin === 0 ? 'Tied' : `${margin > 0 ? home : away} +${Math.abs(margin)}`; }
+  function leader(margin: number) { return margin === 0 ? 'Tied' : `${label(margin > 0 ? home : away)} +${Math.abs(margin)}`; }
   function resetData(next: Evidence[]) {
     if (dataKey === next) return;
     dataKey = next;
@@ -90,18 +92,26 @@
     {#if points.length}
       <p class="coverage">{points.length} events with a recorded score and clock · {changes.length} lead change{changes.length === 1 ? '' : 's'} ·
         {stoppages.length} recorded timeout{stoppages.length === 1 ? '' : 's'}. The line connects recorded scores only.</p>
-      <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label={`Score margin timeline: ${home} above the line, ${away} below`}>
+      <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label={`Score margin timeline: ${label(home)} above the line, ${label(away)} below`}>
         {#each periods as period}
           <line class="period" x1={x(periodStart(period))} x2={x(periodStart(period))} y1={top} y2={height - bottom}/>
           <text class="axis" x={x(periodStart(period) + periodLength(period) / 2)} y={height - 8}>{periodLabel(period)}</text>
         {/each}
         <line class="zero" x1={left} x2={width - right} y1={y(0)} y2={y(0)}/>
-        <text class="axis side" x="4" y={top + 8}>{home} +{maxMargin}</text>
-        <text class="axis side" x="4" y={height - bottom}>{away} +{maxMargin}</text>
+        <text class="axis side" x="4" y={top + 8}>{label(home)} +{maxMargin}</text>
+        <text class="axis side" x="4" y={height - bottom}>{label(away)} +{maxMargin}</text>
         <path class="margin" d={path}/>
         {#each stoppages as stoppage}
           <path class="timeout" d={`M${x(stoppage.elapsed)} ${height - bottom} l-3 6 h6 z`} style={`fill:${color(stoppage.team)}`}>
             <title>{stoppage.description}</title></path>
+        {/each}
+        {#each moments as moment}
+          <g class={`foul-moment ${moment.kind}`} role="button" tabindex="0" transform={`translate(${x(moment.elapsed)} ${top - 6})`}
+            aria-label={`${moment.label}. Open event ${moment.playId}`} style={`--moment-color:${color(moment.team)}`}
+            on:click={() => onopen(moment.playId)} on:keydown={event => {if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); onopen(moment.playId);}}}>
+            {#if moment.kind === 'foul_out'}<path d="M-3 -3 L3 3 M3 -3 L-3 3"/>{:else}<circle r={moment.kind === 'double_bonus' ? 3.4 : 2.6}/>{/if}
+            <title>{moment.label}</title>
+          </g>
         {/each}
         {#if citedElapsed != null}
           <line class="cited" x1={x(citedElapsed)} x2={x(citedElapsed)} y1={top} y2={height - bottom}/>
@@ -116,7 +126,8 @@
         {/each}
       </svg>
       <p class="legend"><span class="key line"></span>Recorded margin <span class="key diamond"></span>Lead change
-        <span class="key triangle"></span>Timeout <span class="key cited-key"></span>Cited event</p>
+        <span class="key triangle"></span>Timeout <span class="key cited-key"></span>Cited event
+        {#if moments.length}<span class="key bonus-key"></span>Reached 1-and-1 / double bonus (larger) <span class="key foul-out-key">×</span>Foul-out{/if}</p>
     {:else}<p class="coverage">No events with a recorded score and clock are available, so no margin timeline is drawn.</p>{/if}
   </div>
   <div class="shots">
@@ -125,7 +136,7 @@
       <label>Shot {sport === 'nba' ? 'quarter' : 'period'} <select bind:value={quarter} on:change={restartFilters}><option value="all">All {sport === 'nba' ? 'quarters' : 'periods'}</option>
         {#each shotPeriods as period}<option value={String(period)}>{periodLabel(period)}</option>{/each}</select></label>
       <label>Shot team <select bind:value={team} on:change={() => {player = 'all'; restartFilters();}}><option value="all">Both teams</option>
-        {#each teams as code}<option value={code}>{code}</option>{/each}</select></label>
+        {#each teams as code}<option value={code}>{label(code)}</option>{/each}</select></label>
       <label>Shot player <select bind:value={player} on:change={restartFilters}><option value="all">All players</option>
         {#each players as name}<option value={name}>{name}</option>{/each}</select></label>
     </div>
@@ -135,12 +146,12 @@
     <div class="shot-grid">
       <svg class="court" viewBox="0 0 50 47" role="group" aria-label="Half court with every recorded shot location for the selected filters">
         <rect class="floor" x=".5" y=".5" width="49" height="46" rx=".8"/>
-        <rect x={(nbaCourt.court_width - nbaCourt.lane_width[0]) / 2} y="0" width={nbaCourt.lane_width[0]} height={nbaCourt.lane_length[0]}/>
-        <circle cx="25" cy={nbaCourt.lane_length[0]} r={nbaCourt.free_throw_circle_radius}/>
-        <path d={`M3 ${arcY} A${nbaCourt.basket_center_to_three_point_arc[0]} ${nbaCourt.basket_center_to_three_point_arc[0]} 0 0 0 47 ${arcY}`}/>
-        <path d={`M3 0 L3 ${arcY} M47 0 L47 ${arcY}`}/>
+        <rect x={court.laneX} y="0" width={court.laneWidth} height={court.laneLength}/>
+        <circle cx="25" cy={court.laneLength} r={court.freeThrowRadius}/>
+        <path d={`M${court.cornerLeft} ${court.arcY} A${court.arcRadius} ${court.arcRadius} 0 0 0 ${court.cornerRight} ${court.arcY}`}/>
+        <path d={`M${court.cornerLeft} 0 L${court.cornerLeft} ${court.arcY} M${court.cornerRight} 0 L${court.cornerRight} ${court.arcY}`}/>
         <line x1="22" x2="28" y1="4" y2="4"/>
-        <circle cx="25" cy={nbaCourt.basket_center_to_baseline} r={nbaCourt.basket_ring_inner_radius}/>
+        <circle cx="25" cy={court.basketY} r={court.rimRadius}/>
         {#each located as shot, index}
           <g class="shot" class:made={shot.made} class:current={index === selected} transform={`translate(${shot.x} ${shot.y})`}
             role="button" tabindex="-1" aria-label={`${shot.made ? 'Made' : 'Missed'} shot by ${shot.player}, ${periodLabel(shot.period)} ${shot.clock}`}
@@ -154,7 +165,7 @@
       <div class="shot-detail" aria-live="polite">
         {#if current}
           <div class="shot-title"><span>{periodLabel(current.period)} {current.clock}</span><span>{selected + 1} / {located.length}</span></div>
-          <h6>{current.player} · {current.team}</h6>
+          <h6>{current.player} · {label(current.team)}</h6>
           <p>{current.description}</p>
           <dl><div><dt>Result</dt><dd>{current.made ? 'Made' : 'Missed'}</dd></div>
             <div><dt>Shot value</dt><dd>{current.value ?? 'Not recorded'}</dd></div>
@@ -199,6 +210,9 @@
   .key {display:inline-block;width:12px;height:12px;margin-right:-4px;} .key.line {height:2px;background:#91f2d5;}
   .key.diamond {width:8px;height:8px;background:#ffc680;transform:rotate(45deg);} .key.triangle {width:0;height:0;border:6px solid transparent;border-bottom-color:#a7becd;border-top:0;}
   .key.cited-key {width:2px;background:#80e7d1;}
+  .key.bonus-key {width:8px;height:8px;border-radius:50%;background:#c7d6e0;} .key.foul-out-key {width:auto;height:auto;color:#ff9b8a;font-weight:700;}
+  .foul-moment {cursor:pointer;} .foul-moment circle {fill:var(--moment-color);stroke:#071521;stroke-width:1;}
+  .foul-moment path {stroke:#ff9b8a;stroke-width:1.6;} .foul-moment:focus-visible circle,.foul-moment:focus-visible path {stroke:#fff;}
   .filters {display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
   label {display:flex;flex-direction:column;gap:6px;min-width:0;font-size:var(--text-sm);}
   button,select {border:1px solid #426376;background:#102c3b;color:#e6f3fa;border-radius:var(--radius-sm);padding:9px;max-width:100%;font:inherit;font-size:var(--text-sm);}

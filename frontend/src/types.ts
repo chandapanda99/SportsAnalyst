@@ -145,7 +145,13 @@ export type NBABoxScorePlayer = {
   minutes?: number | null; points?: number | null; rebounds?: number | null; assists?: number | null; steals?: number | null;
   blocks?: number | null; turnovers?: number | null; plus_minus?: number | null;
 };
-export type NBABoxScore = {teams: NBABoxScoreTeam[]; players: NBABoxScorePlayer[]; source_packages?: string[]; note?: string};
+/** College game setting from the ESPN schedule; ranks are AP ranks (1-25), missing when unranked. */
+export type BasketballGameContext = {
+  venue?: string | null; city?: string | null; neutral_site?: boolean | null; conference_game?: boolean | null;
+  event?: string | null; home_rank?: number | null; away_rank?: number | null; attendance?: number | null;
+};
+export type NBABoxScore = {teams: NBABoxScoreTeam[]; players: NBABoxScorePlayer[]; source_packages?: string[]; note?: string;
+  context?: BasketballGameContext};
 export type NBAGamePlays = {plays: Evidence[]; box_score?: NBABoxScore | null; coverage: string; message?: string; retryable?: boolean};
 /** A player who may fill an unrecorded NFL lineup slot; never confirmed on the field for the play. */
 export type LineupCandidate = {name: string; position: string; status: 'projected' | 'played'; snap_share?: number | null};
@@ -196,6 +202,9 @@ export type PlayVisualization = {
   home_expected_goals?: number | null; away_expected_goals?: number | null;
   quarter_seconds_remaining?: number; game_seconds_remaining?: number;
   secondary_player_name?: string; secondary_player_role?: string; tertiary_player_name?: string; tertiary_player_role?: string;
+  /** College basketball state after the event: team fouls this half, the free-throw state each team shoots in, player fouls. */
+  home_team_fouls?: number | null; away_team_fouls?: number | null; home_bonus?: string | null; away_bonus?: string | null;
+  player_fouls?: number | null; player_fouled_out?: boolean | null; home_team_code?: string | null; away_team_code?: string | null;
 };
 export type Claim = { claim_id: string; claim_type: 'measured' | 'interpretation'; statement: string; evidence_ids: string[]; confidence: string };
 export type Chart = { chart_id: string; title: string; specification: Record<string, unknown>; evidence_ids: string[] };

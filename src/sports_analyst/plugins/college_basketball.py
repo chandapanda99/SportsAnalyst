@@ -31,7 +31,13 @@ from sports_analyst.models import (
     stable_id,
 )
 from sports_analyst.plugins.basketball import MBB_RULES, WBB_RULES, BasketballLeague, BasketballRules, using_league
-from sports_analyst.plugins.college_game_states import BONUS_COLUMNS, FOUL_TROUBLE_COLUMNS, bonus_trips, foul_trouble
+from sports_analyst.plugins.college_game_states import (
+    BONUS_COLUMNS,
+    FOUL_TROUBLE_COLUMNS,
+    bonus_trips,
+    event_states,
+    foul_trouble,
+)
 from sports_analyst.plugins.nba import (
     DEFAULTS as NBA_DEFAULTS,
 )
@@ -180,6 +186,14 @@ def id_coded(frame: pl.DataFrame) -> pl.DataFrame:
         if code in columns and f"{code}_code" not in columns:
             expressions.append(pl.col(code).alias(f"{code}_code"))
         expressions.append(pl.col(team_id).cast(pl.String).str.replace(r"\.0$", "").alias(code))
+    if "play_id" in columns and "play_source_id" not in columns:
+        # ESPN college play ids run to 18 digits, past what a float or a browser number holds exactly. Events are
+        # renumbered by their place in the game (the source's repaired order where recorded), keeping the source id.
+        # Both count from 1 (order_index from 0), so a game fetched on its own keeps the season file's numbers.
+        order = next(((name, base) for name, base in (("order_index", 1), ("game_play_number", 0)) if name in columns), None)
+        if order:
+            expressions += [pl.col("play_id").alias("play_source_id"),
+                            (pl.col(order[0]).cast(pl.Int64, strict=False) + order[1]).cast(pl.String).alias("play_id")]
     return frame.with_columns(expressions) if expressions else frame
 
 
@@ -238,6 +252,24 @@ def _conference_names(standings: pl.DataFrame) -> dict[str, str]:
     rows = standings.select(pl.col("team_id").cast(pl.String), pl.col("group_name").cast(pl.String)).unique()
     rows = rows.filter(~pl.col("group_name").str.contains(r"(?i)crown|tournament|invitational|classic"))
     return {identifier(team): name for team, name in rows.iter_rows()}
+
+
+def with_event_states(events: list, pbp: pl.DataFrame, rules) -> list:
+    """Events with team fouls, bonus state and player fouls attached where their game's play-by-play records them."""
+    states = event_states(pbp, rules)
+    codes: dict[str, dict[str, str | None]] = {}
+    if {"game_id", "home_team_abbrev_code", "away_team_abbrev_code"} <= set(pbp.columns):
+        for row in pbp.select(pl.col("game_id").cast(pl.String), "home_team_abbrev_code", "away_team_abbrev_code").unique(
+                "game_id").iter_rows(named=True):
+            codes[row["game_id"]] = {"home_team_code": row["home_team_abbrev_code"] or None,
+                                     "away_team_code": row["away_team_abbrev_code"] or None}
+    attached = []
+    for event in events:
+        update = {**codes.get(str(event.game_id), {}), **states.get((str(event.game_id), int(event.play_id or 0)), {})}
+        if update and event.visualization is not None:
+            event = event.model_copy(update={"visualization": event.visualization.model_copy(update=update)})
+        attached.append(event)
+    return attached
 
 
 def season_conferences(supplemental: dict[str, dict[int, pl.DataFrame]], season: int) -> dict[str, tuple[str, str]]:
@@ -505,8 +537,10 @@ class CollegeBasketballPlugin(NBAPlugin):
 
     def game_events(self, frame: pl.DataFrame, manifest: DatasetManifest,
                     supplemental: dict[str, dict[int, pl.DataFrame]]) -> list:
+        frame = id_coded(frame)
         with using_league(self.league()):
-            return super().game_events(id_coded(frame), manifest, supplemental)
+            events = super().game_events(frame, manifest, supplemental)
+        return with_event_states(events, frame, self.rules)
 
     def analyze(
             self,
@@ -557,7 +591,13 @@ class CollegeBasketballPlugin(NBAPlugin):
         if thin:
             caveats.append(f"The {', '.join(map(str, thin))} source files hold only a small share of that season's games, "
                            "so results for those seasons describe a partial schedule.")
-        return NBAAnalysisResult(result.aggregate_evidence, result.play_evidence, result.charts, result.executions, caveats)
+        play_evidence = result.play_evidence
+        for season, frame in datasets.items():
+            games = {item.game_id for item in play_evidence if item.season == season}
+            if games and "game_id" in frame.columns:
+                cited = frame.filter(pl.col("game_id").cast(pl.String).is_in(list(games)))
+                play_evidence = with_event_states(play_evidence, cited, self.rules)
+        return NBAAnalysisResult(result.aggregate_evidence, play_evidence, result.charts, result.executions, caveats)
 
     def _attach_game_states(self, request: AnalysisRequest, datasets: dict[int, pl.DataFrame],
                             supplemental: dict[str, dict[int, pl.DataFrame]]) -> None:
