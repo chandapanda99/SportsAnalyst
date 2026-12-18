@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class ProviderCapability(BaseModel):
     model_config = ConfigDict(frozen=True)
     provider_id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
-    sport: Literal["cfb", "nfl", "nba", "soccer"]
+    sport: Literal["cfb", "nfl", "nba", "soccer", "mbb"]
     upstream: str
     datasets: tuple[str, ...]
     acquisition: Literal["game", "season", "team"]
@@ -43,6 +43,13 @@ CAPABILITIES = (
                        automatic=True, datasets=("plays", "schedules", "team_stats", "player_stats", "shots", "lineups"),
                        reference_url="https://github.com/sportsdataverse/sportsdataverse-data",
                        limitation="Individual release assets and upstream definitions must be verified before new capabilities are enabled."),
+    ProviderCapability(provider_id="sportsdataverse_mbb", sport="mbb", upstream="SportsDataverse college basketball releases",
+                       acquisition="season", automatic=True,
+                       datasets=("plays", "schedules", "team_stats", "player_stats", "shots", "standings", "conferences", "ratings",
+                                 "lineups"),
+                       reference_url="https://github.com/sportsdataverse/sportsdataverse-data",
+                       limitation="National ESPN files; smaller-conference games can lack shot locations or substitutions, and "
+                                  "the 2003-04 box-score files hold only a few games."),
     ProviderCapability(provider_id="espn_soccer", sport="soccer", upstream="ESPN", acquisition="game", automatic=True,
                        datasets=("schedules", "events", "rosters", "team_stats", "player_stats", "expected_goals"),
                        reference_url="https://github.com/sportsdataverse/sportsdataverse-py",

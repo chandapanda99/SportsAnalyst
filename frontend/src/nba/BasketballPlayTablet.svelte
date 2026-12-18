@@ -5,6 +5,7 @@
     import {nbaCourt, nbaCenterToTablet} from '../surfaceGeometry';
     import SchematicViewport from '../SchematicViewport.svelte';
     import {colorContrastRatio, teamChartDisplayPalette, teamChartPalette, teamLogoUrl} from '../teamPalettes';
+    import {periodLabel} from './nbaRecap';
 
     export let play: Evidence;
     export let onclose: () => void;
@@ -16,6 +17,8 @@
     }
 
     $: visualization = play.visualization;
+    // College games reuse this NBA court until the NCAA court is drawn; colors and labels follow the league.
+    $: sport = visualization?.sport ?? 'nba';
     $: shot = courtPoint(visualization?.shot_x, visualization?.shot_y, visualization?.shot_coordinate_system);
     $: shotDistance = visualization?.shot_distance ?? describedDistance(play.description ?? '');
     $: madeShot = visualization?.shot_result?.toLowerCase() === 'made'
@@ -28,14 +31,14 @@
     $: eventTeam = visualization?.team_abbreviation ?? play.team ?? '';
     // A defensive rebound or defensive foul is credited to the defense; the possession belongs to the other team.
     $: offenseTeam = visualization?.possession_team ?? eventTeam;
-    $: teamPalette = teamChartDisplayPalette(eventTeam, 'nba');
-    $: offensePalette = teamChartDisplayPalette(offenseTeam, 'nba');
-    $: homePalette = teamChartDisplayPalette(home, 'nba');
-    $: awayPalette = teamChartDisplayPalette(away, 'nba');
-    $: homeVenuePalette = teamChartPalette(home, 'nba', play.season);
-    $: homeLogo = teamLogoUrl(home, 'nba', play.season);
+    $: teamPalette = teamChartDisplayPalette(eventTeam, sport);
+    $: offensePalette = teamChartDisplayPalette(offenseTeam, sport);
+    $: homePalette = teamChartDisplayPalette(home, sport);
+    $: awayPalette = teamChartDisplayPalette(away, sport);
+    $: homeVenuePalette = teamChartPalette(home, sport, play.season);
+    $: homeLogo = teamLogoUrl(home, sport, play.season);
     $: defenseTeam = visualization?.defensive_team ?? (offenseTeam === home ? away : home);
-    $: defensePalette = teamChartDisplayPalette(defenseTeam, 'nba');
+    $: defensePalette = teamChartDisplayPalette(defenseTeam, sport);
     $: courtPlayers = lineupMarkers(
         visualization?.offense_player_ids, visualization?.defense_player_ids,
         visualization?.offense_names, visualization?.defense_names,
@@ -148,7 +151,7 @@
         <strong><span class="team-score" style={`--score-color:${awayPalette[0]}`}>{away} {visualization?.away_score ?? '—'}</span>
             <i>–</i><span class="team-score" style={`--score-color:${homePalette[0]}`}>{home} {visualization?.home_score ?? '—'}</span></strong>
         {#if margin}<span class="margin" title="Score margin when the play was recorded">{margin}</span>{/if}
-        <span>{visualization?.period ? `Q${visualization.period}` : 'Period —'}</span>
+        <span>{visualization?.period ? periodLabel(visualization.period, sport) : 'Period —'}</span>
         <span>{visualization?.clock ?? 'Clock —'}</span>
         {#if gameTimeLeft}<span title="Regulation game time remaining when the play started">{gameTimeLeft} game left</span>{/if}
         <b>{visualization?.event_type ?? (visualization?.shooting_play ? 'Shot' : 'Recorded event')}</b>
@@ -194,7 +197,7 @@
         <div class="event-card">
             <span>{visualization?.team_abbreviation ?? play.team}</span>
             <h4>{visualization?.player_name ?? 'Recorded NBA event'}</h4>
-            {#if visualization?.player_id}<PlayerPortrait id={visualization.player_id} sport="nba" name={visualization.player_name ?? 'Player'}/>{/if}
+            {#if visualization?.player_id}<PlayerPortrait id={visualization.player_id} {sport} name={visualization.player_name ?? 'Player'}/>{/if}
             <p>{play.description}</p>
             <dl>
                 <div><dt>Shot value</dt><dd>{visualization?.shot_value ?? '—'}</dd></div>

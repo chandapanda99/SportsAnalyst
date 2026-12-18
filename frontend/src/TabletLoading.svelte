@@ -1,10 +1,11 @@
 <script lang="ts">
+  import {isBasketball} from './basketball';
   export let sport = 'nfl';
   export let message = 'Rendering Tablet…';
   export let detail = 'Preparing the recorded play and its schematic.';
   export let compact = false;
   let position = 45;
-  $: basketball = sport === 'nba';
+  $: basketball = isBasketball(sport);
   $: soccer = sport === 'soccer';
   $: ballX = 24 + position * 2.72;
   $: ballY = 77 - Math.sin(position / 100 * Math.PI) * 35;

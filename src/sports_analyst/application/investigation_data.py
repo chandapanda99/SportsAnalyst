@@ -7,8 +7,24 @@ import polars as pl
 
 from sports_analyst.application.preparation import prepare_investigation
 from sports_analyst.models import DatasetManifest
+from sports_analyst.plugins.basketball import COLLEGE_BASKETBALL_SPORTS
 
 logger = logging.getLogger("sports_analyst.service")
+
+
+def primary_manifest(app, request, season, partition):
+    """The season's play-by-play, or its schedule where college play-by-play is not published (2004-05)."""
+    if request.sport == "cfb":
+        return app.store.manifest_for_season(season, "schedules", request.sport, request.scope.competition, partition)
+    if request.sport in COLLEGE_BASKETBALL_SPORTS:
+        try:
+            manifest = app.store.manifest_for_season(season, "play_by_play", request.sport, request.scope.competition, partition)
+            if manifest.row_count and manifest.availability != "source_unavailable":
+                return manifest
+        except KeyError:
+            pass
+        return app.store.manifest_for_season(season, "schedules", request.sport, request.scope.competition, partition)
+    return app.store.manifest_for_season(season, "play_by_play", request.sport, request.scope.competition, partition)
 
 
 def load_investigation_data(app, request, identifier, connector, plugin):
@@ -18,21 +34,27 @@ def load_investigation_data(app, request, identifier, connector, plugin):
         from sports_analyst.plugins.soccer import SEASON_METRICS
 
     partition, prepared_seasons = prepare_investigation(app, request, identifier)
+    college = request.sport in COLLEGE_BASKETBALL_SPORTS
     manifests = {
-        season: app.store.manifest_for_season(season, "schedules" if request.sport == "cfb" else "play_by_play",
-                                             request.sport, request.scope.competition, partition)
+        season: primary_manifest(app, request, season, partition)
         for season in prepared_seasons
     }
     pbp_columns = plugin.required_play_by_play_columns(request)
-    datasets = {
-        season: app._load_dataset(
-            connector,
-            manifest,
-            pbp_columns,
-            app._nfl_play_by_play_predicate(request, manifest) if request.sport == "nfl" else None,
-        )
-        for season, manifest in manifests.items()
-    }
+    if college:
+        # Only the columns this season's play-by-play recorded; a season without play-by-play analyzes box scores alone.
+        datasets = {season: (app._load_dataset(connector, manifest, [c for c in pbp_columns if c in manifest.columns])
+                             if manifest.dataset == "play_by_play" else pl.DataFrame())
+                    for season, manifest in manifests.items()}
+    else:
+        datasets = {
+            season: app._load_dataset(
+                connector,
+                manifest,
+                pbp_columns,
+                app._nfl_play_by_play_predicate(request, manifest) if request.sport == "nfl" else None,
+            )
+            for season, manifest in manifests.items()
+        }
     required_supplemental = plugin.required_supplemental_datasets(request)
     analysis_seasons = set(request.scope.included_seasons)
     supplemental_manifests: dict[str, dict[int, DatasetManifest]] = {}
@@ -44,7 +66,7 @@ def load_investigation_data(app, request, identifier, connector, plugin):
             continue
         if request.sport in {"cfb", "soccer"} and manifest.partition_key != partition:
             continue
-        if request.sport in {"nfl", "nba"}:
+        if request.sport in {"nfl", "nba", *COLLEGE_BASKETBALL_SPORTS}:
             if manifest.partition_key not in {None, partition}:
                 continue
             if partition and manifest.partition_key is None and (manifest.dataset, manifest.season) in scoped_packages:

@@ -80,13 +80,24 @@ def date_bounds(segment: str) -> tuple[date | None, date | None, str]:
     return (date.fromisoformat(start) if start else None, date.fromisoformat(end) if end else None, phase)
 
 
+def _league_segments():
+    """The active league's own segment catalog, when it is not the NBA (college leagues bring theirs)."""
+    from sports_analyst.plugins.basketball import active_league
+
+    league = active_league()
+    return (league.segments, league.segment_ids) if league.segment_ids is not None else (NBA_SEGMENTS, None)
+
+
 def available_segments(schedule: pl.DataFrame, season: int) -> list[dict[str, str]]:
     frame = _prepared_schedule(schedule)
-    return [option for option in NBA_SEGMENTS if _segment_game_ids(frame, season, option["value"])]
+    segments, select = _league_segments()
+    select = select or _segment_game_ids
+    return [option for option in segments if select(frame, season, option["value"])]
 
 
 def segment_game_ids(schedule: pl.DataFrame, season: int, segment: str) -> set[str]:
-    return _segment_game_ids(_prepared_schedule(schedule), season, segment)
+    _segments, select = _league_segments()
+    return (select or _segment_game_ids)(_prepared_schedule(schedule), season, segment)
 
 
 def _segment_game_ids(frame: pl.DataFrame, season: int, segment: str) -> set[str]:

@@ -1,6 +1,7 @@
 <script lang="ts">
   import BasketballLoadingAnimation from './nba/BasketballLoadingAnimation.svelte';
   import SoccerLoadingAnimation from './soccer/SoccerLoadingAnimation.svelte';
+  import {isBasketball} from './basketball';
 
   export let activeSport: string;
   /** True while data downloads; otherwise an analysis is running. */
@@ -41,11 +42,11 @@
         </button>
       {/if}
     </div>
-    <div class="play-visual" class:nba-loading={activeSport === 'nba'} class:soccer-loading={activeSport === 'soccer'} aria-hidden="true">
+    <div class="play-visual" class:nba-loading={isBasketball(activeSport)} class:soccer-loading={activeSport === 'soccer'} aria-hidden="true">
       <div class="play-caption">
-        <span>{activeSport === 'nba' ? 'Live possession' : activeSport === 'soccer' ? 'Live buildup' : 'Live drive'}</span><b>{Math.round(progress * 100)}
+        <span>{isBasketball(activeSport) ? 'Live possession' : activeSport === 'soccer' ? 'Live buildup' : 'Live drive'}</span><b>{Math.round(progress * 100)}
         %</b></div>
-      {#if activeSport === 'nba'}
+      {#if isBasketball(activeSport)}
         <BasketballLoadingAnimation/>
       {:else if activeSport === 'soccer'}
         <SoccerLoadingAnimation/>

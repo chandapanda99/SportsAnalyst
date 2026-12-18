@@ -198,7 +198,7 @@ def contract(manifest):
                             "Require minutes for appearance rates.")
     team_namespace = ("abbreviation" if sport == "nfl" or team in {
         "team_abbreviation", "team_abbrev", "team_tricode"} else namespace + "_team_id") if team else None
-    convention = {"nfl": "start_year", "cfb": "start_year", "nba": "end_year"}.get(sport, "competition_specific")
+    convention = {"nfl": "start_year", "cfb": "start_year", "nba": "end_year", "mbb": "end_year"}.get(sport, "competition_specific")
     return DatasetContract(sport=sport, dataset=dataset, namespace=namespace, grain=grain, season_convention=convention,
                            keys=keys, game=game, team=team, player=player, player_namespace=player_namespace,
                            team_namespace=team_namespace,

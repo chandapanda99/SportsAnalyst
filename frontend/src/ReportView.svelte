@@ -24,6 +24,7 @@
   import type {PrefetchedEvidence} from './reportHelpers';
   import {revealPanel} from './revealPanel';
   import type {Claim, Evidence, Investigation, InvestigationSummary} from './types';
+  import {isBasketball} from './basketball';
 
   type SavedReport = Investigation | InvestigationSummary;
 
@@ -418,11 +419,11 @@
 </section>
 <section class="plays" id="report-examples" tabindex="-1" aria-label="Examples">
   <div class="section-title">
-    <h2>Representative {activeSport === 'nba' ? 'possessions' : activeSport === 'soccer' ? 'matches' : activeSport === 'cfb' && !active.play_evidence.some(play => play.play_id !== 0) ? 'games' : 'plays'}</h2><small>Examples
+    <h2>Representative {isBasketball(activeSport) ? 'possessions' : activeSport === 'soccer' ? 'matches' : activeSport === 'cfb' && !active.play_evidence.some(play => play.play_id !== 0) ? 'games' : 'plays'}</h2><small>Examples
     from {active.run.comparison_subject ? 'each subject' : 'both periods'}—not the entire
     sample</small>
   </div>
-  <p class="section-help">Select a {activeSport === 'soccer' ? 'match' : activeSport === 'nba' ? 'possession' : 'play'} to inspect it.</p>
+  <p class="section-help">Select a {activeSport === 'soccer' ? 'match' : isBasketball(activeSport) ? 'possession' : 'play'} to inspect it.</p>
   <dl class="play-tag-legend">
     <div><dt>Typical</dt><dd>close to the usual result</dd></div>
     <div><dt>Metric example</dt><dd>shows a chosen metric at work, often a big gain or loss</dd></div>
@@ -435,7 +436,7 @@
     <div class="evidence-window-group">
       <div class="evidence-window-heading">
         <strong>{group.label}</strong>
-        <small>{evidenceCoverage(group.plays, activeSport === 'nba' ? 'possessions' : activeSport === 'soccer' ? 'matches' : 'plays')}</small>
+        <small>{evidenceCoverage(group.plays, isBasketball(activeSport) ? 'possessions' : activeSport === 'soccer' ? 'matches' : 'plays')}</small>
       </div>
       <div class="play-list">
         {#each group.plays as play}

@@ -1,13 +1,13 @@
 import {loadLeague, resolveSync, logoUrlSync, teamColorsSync, headshotUrl, nbaHeadshotUrl, loadGsis, type LeagueData} from '@sportsdataverse/sdvplot';
 
-const leagues = ['nfl', 'nba', 'cfb', 'soccer'] as const;
+const leagues = ['nfl', 'nba', 'cfb', 'soccer', 'mbb'] as const;
 type Sport = typeof leagues[number];
 const loaded = new Set<string>();
 const cache = new Map<string, {logo?: string; name?: string; colors?: readonly [string, string]}>();
 const leagueData = new Map<string, LeagueData>();
 const initialization = new Map<string, Promise<void>>();
 
-// Only the four supported league shards are loaded; no manifest download, fuzzy
+// Only the supported league shards are loaded; no manifest download, fuzzy
 // name matching, or blocking image requests are needed to open the workspace.
 export function initializeBranding(sport?: string) {
   const selected = leagues.filter(league => !sport || league === sport);
@@ -53,7 +53,7 @@ export async function playerPortrait(id: string, sport: string): Promise<string 
     if (!/^\d+$/.test(id)) return null;
     // NBA discovery uses nba_api IDs, not ESPN IDs. Never cross those namespaces.
     if (sport === 'nba') return nbaHeadshotUrl(id);
-    if (sport === 'cfb' || sport === 'nfl') return headshotUrl(id, sport) ?? null;
+    if (sport === 'cfb' || sport === 'nfl' || sport === 'mbb') return headshotUrl(id, sport) ?? null;
     return null; // Soccer portraits are not supported by the package.
   } catch { return null; }
 }

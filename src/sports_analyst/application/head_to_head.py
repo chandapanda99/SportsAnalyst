@@ -25,7 +25,7 @@ from sports_analyst.models import (
 )
 from sports_analyst.presentation.charts import metric_row_comparison_spec
 
-SUPPORTED_SPORTS = {"nfl", "nba", "soccer", "cfb"}
+SUPPORTED_SPORTS = {"nfl", "nba", "soccer", "cfb", "mbb"}
 PLAYS_PER_SUBJECT = 4
 # Samples further apart than this make totals misleading, so the report says to compare rates.
 UNEQUAL_SAMPLE_RATIO = 1.5
@@ -223,7 +223,7 @@ def investigate_head_to_head(app, request: AnalysisRequest, identifier: str, tra
     from sports_analyst.analysis.prompt_fingerprint import prompt_fingerprint
 
     if request.sport not in SUPPORTED_SPORTS:
-        raise ValueError("Head-to-head comparisons are available for the NFL, NBA, soccer and college football.")
+        raise ValueError("Head-to-head comparisons are available for the NFL, NBA, soccer, college football and college basketball.")
     if request.subject is None or request.comparison_subject is None:
         raise ValueError("Choose two subjects to compare head-to-head.")
     if not request.metrics:

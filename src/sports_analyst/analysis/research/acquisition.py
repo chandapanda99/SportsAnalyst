@@ -20,6 +20,10 @@ def packages(sport):
     from sports_analyst.datasets.nba import NBA_ALL_DATASETS
     from sports_analyst.datasets.nfl import SUPPORTED_DATASETS
 
+    if sport == "mbb":
+        from sports_analyst.datasets.college_basketball import MENS, dataset_definitions
+
+        return list(dataset_definitions(MENS))
     return {"nfl": list(SUPPORTED_DATASETS), "nba": list(NBA_ALL_DATASETS), "cfb": CFB_DATASETS,
             "soccer": ["play_by_play", "team_stats", "lineups", "key_events", "expected_goals", "match_analytics", "asa_analytics",
                        "open_events", "match_players",
@@ -39,6 +43,8 @@ def dependencies(sport, dataset, player=False):
         if dataset in {"team_stats", "lineups", "key_events", "expected_goals", "match_analytics",
                        "asa_analytics", "open_events", "match_players"}:
             return ["play_by_play"]
+    if sport == "mbb" and dataset not in {"schedules", "conferences", "standings", "ratings", "player_value"}:
+        return ["schedules"]
     if sport == "nba" and dataset not in {"schedules", "stats_schedules", "player_crosswalk", "schedule_crosswalk", "team_crosswalk"}:
         return (["stats_schedules", "player_crosswalk"] if player else ["stats_schedules"]) if dataset.startswith("stats_") else ["schedules"]
     return []
@@ -349,6 +355,9 @@ class Acquisition:
             getattr(self.access, "progress", lambda _: None)(f"Preparing {request.sport.upper()} {plan.dataset} · {plan.season}")
         if request.sport in {"nfl", "nba"}:
             return [self.bulk(plan)]
+        if request.sport == "mbb":
+            # National season files through the league's own connector (the same published assets as a sync).
+            return connector.sync([plan.season], [plan.dataset], manifest_callback=app.store.save_manifest)
         if request.sport == "cfb":
             if plan.dataset == "enriched_plays":
                 import importlib.metadata

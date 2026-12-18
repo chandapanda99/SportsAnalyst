@@ -269,6 +269,7 @@ class AnalysisRequest(BaseModel):
 class TeamOption(BaseModel):
     value: str
     label: str
+    group: str | None = None  # e.g. a college team's conference, for grouped pickers
 
 
 class MetricOption(BaseModel):

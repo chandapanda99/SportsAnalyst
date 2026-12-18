@@ -1,6 +1,7 @@
 <script lang="ts">
   import type {ComponentProps} from 'svelte';
   import CFBDiscovery from './cfb/CFBDiscovery.svelte';
+  import {isCollegeBasketball, leagueName} from './basketball';
   import Icon from './Icon.svelte';
   import {clickOutside} from './clickOutside';
   import PlayerPortrait from './PlayerPortrait.svelte';
@@ -63,10 +64,15 @@
   export let compareTeamFilter = '';
   /** Asks for the subject again after Edit and rerun could not fill it in. */
   export let editNotice = '';
+  /** College basketball: conferences to narrow the school list, and the one chosen ('' is all). */
+  export let teamConferences: string[] = [];
+  export let teamConference = '';
 
   // Soccer team values are ESPN IDs, so only the name is shown; other sports add the abbreviation.
+  // College basketball values are ESPN IDs too, so the conference is shown instead.
   $: teamFilterOptions = teamOptions.map(option => ({value: option.value, label: option.label,
-    detail: activeSport === 'soccer' ? '' : option.value}));
+    detail: activeSport === 'soccer' ? '' : isCollegeBasketball(activeSport) ? option.group ?? '' : option.value}));
+  $: league = leagueName(activeSport);
   $: playerTeamName = teamOptions.find(option => option.value === playerTeamFilter)?.label ?? '';
 </script>
 
@@ -87,7 +93,7 @@
   <div class="scope-controls">
     {#if subjectType === 'player'}
       {#if activeSport !== 'cfb'}
-        <SubjectSearch id="player-team-filter" label="Team" options={teamFilterOptions} value={playerTeamFilter}
+        <SubjectSearch id="player-team-filter" label={isCollegeBasketball(activeSport) ? 'School' : 'Team'} options={teamFilterOptions} value={playerTeamFilter}
                        placeholder="All teams · type to filter" emptyMessage="No teams match"
                        onselect={filterPlayersByTeam}/>
       {/if}
@@ -103,7 +109,7 @@
                  aria-invalid={Boolean(playerInput && !selectedPlayerId)} autocomplete="off" placeholder="Search players…"
                  on:focus={openPlayerCombobox}
                  on:input={updatePlayerFilter} on:keydown={handlePlayerKeydown} on:blur={() => playerComboboxOpen = false}/>
-          <button class="combobox-toggle" type="button" aria-label={`Show ${activeSport.toUpperCase()} players`}
+          <button class="combobox-toggle" type="button" aria-label={`Show ${league} players`}
                   disabled={activeSport === 'cfb' && !resolvedTeam} tabindex="-1"
                   on:mousedown|preventDefault={() => playerComboboxOpen = !playerComboboxOpen}>
             {#if playersLoading}<span class="button-spinner" aria-hidden="true"></span>{:else}
@@ -111,10 +117,10 @@
             {/if}
           </button>
           {#if playerComboboxOpen}
-            <div class="team-options" id="sport-player-options" role="listbox" aria-label={`${activeSport.toUpperCase()} players`}>
+            <div class="team-options" id="sport-player-options" role="listbox" aria-label={`${league} players`}>
               {#if playersLoading}
                 <div class="combobox-loading" role="status"><span class="button-spinner" aria-hidden="true"></span>
-                  <span>Loading {activeSport.toUpperCase()} players…</span></div>
+                  <span>Loading {league} players…</span></div>
               {:else if playerLoadError}
                 <div class="combobox-error"><span>{playerLoadError}</span>
                   <button type="button" on:mousedown|preventDefault={() => loadPlayers()}>Retry</button>
@@ -155,10 +161,16 @@
         </select></label>
       {/if}
     {:else if activeSport !== 'cfb'}
+      {#if teamConferences.length}
+        <label>Conference <select bind:value={teamConference} disabled={busy}>
+          <option value="">All conferences</option>
+          {#each teamConferences as conference}<option value={conference}>{conference}</option>{/each}
+        </select></label>
+      {/if}
       <div class="team-control">
-        <label for="sport-team">Team</label>
+        <label for="sport-team">{isCollegeBasketball(activeSport) ? 'School' : 'Team'}</label>
         <div class="team-combobox" use:clickOutside={() => teamComboboxOpen = false}>
-          <input id="sport-team" role="combobox" bind:value={teamInput} aria-label={`${activeSport.toUpperCase()} team`}
+          <input id="sport-team" role="combobox" bind:value={teamInput} aria-label={`${league} team`}
                  aria-expanded={teamComboboxOpen}
                  aria-controls="sport-team-options"
                  aria-autocomplete="list"
@@ -166,17 +178,17 @@
                  aria-invalid={Boolean(teamInput && !resolvedTeam)} autocomplete="off" placeholder="Search teams…"
                  on:focus={openTeamCombobox}
                  on:input={updateTeamFilter} on:keydown={handleTeamKeydown} on:blur={() => teamComboboxOpen = false}/>
-          <button class="combobox-toggle" type="button" aria-label={`Show ${activeSport.toUpperCase()} teams`} tabindex="-1"
+          <button class="combobox-toggle" type="button" aria-label={`Show ${league} teams`} tabindex="-1"
                   on:mousedown|preventDefault={() => teamComboboxOpen = !teamComboboxOpen}>
             <Icon name="chevron-down" size={17}/>
           </button>
           {#if teamComboboxOpen}
-            <div class="team-options" id="sport-team-options" role="listbox" aria-label={`${activeSport.toUpperCase()} teams`}>
+            <div class="team-options" id="sport-team-options" role="listbox" aria-label={`${league} teams`}>
               {#each filteredTeams as option, index}
                 <button id={`team-option-${option.value}`} type="button" role="option" aria-selected={team === option.value}
                         class:active={index === activeTeamIndex} on:mousedown|preventDefault={() => selectTeam(option)}
                         on:mouseenter={() => activeTeamIndex = index}>
-                  <span>{option.label}</span><b>{option.value}</b>
+                  <span>{option.label}</span><b>{isCollegeBasketball(activeSport) ? option.group ?? '' : option.value}</b>
                 </button>
               {:else}
                 <div class="no-team-results">No teams match “{teamFilter}”</div>

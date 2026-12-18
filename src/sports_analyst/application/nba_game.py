@@ -47,14 +47,20 @@ def game_plays(application, investigation_id: str, evidence_id: str) -> dict[str
     cited = next((item for item in bundle.play_evidence if item.evidence_id == evidence_id), None)
     if cited is None:
         raise KeyError("Selected play evidence was not found")
-    if cited.sport != "nba":
-        raise ValueError("NBA play evidence is required")
-    connector, plugin = application._sport("nba")
+    from sports_analyst.plugins.basketball import BASKETBALL_SPORTS
+
+    if cited.sport not in BASKETBALL_SPORTS:
+        raise ValueError("Basketball play evidence is required")
+    connector, plugin = application._sport(cited.sport)
     warnings: list[str] = []
     box_score = _box_score(application, connector, bundle, cited, warnings)
     frame, manifest = _game_frame(application, connector, bundle, cited, "play_by_play", warnings)
     if frame is None or manifest is None or "play_id" not in frame.columns:
         return fallback(cited, box_score)
+    if cited.sport != "nba":
+        from sports_analyst.plugins.college_basketball import id_coded
+
+        frame = id_coded(frame)
     try:
         frame = unique_records(frame.drop_nulls(["game_id", "play_id"]), ["game_id", "play_id"], "NBA game event")
         frame = frame.with_columns(pl.col("play_id").cast(pl.Float64, strict=False).alias("_order")).sort("_order").drop("_order")
@@ -91,16 +97,17 @@ def game_plays(application, investigation_id: str, evidence_id: str) -> dict[str
 def fallback(cited: PlayEvidence, box_score: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"plays": [cited], "box_score": box_score,
             "coverage": "Saved cited event only; game play-by-play is unavailable",
-            "message": "Sync this NBA season's play-by-play and retry to browse the game. The saved analysis is preserved.",
+            "message": f"Sync this {'NBA' if cited.sport == 'nba' else 'college'} season's play-by-play and retry to browse the game. "
+                       "The saved analysis is preserved.",
             "retryable": True}
 
 
 def _candidates(application, bundle, cited: PlayEvidence, dataset: str) -> list[DatasetManifest]:
     """Current snapshots first (league-wide before team-scoped), then the snapshot saved with the analysis."""
-    current = sorted((item for item in application.store.manifests(dataset, "nba") if item.season == cited.season and item.row_count),
+    current = sorted((item for item in application.store.manifests(dataset, cited.sport) if item.season == cited.season and item.row_count),
                      key=lambda item: item.partition_key is not None)
     saved = [item for item in bundle.dataset_manifests
-             if item.dataset == dataset and item.season == cited.season and item.sport == "nba"]
+             if item.dataset == dataset and item.season == cited.season and item.sport == cited.sport]
     if dataset == "play_by_play":
         saved.sort(key=lambda item: item.manifest_id != cited.dataset_manifest_id)
     ordered: dict[str, DatasetManifest] = {}
@@ -129,7 +136,7 @@ def _game_frame(application, connector, bundle, cited: PlayEvidence, dataset: st
 
 
 def _season_frame(application, connector, cited: PlayEvidence, dataset: str) -> pl.DataFrame | None:
-    manifest = next((item for item in application.store.manifests(dataset, "nba") if item.season in {0, cited.season}), None)
+    manifest = next((item for item in application.store.manifests(dataset, cited.sport) if item.season in {0, cited.season}), None)
     if manifest is None:
         return None
     try:
@@ -167,6 +174,11 @@ def _box_score(application, connector, bundle, cited: PlayEvidence, warnings: li
     """Both teams' recorded box-score lines and each team's leading scorers; missing statistics stay missing."""
     from sports_analyst.plugins.nba import canonical_nba_team
 
+    def team_code(row: dict[str, Any]) -> str | None:
+        if cited.sport != "nba":  # College teams are keyed by ESPN team id, as in the analysis.
+            return _text(row, ("team_id",))
+        return canonical_nba_team(row.get("team_abbreviation"))
+
     teams_frame, team_manifest = _game_frame(application, connector, bundle, cited, "team_boxscores", warnings, required=False)
     players_frame, player_manifest = _game_frame(application, connector, bundle, cited, "player_boxscores", warnings, required=False)
     if teams_frame is None and players_frame is None:
@@ -174,7 +186,7 @@ def _box_score(application, connector, bundle, cited: PlayEvidence, warnings: li
     teams: list[dict[str, Any]] = []
     seen: set[str] = set()
     for row in (teams_frame.iter_rows(named=True) if teams_frame is not None else []):
-        code = canonical_nba_team(row.get("team_abbreviation")) or _text(row, ("team_abbreviation",))
+        code = team_code(row) or _text(row, ("team_abbreviation",))
         if not code or code in seen:
             continue
         seen.add(code)
@@ -194,7 +206,7 @@ def _box_score(application, connector, bundle, cited: PlayEvidence, warnings: li
             rows.append(row)
         by_team: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
-            code = canonical_nba_team(row.get("team_abbreviation")) or _text(row, ("team_abbreviation",)) or ""
+            code = team_code(row) or _text(row, ("team_abbreviation",)) or ""
             by_team.setdefault(code, []).append(row)
         for code, team_rows in sorted(by_team.items()):
             team_rows.sort(key=lambda row: (-(_number(row, ("points",)) or 0), -(_number(row, ("minutes",)) or 0)))

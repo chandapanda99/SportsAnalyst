@@ -113,10 +113,10 @@ export function teamLogoUrl(team: string, sport = 'nfl', season?: number): strin
     const supplied = branding(team, sport.toLowerCase(), season).logo;
     if (supplied) return supplied;
     sport = sport.toLowerCase();
-    if (sport === 'cfb' || sport === 'soccer') {
+    if (sport === 'cfb' || sport === 'mbb' || sport === 'soccer') {
         const id = team.trim();
         if (!/^[1-9]\d*$/.test(id)) return null;
-        return `https://a.espncdn.com/i/teamlogos/${sport === 'cfb' ? 'ncaa' : 'soccer'}/500/${id}.png`;
+        return `https://a.espncdn.com/i/teamlogos/${sport === 'soccer' ? 'soccer' : 'ncaa'}/500/${id}.png`;
     }
     if (sport !== 'nfl' && sport !== 'nba') return null;
     const normalizedSport = sport.toLowerCase() === 'nba' ? 'nba' : 'nfl';

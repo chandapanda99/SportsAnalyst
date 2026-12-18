@@ -128,7 +128,7 @@ def _plugin_direction(metric: str, sport: str | None) -> bool | None:
             from sports_analyst.plugins.nfl_shared import HIGHER_IS_BETTER as NFL
 
             return NFL.get(metric) if metric in NFL else PLAYER_METRICS[metric][7] if metric in PLAYER_METRICS else None
-        if sport == "nba":
+        if sport in {"nba", "mbb"}:
             from sports_analyst.plugins.nba import METRICS as NBA
 
             return NBA[metric][5] if metric in NBA else None
@@ -606,7 +606,7 @@ def _fallback_synthesis(
     summary = (
         f"{team}'s measured {primary.label.lower()} {direction} from {baseline_label} to {comparison_label}.{range_context} "
         f"The findings below separate measured changes from "
-        f"{('basketball' if sport == 'nba' else 'soccer' if sport == 'soccer' else 'football')} interpretation "
+        f"{('basketball' if sport in {'nba', 'mbb'} else 'soccer' if sport == 'soccer' else 'football')} interpretation "
         "and link each statement to reproducible evidence."
     )
     if conversation_context:
@@ -1127,11 +1127,17 @@ class EvidenceBoundAgent:
                 return _compact_json(page if detail else [compact_play(item) for item in page])
 
             tools: list[Any] = [inspect_analysis_context, inspect_aggregate_evidence, inspect_representative_plays]
-            sport_label = {"nba": "NBA", "soccer": "Soccer", "nfl": "NFL", "cfb": "College Football"}.get(sport, sport.upper())
-            sport_noun = {"nba": "basketball", "soccer": "soccer", "nfl": "football", "cfb": "college football"}.get(sport, sport)
+            sport_label = {"nba": "NBA", "soccer": "Soccer", "nfl": "NFL", "cfb": "College Football",
+                           "mbb": "Men's College Basketball"}.get(sport, sport.upper())
+            sport_noun = {"nba": "basketball", "soccer": "soccer", "nfl": "football", "cfb": "college football",
+                          "mbb": "college basketball"}.get(sport, sport)
             voice_guide = (
                 NBA_ANALYST_VOICE_GUIDE if sport == "nba" else SOCCER_ANALYST_VOICE_GUIDE if sport == "soccer" else ANALYST_VOICE_GUIDE
             )
+            if sport == "mbb":
+                voice_guide = (NBA_ANALYST_VOICE_GUIDE.replace("experienced NBA analyst", "experienced college basketball analyst")
+                               + "\n- Name the opponent mix (non-conference vs conference, neutral sites) when it changes the read, and "
+                                 "treat roster turnover and transfers as context, not proof of player development.\n")
             if sport == "cfb":
                 voice_guide = (
                     "Write as an experienced college-football analyst. Distinguish recorded game production, opportunity, opponent mix and "

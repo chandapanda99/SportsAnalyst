@@ -60,7 +60,7 @@ export type DatasetManifest = {
   coverage?: {completed_matches?: number; expected_matches?: number; recorded_matches?: number; fetched_intervals?: number; expected_intervals?: number; retained_previous_data?: number; source_unavailable?: number};
 };
 export type AnalysisWindow = { season: number; weeks: [number, number]; segment?: string; start_date?: string; end_date?: string };
-export type TeamOption = { value: string; label: string };
+export type TeamOption = { value: string; label: string; group?: string | null };
 export type DownloadSelection = {kind: 'league' | 'team' | 'conference' | 'division'; ready: boolean; label: string;
   team_ids?: string[]; conference_id?: string; division_id?: string};
 export type DownloadCatalog = {teams: TeamOption[]; conferences: TeamOption[]; divisions: TeamOption[]; season: number};

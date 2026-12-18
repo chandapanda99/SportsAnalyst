@@ -38,6 +38,7 @@ from sports_analyst.models import (
     ToolExecutionRecord,
     stable_id,
 )
+from sports_analyst.plugins.basketball import active_league, active_rules
 from sports_analyst.plugins.nba_context import (
     ADMIN_EVENTS,
     GAME_SPLITS,
@@ -420,6 +421,14 @@ METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
                                   "Recorded defensive rebounds per 36 minutes played.", True),
     "fouls_per_36": ("Personal fouls per 36 minutes", "Defensive discipline", "defense", ["player"],
                      "Recorded personal fouls per 36 minutes played.", False),
+    "steals_per_40": ("Steals per 40 minutes", "Defensive events", "defense", ["player"],
+                      "Recorded steals per 40 minutes played.", True),
+    "blocks_per_40": ("Blocks per 40 minutes", "Defensive events", "defense", ["player"],
+                      "Recorded blocks per 40 minutes played.", True),
+    "defensive_rebounds_per_40": ("Defensive rebounds per 40 minutes", "Defensive events", "defense", ["player"],
+                                  "Recorded defensive rebounds per 40 minutes played.", True),
+    "fouls_per_40": ("Personal fouls per 40 minutes", "Defensive discipline", "defense", ["player"],
+                     "Recorded personal fouls per 40 minutes played.", False),
     "steals_per_100": ("Steals per 100 possessions", "Defensive events", "defense", ["player"],
                        "Steals per 100 team possessions while the player was on court (minutes-share estimate).", True),
     "blocks_per_100": ("Blocks per 100 possessions", "Defensive events", "defense", ["player"],
@@ -535,6 +544,8 @@ PER_100 = {"points_per_100": "points", "assists_per_100": "assists", "rebounds_p
            "fouls_per_100": "fouls"}
 PER_36 = {"steals_per_36": "steals", "blocks_per_36": "blocks", "defensive_rebounds_per_36": "defensive_rebounds",
           "fouls_per_36": "fouls"}
+# College rates use 40 minutes, one regulation game (MBB_RULES.rate_minutes); the NBA uses 36.
+PER_40 = {name.replace("_per_36", "_per_40"): column for name, column in PER_36.items()}
 # ESPN publishes season statistics in long format: one (category, stat_name, value) row per statistic.
 PUBLISHED_STATS = {
     "published_points_per_game": {"player": ("averages", "avgPoints"), "team": ("offensive", "avgPoints")},
@@ -558,6 +569,16 @@ class NBAAnalysisResult:
     charts: list[ChartArtifact]
     executions: list[ToolExecutionRecord]
     caveats: list[str]
+
+
+def _team(value: Any) -> str | None:
+    """The active league's canonical team (an NBA franchise code by default)."""
+    return active_league().canonical_team(value)
+
+
+def _lg() -> str:
+    """The active league's name for messages and titles ("NBA" unless a college analysis is running)."""
+    return active_league().label
 
 
 def _sha(value: Any) -> str:
@@ -692,12 +713,13 @@ def _metric(frame: pl.DataFrame, name: str, subject_type: str) -> float | None:
         player = total["field_goals_attempted"] + 0.44 * total["free_throws_attempted"] + total["turnovers"]
         team = total["tm_field_goals_attempted"] + 0.44 * total["tm_free_throws_attempted"] + total["tm_turnovers"]
         return 100 * player * (total["tm_minutes"] / 5) / (total["minutes"] * team) if total["minutes"] and team else None
-    if name in PER_36:
-        rows = _complete(frame, [PER_36[name], "minutes"])
+    if name in PER_36 or name in PER_40:
+        column, per = (PER_36[name], 36) if name in PER_36 else (PER_40[name], 40)
+        rows = _complete(frame, [column, "minutes"])
         if rows is None or rows.is_empty():
             return None
         minutes = _sum(rows, "minutes") or 0
-        return 36 * (_sum(rows, PER_36[name]) or 0) / minutes if minutes else None
+        return per * (_sum(rows, column) or 0) / minutes if minutes else None
     if name in PER_100:
         rows = _complete(frame, [PER_100[name], "minutes", "tm_minutes", "tm_possessions"])
         if rows is None or rows.is_empty():
@@ -812,6 +834,8 @@ def _effective_segment(segment: str, season_type: str) -> str:
 def _metric_unit(metric: str) -> str:
     if metric in PER_36:
         return "per 36 minutes"
+    if metric in PER_40:
+        return "per 40 minutes"
     if metric in {"published_field_goal_pct", "published_three_point_pct"}:
         return "rate"
     if metric == "published_games_played":
@@ -937,7 +961,7 @@ def _opponent_adjusted_ratings(subject_frame: pl.DataFrame, league: dict[str, pl
     totals = {"possessions": 0.0, "offense": 0.0, "defense": 0.0, "raw_offense": 0.0, "raw_defense": 0.0}
     games = 0
     for row in subject_frame.partition_by("game_id", maintain_order=True):
-        opponent = canonical_nba_team(row[0, opponent_col])
+        opponent = _team(row[0, opponent_col])
         game = str(row[0, "game_id"])
         possessions = _possessions(row)
         offense, defense = _metric(row, "offensive_rating", "team"), _metric(row, "defensive_rating", "team")
@@ -969,6 +993,8 @@ def _opponent_adjusted_ratings(subject_frame: pl.DataFrame, league: dict[str, pl
 class NBAPlugin:
     sport_id = "nba"
     display_name = "NBA"
+    # NBA sources mix ESPN and NBA Stats ids for one person, so players merge by name; college names repeat across schools.
+    players_keyed_by_id = False
 
     def required_play_by_play_columns(self, request: AnalysisRequest) -> set[str]:
         del request
@@ -1093,6 +1119,7 @@ class NBAPlugin:
                 subject_types=metadata[3],
             )
             for value, metadata in METRICS.items()
+            if self._offers_metric(value)
         ]
         return AnalysisOptions(
             data_setup={
@@ -1148,10 +1175,15 @@ class NBAPlugin:
             },
         )
 
+    @staticmethod
+    def _offers_metric(metric: str) -> bool:
+        """Per-40 rates belong to the college leagues; the NBA offers per-36."""
+        return metric not in PER_40
+
     def explain_metric(self, metric: str) -> MetricDefinition:
         normalized = metric.strip().lower()
         if normalized not in METRICS:
-            raise ValueError(f"unsupported NBA metric {metric!r}")
+            raise ValueError(f"unsupported {_lg()} metric {metric!r}")
         label, category, _domain, _subjects, description, higher = METRICS[normalized]
         formulas = {
             "offensive_rating": "100 × points / estimated possessions",
@@ -1174,6 +1206,7 @@ class NBAPlugin:
             "pace": "estimated possessions / games",
             "turnover_rate": "TOV (including team turnovers for teams) / estimated possessions",
             **{name: f"36 × {column.replace('_', ' ')} / minutes" for name, column in PER_36.items()},
+            **{name: f"40 × {column.replace('_', ' ')} / minutes" for name, column in PER_40.items()},
             **{name: f"100 × {column.replace('_', ' ')} / Σ(team possessions × minutes / (team minutes / 5))"
                for name, column in PER_100.items() if name not in {"points_per_100", "assists_per_100", "rebounds_per_100"}},
             "on_court_defensive_rating": "Σ(unit defensive rating × unit possessions) / Σ unit possessions, over units including the player",
@@ -1194,7 +1227,7 @@ class NBAPlugin:
             category=category,
             description=description,
             formula=formulas.get(normalized, "Aggregate the named box-score statistic over qualifying games."),
-            qualifying_plays="Completed games in the selected NBA season segment and subject scope.",
+            qualifying_plays=f"Completed games in the selected {_lg()} season segment and subject scope.",
             interpretation="Compare the baseline and comparison values together with sample size and game context.",
             higher_is_better=higher,
             limitations=limitations,
@@ -1247,12 +1280,12 @@ class NBAPlugin:
                        *(activity_cols if gated else [])]
             for row in frame.select(columns).drop_nulls([id_col, name_col]).unique().iter_rows(named=True):
                 player_id, name = str(row[id_col]), str(row[name_col])
-                team_code = canonical_nba_team(row.get(team_col)) if team_col else None
+                team_code = _team(row.get(team_col)) if team_col else None
                 if team_col and row.get(team_col) and not team_code:
                     continue
                 if needle and needle not in name.lower() and needle not in player_id.lower() and needle not in (team_code or "").lower():
                     continue
-                identity_key = " ".join(name.casefold().split())
+                identity_key = player_id if self.players_keyed_by_id else " ".join(name.casefold().split())
                 priority = id_candidates.index(id_col)
                 item = found.setdefault(
                     identity_key,
@@ -1291,8 +1324,8 @@ class NBAPlugin:
 
     def default_plan(self, request: AnalysisRequest) -> AnalysisPlan:
         calls = [
-            PlannedToolCall(tool="validate_analysis_scope", arguments={}, purpose="Validate the NBA subject, data, and segments."),
-            PlannedToolCall(tool="compare_time_windows", arguments={}, purpose="Compare selected NBA metrics across the two windows."),
+            PlannedToolCall(tool="validate_analysis_scope", arguments={}, purpose=f"Validate the {_lg()} subject, data, and segments."),
+            PlannedToolCall(tool="compare_time_windows", arguments={}, purpose=f"Compare selected {_lg()} metrics across the two windows."),
             PlannedToolCall(
                 tool="find_representative_possessions", arguments={}, purpose="Attach representative and counterexample evidence."
             ),
@@ -1350,10 +1383,10 @@ class NBAPlugin:
             label = f"{window.season - 1}–{str(window.season)[-2:]}"
             schedule = supplemental.get("schedules", {}).get(window.season, pl.DataFrame())
             if schedule.is_empty():
-                raise ValueError(f"the {name} date range needs the synced {label} NBA schedule to validate its dates")
+                raise ValueError(f"the {name} date range needs the synced {label} {_lg()} schedule to validate its dates")
             segment = _effective_segment(_window_segment(window), request.scope.season_type)
             if not segment_game_ids(schedule, window.season, segment):
-                raise ValueError(f"no {label} NBA games in the synced schedule fall between {window.start_date or 'the season start'} "
+                raise ValueError(f"no {label} {_lg()} games in the synced schedule fall between {window.start_date or 'the season start'} "
                                  f"and {window.end_date or 'the season end'} for the {name} window")
 
     @staticmethod
@@ -1378,7 +1411,7 @@ class NBAPlugin:
     def _splits(request: AnalysisRequest) -> list[str]:
         unknown = sorted(set(request.splits) - set(SPLIT_DIMENSIONS))
         if unknown:
-            raise ValueError(f"unsupported NBA split dimensions: {unknown}")
+            raise ValueError(f"unsupported {_lg()} split dimensions: {unknown}")
         if request.analysis_domain == "defense" and request.subject and request.subject.type == "player":
             return list(request.splits) or DEFAULT_SPLITS  # a player's own shots say nothing about their defense
         return list(request.splits) or DEFAULT_SPLITS_BY_DOMAIN.get(request.analysis_domain, DEFAULT_SPLITS)
@@ -1442,7 +1475,7 @@ class NBAPlugin:
             supplemental_manifests.pop(dataset, None)
         subject = request.subject
         if subject is None:
-            raise ValueError("NBA investigations require a team or player subject")
+            raise ValueError(f"{_lg()} investigations require a team or player subject")
         baseline_segment = _window_segment(request.scope.baseline)
         comparison_segment = _window_segment(request.scope.comparison)
         self._validate_date_windows(request, supplemental)
@@ -1453,14 +1486,14 @@ class NBAPlugin:
         baseline = self._window_frame(request, request.scope.baseline.season, baseline_segment, supplemental)
         comparison = self._window_frame(request, request.scope.comparison.season, comparison_segment, supplemental)
         if (baseline.is_empty() or comparison.is_empty()) and not published_only:
-            raise ValueError("each NBA comparison window requires synced box scores and at least one qualifying game")
+            raise ValueError(f"each {_lg()} comparison window requires synced box scores and at least one qualifying game")
         subject_type = subject.type
         unknown = sorted(set(selected_metrics) - set(METRICS))
         if unknown:
-            raise ValueError(f"unsupported NBA metrics: {unknown}")
+            raise ValueError(f"unsupported {_lg()} metrics: {unknown}")
         incompatible = [name for name in selected_metrics if subject_type not in METRICS[name][3]]
         if incompatible:
-            raise ValueError(f"metrics are incompatible with an NBA {subject_type} subject: {incompatible}")
+            raise ValueError(f"metrics are incompatible with a {_lg()} {subject_type} subject: {incompatible}")
         selected_splits = self._splits(request)
         lineup_source: dict[str, Any] | None = None
         if request.analysis_domain in {"lineups", "impact"} and any(name.startswith("lineup_") for name in selected_metrics):
@@ -1565,7 +1598,7 @@ class NBAPlugin:
         if not aggregate and published_only:
             raise ValueError("ESPN's published season statistics do not record the selected metrics for this subject in both seasons")
         if not aggregate:
-            raise ValueError("the selected NBA metrics are unavailable in the synced datasets")
+            raise ValueError(f"the selected {_lg()} metrics are unavailable in the synced datasets")
         execution = ToolExecutionRecord(
             execution_id=execution_id,
             tool="compare_time_windows",
@@ -1616,7 +1649,7 @@ class NBAPlugin:
         comparison_chart = ChartArtifact(
             chart_id=stable_id("chart", {**parameters, "view": "endpoint-comparison"}),
             title=(
-                "NBA range endpoints"
+                f"{_lg()} range endpoints"
                 if request.scope.comparison_design == "full_seasons"
                 else f"{_segment_title(baseline_segment)} vs {_segment_title(comparison_segment)}"
             ),
@@ -1702,7 +1735,7 @@ class NBAPlugin:
                 request.scope.baseline.season, request.scope.comparison.season)
             charts[0] = comparison_chart.model_copy(update={
                 "chart_id": stable_id("chart", {**parameters, "view": "season-range-comparison"}),
-                "title": "NBA season-by-season comparison", "specification": range_spec, "evidence_ids": range_evidence_ids})
+                "title": f"{_lg()} season-by-season comparison", "specification": range_spec, "evidence_ids": range_evidence_ids})
             if trend_values:
                 charts.append(
                     ChartArtifact(
@@ -1766,7 +1799,8 @@ class NBAPlugin:
                     executions.append(possession_result[1])
                     charts.append(possession_result[2])
         caveats = [
-            "SportsDataverse bulk releases are authoritative for this investigation; live NBA Stats data is optional.",
+            "SportsDataverse bulk releases are authoritative for this investigation"
+            + ("; live NBA Stats data is optional." if _lg() == "NBA" else "."),
             "Detailed segments are shown only when schedule labels or reviewed milestone dates resolve them.",
         ]
         if mislabeled:
@@ -1794,7 +1828,7 @@ class NBAPlugin:
     ) -> tuple[list[AggregateEvidence], ToolExecutionRecord, ChartArtifact] | None:
         """How the subject's possessions (team defense: the opponents' possessions) ended in each window."""
         started_at, started = datetime.now(UTC), perf_counter()
-        team = canonical_nba_team(request.subject.id) or str(request.subject.id)
+        team = _team(request.subject.id) or str(request.subject.id)
         side = "defense" if request.analysis_domain == "defense" else "offense"
         results = []
         for window, frame in ((request.scope.baseline, baseline), (request.scope.comparison, comparison)):
@@ -2241,7 +2275,7 @@ class NBAPlugin:
         """League ranks for the selected metrics and the schedule faced, in both windows."""
         evidence: list[AggregateEvidence] = []
         executions: list[ToolExecutionRecord] = []
-        target = canonical_nba_team(request.subject.id if request.subject else request.scope.team) or ""
+        target = _team(request.subject.id if request.subject else request.scope.team) or ""
         leagues = {"baseline": self._league_teams(request, request.scope.baseline, supplemental),
                    "comparison": self._league_teams(request, request.scope.comparison, supplemental)}
 
@@ -2260,7 +2294,7 @@ class NBAPlugin:
             if current is None:
                 continue
             benchmark_params = {"metric": metric, "season": request.scope.comparison.season, "rank": current["rank"],
-                                "teams": current["teams"], "scope": "30 NBA franchises; exhibition teams excluded"}
+                                "teams": current["teams"], "scope": active_league().league_scope}
             benchmark_id = stable_id("execution", {"tool": "benchmark_against_league", **benchmark_params})
             evidence.append(
                 AggregateEvidence(
@@ -2309,7 +2343,7 @@ class NBAPlugin:
             if opponent_col not in subject_frame.columns:
                 continue
             opponents = [team for value in subject_frame.get_column(opponent_col).drop_nulls().to_list()
-                         if (team := canonical_nba_team(value))]
+                         if (team := _team(value))]
             strength = {team: value for team, frame in leagues[name].items() if (value := _metric(frame, context_metric, "team")) is not None}
             faced = [strength[team] for team in opponents if team in strength]
             if faced:
@@ -2444,7 +2478,7 @@ class NBAPlugin:
         season = window.season
         shots = supplemental.get("stats_shots", {}).get(season, pl.DataFrame())
         stats_schedule = supplemental.get("stats_schedules", {}).get(season, pl.DataFrame())
-        team = canonical_nba_team(subject.id if subject.type == "team" else subject.team_id)
+        team = _team(subject.id if subject.type == "team" else subject.team_id)
         if shots.is_empty() or stats_schedule.is_empty() or team is None:
             return None
         segment = _effective_segment(_window_segment(window), request.scope.season_type)
@@ -2617,7 +2651,7 @@ class NBAPlugin:
         pbp = datasets.get(season, pl.DataFrame())
         if pbp.is_empty() or player_box.is_empty():
             return pl.DataFrame(), {}
-        team = canonical_nba_team(subject.id if subject.type == "team" else subject.team_id)
+        team = _team(subject.id if subject.type == "team" else subject.team_id)
         if team is None and subject.type == "player":
             id_column = "player_id" if "player_id" in player_box.columns else "athlete_id"
             teams = canonical_column(player_box.filter(pl.col(id_column).cast(pl.String) == identifier(subject.id)), "team_abbreviation",
@@ -2710,8 +2744,8 @@ class NBAPlugin:
         """
         event = str(row.get("team_abbreviation") or "")
         home, away = str(row.get("home_team_abbrev") or ""), str(row.get("away_team_abbrev") or "")
-        event_team = canonical_nba_team(event)
-        other = away if event_team and event_team == canonical_nba_team(home) else home if event_team == canonical_nba_team(away) else ""
+        event_team = _team(event)
+        other = away if event_team and event_team == _team(home) else home if event_team == _team(away) else ""
         kind = f"{row.get('type_text') or ''} {row.get('description') or row.get('text') or ''}".casefold()
         if not event:
             return "", ""
@@ -2739,7 +2773,7 @@ class NBAPlugin:
         candidates: list[EvidenceCandidate] = []
         # A team's defensive evidence is the opponent's possessions in its games, scored from the defense's side.
         defensive = subject.type == "team" and request.analysis_domain == "defense"
-        subject_team = canonical_nba_team(subject.id if subject.type == "team" else subject.team_id)
+        subject_team = _team(subject.id if subject.type == "team" else subject.team_id)
         for window_name, window, source_frame, source_manifest in sources:
             schedule = supplemental.get("schedules", {}).get(window.season, pl.DataFrame())
             segment = _effective_segment(_window_segment(window), request.scope.season_type)
@@ -2819,8 +2853,8 @@ class NBAPlugin:
                     )
                 event_team = str(row.get("team_abbreviation") or subject.team_id or subject.id).upper()
                 home, away = str(row.get("home_team_abbrev") or "").upper(), str(row.get("away_team_abbrev") or "").upper()
-                reference = subject_team or canonical_nba_team(event_team)
-                opponent = away if reference and canonical_nba_team(home) == reference else home
+                reference = subject_team or _team(event_team)
+                opponent = away if reference and _team(home) == reference else home
                 context_fields = ("period", "clock", "home_score", "away_score", "description")
                 context_quality = sum(row.get(name) is not None for name in context_fields) / len(context_fields)
                 candidates.append(
@@ -2950,7 +2984,7 @@ class NBAPlugin:
                     for column in (f"away_player_{index}" for index in range(1, 6))
                     if lineup_row.get(column) is not None
                 ]
-                if canonical_nba_team(possession_team) == canonical_nba_team(row.get("away_team_abbrev")):
+                if _team(possession_team) == _team(row.get("away_team_abbrev")):
                     offense_players, defense_players = away_players, home_players
                 else:
                     offense_players, defense_players = home_players, away_players
@@ -2976,9 +3010,10 @@ class NBAPlugin:
             source_packages.extend(name for name in directory_packages if name not in source_packages)
         secondary_player = str(row.get("athlete_name_2") or "") or None
         tertiary_player = str(row.get("athlete_name_3") or "") or None
+        sport = active_rules().league
         return PlayEvidence(
             evidence_id=evidence_id,
-            sport="nba",
+            sport=sport,
             season=season,
             game_id=game_id,
             play_id=play_id,
@@ -2987,7 +3022,7 @@ class NBAPlugin:
             dataset_manifest_id=source_manifest.manifest_id,
             **selection,
             visualization=PlayVisualization(
-                sport="nba",
+                sport=sport,
                 source_packages=source_packages,
                 period=period,
                 quarter=period,

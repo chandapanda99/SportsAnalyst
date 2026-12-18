@@ -12,9 +12,16 @@ from sports_analyst.datasets.cfb_source import CFBSource
 from sports_analyst.datasets.nba import NBA_DATASETS, season_label_verified
 from sports_analyst.datasets.nfl_catalog import DATASET_MIN_SEASONS, LATEST_SYNCABLE_SEASON
 from sports_analyst.datasets.soccer.catalog import SOCCER_COMPETITIONS
+from sports_analyst.plugins.basketball import COLLEGE_BASKETBALL_SPORTS
 
 logger = logging.getLogger(__name__)
 FRESH_SECONDS = 3600
+
+
+def _label(sport):
+    from sports_analyst.plugins.basketball import SPORT_LABELS
+
+    return SPORT_LABELS.get(sport, sport.upper())
 
 
 def coordinator(app):
@@ -25,6 +32,8 @@ def current_season(sport, competition=None):
     now = datetime.now(UTC)
     if sport == "nfl":
         return LATEST_SYNCABLE_SEASON
+    if sport in COLLEGE_BASKETBALL_SPORTS:
+        return now.year + int(now.month >= 8)  # college seasons are labelled by their END year; schedules publish in August
     return now.year + int(now.month >= 7) if sport == "nba" or (sport == "soccer" and not SOCCER_COMPETITIONS[competition][1]) else now.year
 
 
@@ -57,6 +66,14 @@ def requirements(request, first_install):
         if any(word in text for word in ("injur", "availability")):
             optional.add("injuries")
         return required, optional
+    if request.sport in COLLEGE_BASKETBALL_SPORTS:
+        # National box scores and schedules are the core; play-by-play (about 100 MB a season) is fetched here, when an
+        # analysis needs plays, and is optional because some seasons (2004-05) have none.
+        required = {"schedules", "team_boxscores", "conferences", "standings", *({"player_boxscores"} if player else set())}
+        optional = {"play_by_play"}
+        if request.analysis_domain == "published":
+            required.add("player_season_stats" if player else "team_season_stats")
+        return required, optional - required
     if request.sport == "nba":
         # Player usage and per-100 rates read the team's same-game row, so team box scores are always needed.
         required = {"play_by_play", "schedules", "team_boxscores", *({"player_boxscores"} if player else set())}
@@ -181,7 +198,8 @@ def prepare_investigation(app, request, identifier):
                 request.sport, [season], sorted(initial_required | initial_optional), partition_key=partition, competition=competition
             )
             try:
-                app.store.manifest_for_season(season, "play_by_play", request.sport, competition, partition)
+                app.store.manifest_for_season(season, "schedules" if request.sport in COLLEGE_BASKETBALL_SPORTS else "play_by_play",
+                                              request.sport, competition, partition)
                 first_install = False
             except KeyError:
                 first_install = True
@@ -207,14 +225,14 @@ def prepare_investigation(app, request, identifier):
                     continue
                 pending.append(dataset)
             if not pending:
-                app.events.emit(identifier, "preparing", f"Using cached {request.sport.upper()} data · {season}", 0.15)
+                app.events.emit(identifier, "preparing", f"Using cached {_label(request.sport)} data · {season}", 0.15)
                 continue
 
             def progress(phase, dataset, year, completed, total, *detail):
                 app.events.emit(
                     identifier,
                     "preparing",
-                    f"Preparing {request.sport.upper()} · {year} · {dataset.replace('_', ' ')} · {phase}",
+                    f"Preparing {_label(request.sport)} · {year} · {dataset.replace('_', ' ')} · {phase}",
                     0.15,
                     season=year,
                     dataset=dataset,
@@ -222,7 +240,7 @@ def prepare_investigation(app, request, identifier):
                 )
 
             app.events.emit(
-                identifier, "preparing", f"Preparing missing {request.sport.upper()} data · {season}; source coverage will be checked", 0.12
+                identifier, "preparing", f"Preparing missing {_label(request.sport)} data · {season}; source coverage will be checked", 0.12
             )
             if request.sport == "soccer":
                 if "play_by_play" not in pending:
@@ -255,8 +273,8 @@ def prepare_investigation(app, request, identifier):
                 try:
                     manifest = app.store.manifest_for_season(season, dataset, request.sport, competition, partition)
                 except KeyError as error:
-                    raise ValueError(f"Required {request.sport.upper()} {dataset} data are unavailable for {season}") from error
+                    raise ValueError(f"Required {_label(request.sport)} {dataset} data are unavailable for {season}") from error
                 if manifest.row_count == 0 or manifest.availability == "source_unavailable":
-                    raise ValueError(f"Required {request.sport.upper()} {dataset} data are unavailable for {season}; "
+                    raise ValueError(f"Required {_label(request.sport)} {dataset} data are unavailable for {season}; "
                                      "no analysis can be generated from missing data")
     return partition, request.scope.included_seasons

@@ -60,7 +60,7 @@
     <p>{[seasonSpan, play.visualization?.game_date?.slice(0, 10)].filter(Boolean).join(' · ')}</p></div>
     <button class="close-browser" type="button" on:click={onclose} aria-label="Close NBA game browser">×</button></header>
   <p class="context-note">Browse both teams’ recorded events, including events outside the analysis filters. The saved report and its evidence stay unchanged.</p>
-  {#if loading}<TabletLoading sport="nba" message="Loading game context…" detail="Loading recorded NBA game events… The cited event remains available below." compact/>{/if}
+  {#if loading}<TabletLoading sport="nba" message="Loading game context…" detail="Loading recorded {play.visualization?.sport === 'mbb' ? 'college' : 'NBA'} game events… The cited event remains available below." compact/>{/if}
   {#if error}<p role="alert">{error} <button type="button" on:click={() => void load()}>Retry game events</button></p>{/if}
   {#if detail}<p>{detail.coverage}. {detail.message ?? ''}
     {#if detail.retryable}<button type="button" on:click={() => void load()}>Retry game events</button>{/if}</p>{/if}

@@ -523,7 +523,8 @@ main.cfb-background {
     radial-gradient(circle at 75% -15%, var(--color-canvas-glow) 0, transparent 34%)
 }
 
-main.nba-background {
+main.nba-background,
+main.mbb-background {
     background-image: linear-gradient(color-mix(in srgb, var(--color-canvas) var(--art-scrim), transparent), color-mix(in srgb, var(--color-canvas) var(--art-scrim), transparent)),
     url("/NBA/Background/Desktop.svg"),
     radial-gradient(circle at 75% -15%, var(--color-canvas-glow) 0, transparent 32%)

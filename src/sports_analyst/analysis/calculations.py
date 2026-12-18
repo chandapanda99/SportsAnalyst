@@ -58,6 +58,8 @@ SPORT_PLANNER_RULES = {
     ),
     "nfl": "NFL bulk assets are permitted within host budgets.",
     "nba": "NBA bulk assets are permitted within host budgets.",
+    "mbb": ("College basketball box scores, schedules, standings and conferences are national and installed; play-by-play, "
+            "shots, ratings and NCAA lineups are about 100 MB a season, so request them only when an objective needs plays."),
 }
 
 

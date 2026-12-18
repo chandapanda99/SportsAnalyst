@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import {MAX_HEAD_TO_HEAD_SEASONS} from './analysisScope';
   import type {AnalysisOptions, ComparisonWindowOption, PlayerOption} from './types';
+  import {isBasketball, isCollegeBasketball} from './basketball';
 
   type Segment = {value: string; label: string; description: string};
 
@@ -91,7 +92,7 @@
         <div class="window-summary"><span>Measured against</span><strong>{seasonLabel(periodStart)}</strong></div>
       </div>
       {#if periodBlocker}<p class="validation">{periodBlocker}</p>{/if}
-    {:else if ['soccer', 'cfb', 'nba'].includes(activeSport) && comparisonMode === 'date_ranges'}
+    {:else if ['soccer', 'cfb', 'nba', 'mbb'].includes(activeSport) && comparisonMode === 'date_ranges'}
       <div class="window-grid">
         <fieldset>
           <legend>Starting point</legend>
@@ -119,7 +120,7 @@
           {/if}
         </fieldset>
       </div>
-    {:else if activeSport === 'nba'}
+    {:else if isBasketball(activeSport)}
       <div class="window-grid">
         <fieldset>
           <legend class:sr-only={comparisonMode === 'full_seasons'}>{comparisonMode === 'full_seasons' ? 'Range start' : 'Starting point'}</legend>
@@ -163,7 +164,7 @@
         </fieldset>
       </div>
       {#if comparisonMode === 'full_seasons' && windowsDiffer}
-        <p class="range-summary">Includes every NBA season from {seasonLabel(baseline)} through {seasonLabel(comparison)}.</p>
+        <p class="range-summary">Includes every {activeSport === 'nba' ? 'NBA' : 'college'} season from {seasonLabel(baseline)} through {seasonLabel(comparison)}.</p>
       {/if}
     {:else if comparisonMode === 'before_after'}
       <div class="window-grid before-after">
@@ -244,6 +245,6 @@
   {:else}
     <p class="empty-state">{subjectType === 'player' && selectedPlayer
         ? 'No locally synced seasons overlap this player’s recorded career.'
-        : `Sync at least one ${activeSport === 'nba' ? 'SportsDataverse NBA' : activeSport === 'soccer' ? 'Sports Dataverse soccer' : 'nflverse'} season to set up an analysis.`}</p>
+        : `Sync at least one ${activeSport === 'nba' ? 'SportsDataverse NBA' : isCollegeBasketball(activeSport) ? 'SportsDataverse college basketball' : activeSport === 'soccer' ? 'Sports Dataverse soccer' : 'nflverse'} season to set up an analysis.`}</p>
   {/if}
 </section>

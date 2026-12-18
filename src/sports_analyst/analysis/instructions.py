@@ -142,6 +142,18 @@ NBA Stats uses tricodes and its own game and player IDs, so join them only throu
 Seasons are labelled by the year they end. ESPN files the NBA Cup final as a regular-season game; NBA Stats
 does not count it. For within-season evolution, compare game blocks or calendar months from recorded game
 dates with qualifying game counts; a single hot or cold stretch is not a trend.""",
+    "mbb": """Men's college basketball: games are two 20-minute halves with 5-minute overtimes and a 30-second shot clock
+(reset to 20 after an offensive rebound). Team fouls reset each half: the 7th starts one-and-one free throws, the 10th
+two shots; five personal fouls foul a player out. Period splits are halves (H1, H2, OT), and clutch time is the last
+five minutes of the second half or overtime within five points. Player rates are per 40 minutes. Possessions use the
+NBA formula (FGA − ORB + TOV + 0.44 × FTA, averaged with the opponent) so college and NBA ratings share one scale.
+Teams are ESPN team ids; league ranks compare Division I teams only, and non-Division I opponents stay in a team's
+own games but out of rankings. Neutral-site games are a third venue. Conference tournaments count as postseason here,
+although ESPN files them as regular-season games. Schedule strength varies far more than in the NBA: weigh
+non-conference opponents, conference play and opponent-adjusted ratings before calling a change real. Rosters turn over
+every season through graduation and transfers, so a team-level change can be a different roster rather than
+development. Seasons are labelled by the year they end. The 2003-04 source files hold only a few games, and some
+smaller-conference games lack shot locations or substitutions; missing is unknown, not zero.""",
     "soccer": """Soccer: separate results from performance, chance volume from quality, and minutes
 from appearances/starts. Use competition-aware season labels. League points and knockout advancement
 are different outcomes; respect recorded stages, extra time, aggregate ties and shootouts. Do not infer
@@ -191,6 +203,8 @@ DOMAIN_GUIDANCE["running"] = DOMAIN_GUIDANCE["rushing"]
 # These describe football records (tackles, sacks, EPA); other sports must never inherit them.
 FOOTBALL_ONLY_DOMAINS = frozenset({"quarterback", "receiving", "rushing", "running", "defense", "defender"})
 FOOTBALL_SPORTS = frozenset({"nfl", "cfb"})
+# College basketball reads the same box-score and play-by-play shapes as the NBA, so it shares the NBA's domain notes.
+BASKETBALL_DOMAIN_ALIASES = {"mbb": "nba"}
 # Where a sport's data differ from the shared domain guidance, its own text replaces it.
 SPORT_DOMAIN_GUIDANCE = {
     ("nba", "defense"): "Defense: defensive rating and opponent scoring describe what opponents did against this team, so lower "
@@ -282,6 +296,9 @@ def domain_guidance(sport: str, domain: str) -> str:
     """A sport's own text wins; shared football text never reaches another sport."""
     if (sport, domain) in SPORT_DOMAIN_GUIDANCE:
         return SPORT_DOMAIN_GUIDANCE[(sport, domain)]
+    if (BASKETBALL_DOMAIN_ALIASES.get(sport), domain) in SPORT_DOMAIN_GUIDANCE:
+        text = SPORT_DOMAIN_GUIDANCE[(BASKETBALL_DOMAIN_ALIASES[sport], domain)]
+        return text.replace("NBA Stats aggregate", "NCAA lineup data").replace("per 36", "per 40")
     if domain in FOOTBALL_ONLY_DOMAINS and sport not in FOOTBALL_SPORTS:
         return ""
     return DOMAIN_GUIDANCE.get(domain, "")

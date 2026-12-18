@@ -11,6 +11,7 @@ from sports_analyst.application.runtime import sport_registries
 from sports_analyst.config import Settings
 from sports_analyst.datasets.acquisition import timed_stage
 from sports_analyst.datasets.availability import completion_message
+from sports_analyst.datasets.college_basketball import DEFAULT_DATASETS as COLLEGE_DEFAULT_DATASETS
 from sports_analyst.datasets.errors import SyncFailure
 from sports_analyst.datasets.nba import NBA_DEFAULT_DATASETS
 from sports_analyst.datasets.nfl_catalog import LATEST_SYNCABLE_SEASON
@@ -22,6 +23,7 @@ from sports_analyst.datasets.soccer.catalog import (
 )
 from sports_analyst.jobs.object_store import ObjectJobStore
 from sports_analyst.models import DatasetManifest, stable_id
+from sports_analyst.plugins.basketball import BASKETBALL_SPORTS, COLLEGE_BASKETBALL_SPORTS, SPORT_LABELS
 from sports_analyst.storage.local import LocalStore
 
 logger = logging.getLogger("sports_analyst.service")
@@ -32,7 +34,7 @@ def _season_label(sport: str, competition: str | None, season: int) -> str:
         return "reference data"
     if sport == "soccer" and competition in SOCCER_COMPETITIONS:
         return soccer_season_label(competition, season)
-    return f"{season - 1}–{str(season)[-2:]}" if sport == "nba" else str(season)
+    return f"{season - 1}–{str(season)[-2:]}" if sport in BASKETBALL_SPORTS else str(season)
 
 
 class DatasetSyncApplication:
@@ -70,7 +72,7 @@ def run_dataset_sync(
         *, team_ids: list[str] | None = None, conference_id: str | None = None, division_id: str | None = None,
 ) -> list[DatasetManifest]:
     league = (SOCCER_COMPETITIONS.get(competition, ("Soccer",))[0] if sport == "soccer"
-              else {"nfl": "NFL", "nba": "NBA", "cfb": "College Football"}.get(sport, "Unknown sport"))
+              else SPORT_LABELS.get(sport, "Unknown sport"))
     context = {"sport": sport, "competition": competition, "league": league,
                "seasons": list(seasons), "step": "initializing the data library"}
     context["season_label"] = ", ".join(_season_label(sport, competition, season) for season in seasons)
@@ -133,7 +135,8 @@ def _run_dataset_sync(application, seasons, job_id, datasets, sport, competition
     if sport not in application.connectors:
         raise ValueError(f"unsupported sport {sport!r}")
     connector = application.connectors[sport]
-    defaults = ["play_by_play"] if sport == "nfl" else SOCCER_DEFAULT_DATASETS if sport == "soccer" else NBA_DEFAULT_DATASETS
+    defaults = (["play_by_play"] if sport == "nfl" else SOCCER_DEFAULT_DATASETS if sport == "soccer"
+                else COLLEGE_DEFAULT_DATASETS if sport in COLLEGE_BASKETBALL_SPORTS else NBA_DEFAULT_DATASETS)
     selected_datasets = list(datasets or defaults)
     key = job_id or stable_id(
         "sync", {"sport": sport, "competition": competition, "seasons": sorted(seasons),
@@ -146,7 +149,7 @@ def _run_dataset_sync(application, seasons, job_id, datasets, sport, competition
         ",".join(str(season) for season in sorted(seasons)),
         ",".join(selected_datasets),
     )
-    application.events.emit(key, "starting", f"Preparing selected {sport.upper()} datasets", 0.05)
+    application.events.emit(key, "starting", f"Preparing selected {SPORT_LABELS.get(sport, sport.upper())} datasets", 0.05)
 
     if sport == "soccer" and "team_stats" in selected_datasets and "expected_goals" not in selected_datasets:
         selected_datasets.append("expected_goals")
@@ -184,10 +187,10 @@ def _run_dataset_sync(application, seasons, job_id, datasets, sport, competition
         # In-season nflverse packages change after games and stat corrections.
         # Keep older local seasons, but replace selected current-season snapshots.
         existing = {(dataset, season) for dataset, season in existing if season != LATEST_SYNCABLE_SEASON}
-    if sport == "nba":
-        # NBA season IDs use the ending year; July starts the next season.
+    if sport in BASKETBALL_SPORTS:
+        # Basketball season IDs use the ending year; July starts the next NBA season, August the next college one.
         now = datetime.now(UTC)
-        current_season = now.year + int(now.month >= 7)
+        current_season = now.year + int(now.month >= (7 if sport == "nba" else 8))
         existing = {(dataset, season) for dataset, season in existing if season != current_season}
     registered: set[str] = set()
     last_sync_progress = 0.08

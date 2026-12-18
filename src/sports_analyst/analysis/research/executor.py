@@ -18,6 +18,12 @@ from sports_analyst.models import AnalysisWindow, stable_id
 MODELED = {"epa", "wpa", "cpoe", "cp", "xpass", "pass_oe"}
 
 
+
+def _prepared(frame):
+    from sports_analyst.plugins.nba_segments import _prepared_schedule
+
+    return _prepared_schedule(frame)
+
 def key_strings(frame, keys):
     """Normalize exact integral physical floats, never round imprecise IDs or strip leading zeros."""
     schema = frame.collect_schema() if isinstance(frame, pl.LazyFrame) else frame.schema
@@ -158,9 +164,15 @@ class JoinExecutor:
                 usable = True
                 frame = CFBPlugin.window(frame, period, request)
                 games.update(frame["game_id"].cast(pl.String).to_list())
-            elif request.sport == "nba":
+            elif request.sport in {"nba", "mbb"}:
                 from sports_analyst.datasets.nba import normalize_season_phase
                 from sports_analyst.plugins.nba_segments import segment_game_ids
+
+                if request.sport == "mbb":
+                    from sports_analyst.plugins.college_basketball import college_segment_ids
+
+                    segment_game_ids = lambda frame, season, segment: college_segment_ids(  # noqa: E731
+                        _prepared(frame), season, segment)
 
                 frame = normalize_season_phase(frame)
                 # As in the NBA plugin, a full season under REG/POST means that phase only.
@@ -364,7 +376,7 @@ class JoinExecutor:
             for key in ids:
                 accepted.update(team_spellings(self.scan(manifest, [key]).unique().collect()[key].to_list(), identifier))
         allowed = pl.any_horizontal([pl.col(key).cast(pl.String).is_in(sorted(accepted)) for key in ids])
-        if request.sport == "nba" and c.grain == "player_game":
+        if request.sport in {"nba", "mbb"} and c.grain == "player_game":
             from sports_analyst.plugins.nba_context import appearance_predicate
 
             appeared = appearance_predicate(cols)
@@ -388,7 +400,7 @@ class JoinExecutor:
             if field is None:
                 raise ValueError("Requested season-type attribution is not verified for this table; no scope expansion")
             fields.add(field)
-            value = {"REG": "2", "POST": "3"}[request.scope.season_type] if request.sport == "nba" else request.scope.season_type
+            value = {"REG": "2", "POST": "3"}[request.scope.season_type] if request.sport in {"nba", "mbb"} else request.scope.season_type
             allowed &= pl.col(field).cast(pl.String) == value
         if (period.start_date or period.end_date) and attributed is None:
             field = next((k for k in ("game_date", "date", "gameday", "game_date_time") if k in cols), None)

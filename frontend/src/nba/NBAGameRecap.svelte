@@ -3,8 +3,8 @@
   import type {Evidence} from '../types';
   import {nbaCourt} from '../surfaceGeometry';
   import {teamChartDisplayPalette} from '../teamPalettes';
-  import {elapsedSeconds, gameShots, leadChanges, marginTimeline, periodLabel, periodLength, periodStart, timeouts,
-    type RecapShot} from './nbaRecap';
+  import {elapsedSeconds, gameShots, leadChanges, marginTimeline, periodLabel as leaguePeriodLabel, periodLength as leaguePeriodLength,
+    periodStart as leaguePeriodStart, regulationPeriods, timeouts, type RecapShot} from './nbaRecap';
 
   export let plays: Evidence[] = [];
   export let citedId: number | undefined = undefined;
@@ -25,10 +25,14 @@
   let dataKey: unknown;
 
   $: resetData(plays);
+  $: sport = plays[0]?.visualization?.sport ?? 'nba';
+  $: periodLabel = (period: number) => leaguePeriodLabel(period, sport);
+  $: periodLength = (period: number) => leaguePeriodLength(period, sport);
+  $: periodStart = (period: number) => leaguePeriodStart(period, sport);
   $: points = marginTimeline(plays);
   $: changes = leadChanges(points);
   $: stoppages = timeouts(plays);
-  $: lastPeriod = Math.max(4, ...plays.map(play => play.visualization?.period ?? 0));
+  $: lastPeriod = Math.max(regulationPeriods(sport), ...plays.map(play => play.visualization?.period ?? 0));
   $: totalSeconds = periodStart(lastPeriod) + periodLength(lastPeriod);
   $: maxMargin = Math.max(5, ...points.map(point => Math.abs(point.margin)));
   $: periods = Array.from({length: lastPeriod}, (_, index) => index + 1);
@@ -46,8 +50,8 @@
   $: if (selected >= located.length) {selected = 0; pause();}
   $: current = located[selected];
   $: if (current && selected === located.length - 1 && playing) pause();
-  $: homePalette = teamChartDisplayPalette(home, 'nba', season);
-  $: awayPalette = teamChartDisplayPalette(away, 'nba', season);
+  $: homePalette = teamChartDisplayPalette(home, sport, season);
+  $: awayPalette = teamChartDisplayPalette(away, sport, season);
 
   function x(elapsed: number) { return left + (elapsed / totalSeconds) * (width - left - right); }
   function y(margin: number) { return top + (1 - (margin + maxMargin) / (2 * maxMargin)) * (height - top - bottom); }
@@ -82,7 +86,7 @@
 <section class="nba-recap" aria-label="NBA game recap">
   <header><div><small>RECORDED GAME RECAP</small><h4>Score margin and shots</h4></div></header>
   <div class="timeline">
-    <h5>Score margin by quarter</h5>
+    <h5>Score margin by {sport === 'nba' ? 'quarter' : 'half'}</h5>
     {#if points.length}
       <p class="coverage">{points.length} events with a recorded score and clock · {changes.length} lead change{changes.length === 1 ? '' : 's'} ·
         {stoppages.length} recorded timeout{stoppages.length === 1 ? '' : 's'}. The line connects recorded scores only.</p>
@@ -118,7 +122,7 @@
   <div class="shots">
     <h5>Shot chart · field-goal attempts</h5>
     <div class="filters">
-      <label>Shot quarter <select bind:value={quarter} on:change={restartFilters}><option value="all">All quarters</option>
+      <label>Shot {sport === 'nba' ? 'quarter' : 'period'} <select bind:value={quarter} on:change={restartFilters}><option value="all">All {sport === 'nba' ? 'quarters' : 'periods'}</option>
         {#each shotPeriods as period}<option value={String(period)}>{periodLabel(period)}</option>{/each}</select></label>
       <label>Shot team <select bind:value={team} on:change={() => {player = 'all'; restartFilters();}}><option value="all">Both teams</option>
         {#each teams as code}<option value={code}>{code}</option>{/each}</select></label>

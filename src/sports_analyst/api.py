@@ -38,6 +38,7 @@ from sports_analyst.models import (
     ToolDefinition,
     stable_id,
 )
+from sports_analyst.plugins.basketball import BASKETBALL_SPORTS
 
 logger = logging.getLogger("sports_analyst.api")
 
@@ -194,7 +195,7 @@ def create_app(application: AnalystApplication | None = None, frontend_dir: Path
     def data_sources(sport: str | None = None):
         from sports_analyst.datasets.providers import CAPABILITIES
 
-        if sport is not None and sport not in {"nfl", "nba", "cfb", "soccer"}:
+        if sport is not None and sport not in {"nfl", "nba", "cfb", "soccer", "mbb"}:
             raise HTTPException(status_code=400, detail="Unsupported sport")
         sources = [item.model_dump(mode="json") for item in CAPABILITIES if sport is None or item.sport == sport]
         for item in sources:
@@ -241,6 +242,17 @@ def create_app(application: AnalystApplication | None = None, frontend_dir: Path
         except Exception as error:
             logger.exception("cfb_catalog_unavailable season=%s subdivision=%s", season, subdivision)
             raise HTTPException(503, "College-football catalog could not load. Retry or check worker logs.") from error
+
+    @api.get("/api/sports/mbb/catalog")
+    def college_basketball_catalog(season: int | None = Query(None, ge=2002, le=2100)):
+        """Division I schools grouped by conference for one season; fetches that season's small conference files if needed."""
+        try:
+            return service.college_basketball_catalog("mbb", season)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        except Exception as error:
+            logger.exception("college_basketball_catalog_unavailable season=%s", season)
+            raise HTTPException(503, "The college basketball school list could not load. Retry or check worker logs.") from error
 
     @api.get("/api/sports/cfb/players/{athlete_id}/seasons")
     def cfb_player_seasons(athlete_id: str):
@@ -576,7 +588,7 @@ def create_app(application: AnalystApplication | None = None, frontend_dir: Path
             if getattr(item, "sport", None) == "nfl":
                 from sports_analyst.application.nfl_game import game_plays
                 return game_plays(service, investigation_id, evidence_id)
-            if getattr(item, "sport", None) == "nba":
+            if getattr(item, "sport", None) in BASKETBALL_SPORTS:
                 from sports_analyst.application.nba_game import game_plays as nba_game_plays
                 return nba_game_plays(service, investigation_id, evidence_id)
             if getattr(item, "sport", None) != "cfb":

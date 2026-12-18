@@ -5,6 +5,7 @@
   import AnalysisBrief from './AnalysisBrief.svelte';
   import AnalysisProgress from './AnalysisProgress.svelte';
   import CFBDiscovery from './cfb/CFBDiscovery.svelte';
+  import {isBasketball, isCollegeBasketball} from './basketball';
   import DataManager from './DataManager.svelte';
   import FilmRoomRail from './FilmRoomRail.svelte';
   import GettingStartedGuide from './GettingStartedGuide.svelte';
@@ -44,7 +45,8 @@
     nfl: '/NFL/NFL-Logo.png',
     nba: '/NBA/NBA-Logo.png',
     soccer: '/Soccer/Soccer-Ball.png',
-    cfb: '/CFB/ncaa-logo.png'
+    cfb: '/CFB/ncaa-logo.png',
+    mbb: '/CFB/ncaa-logo.png'
   };
   class RunCancelled extends Error {}
 
@@ -114,6 +116,10 @@
   let team = '';
   let teamInput = '';
   let teamFilter = '';
+  /** College basketball narrows the school list to one conference first, like the college football picker. */
+  let teamConference = '';
+  // Every Division I player since 2003 is about 19,000 names; the list shows the first matches and narrows as you type.
+  const MAX_LISTED_COLLEGE_PLAYERS = 300;
   let teamComboboxOpen = false;
   let activeTeamIndex = 0;
   let baseline = 2024;
@@ -244,7 +250,7 @@
   let routeHandled = false;
   let mainElement: HTMLElement | null = null;
   let progressHeading: HTMLElement | null = null;
-  const offlineSports: SportOption[] = [['nfl', 'NFL'], ['nba', 'NBA'], ['soccer', 'Soccer'], ['cfb', 'College Football']]
+  const offlineSports: SportOption[] = [['nfl', 'NFL'], ['nba', 'NBA'], ['soccer', 'Soccer'], ['cfb', 'College Football'], ['mbb', "Men's College Basketball"]]
       .map(([value, label]) => ({value, label, available: false, live_available: false}));
   $: setup = analysisOptions?.data_setup;
   $: serviceOffline = !backendReady && !workspaceLoading && Boolean(workspaceLoadError);
@@ -436,12 +442,12 @@
     if (comparisonMode === 'before_after_milestone') return `${seasonLabel(baseline)} · before vs. after the All-Star break`;
     if (comparisonMode === 'before_after') return `${seasonLabel(baseline)} · weeks 1–${splitWeek - 1} vs. ${splitWeek}–22`;
     if (activeSport === 'soccer' || comparisonMode === 'date_ranges') return `${baselineStartDate}–${baselineEndDate} → ${comparisonStartDate}–${comparisonEndDate}`;
-    if (activeSport === 'nba') return `${seasonLabel(baseline)} ${baselineSegment.replaceAll('_', ' ')} → ${seasonLabel(comparison)} ${comparisonSegment.replaceAll('_', ' ')}`;
+    if (isBasketball(activeSport)) return `${seasonLabel(baseline)} ${baselineSegment.replaceAll('_', ' ')} → ${seasonLabel(comparison)} ${comparisonSegment.replaceAll('_', ' ')}`;
     return `${baseline} weeks ${baselineStartWeek}–${baselineEndWeek} → ${comparison} weeks ${comparisonStartWeek}–${comparisonEndWeek}`;
   }
 
   /** Sports whose plugins validate custom date windows against synced schedules. */
-  const DATE_RANGE_SPORTS = ['soccer', 'cfb', 'nba'];
+  const DATE_RANGE_SPORTS = ['soccer', 'cfb', 'nba', 'mbb'];
   const MODE_ORDER = ['full_seasons', 'season_vs_prior', 'week_ranges', 'date_ranges', 'season_segments', 'before_after', 'before_after_milestone'];
   function modeRank(value: string) {
     const rank = MODE_ORDER.indexOf(value);
@@ -475,7 +481,7 @@
       .filter(option => !fullSeasonOnly || option.value === 'full_seasons' || option.value === 'season_vs_prior')
       .sort((left, right) => modeRank(left.value) - modeRank(right.value));
   // Published NBA season statistics are whole-season figures, so only full-season time frames apply.
-  $: fullSeasonOnly = activeSport === 'nba' && analysisDomain === 'published';
+  $: fullSeasonOnly = isBasketball(activeSport) && analysisDomain === 'published';
   $: headToHeadAvailable = (analysisOptions?.comparison_windows ?? []).some(option => option.value === 'head_to_head');
   $: playersAvailable = (analysisOptions?.subject_types?.length ?? 0) > 1;
   // Report type is step 1 when there is a choice to make; the steps after it number on from there.
@@ -512,16 +518,21 @@
     return local.filter((season) => played.has(season));
   })();
   $: resolvedSubject = subjectType === 'player' ? selectedPlayerId : resolvedTeam;
+  $: teamConferences = isCollegeBasketball(activeSport)
+      ? [...new Set((analysisOptions?.teams ?? []).map(option => option.group).filter((group): group is string => Boolean(group)))].sort()
+      : [];
   $: filteredTeams = (analysisOptions?.teams ?? []).filter((option) => {
     const query = teamFilter.trim().toUpperCase();
-    return !query || option.value.includes(query) || option.label.toUpperCase().includes(query);
+    if (teamConference && option.group !== teamConference) return false;
+    return !query || option.value.includes(query) || option.label.toUpperCase().includes(query)
+        || Boolean(option.group?.toUpperCase().includes(query));
   });
   $: filteredPlayers = knownPlayers.filter((player) => {
     const query = playerFilter.trim().toLowerCase();
     if (activeSport !== 'cfb' && playerTeamFilter && !playerOnTeam(player, playerTeamFilter)) return false;
     return !query || player.name.toLowerCase().includes(query) || player.player_id.toLowerCase().includes(query)
         || player.teams.some((value) => value.toLowerCase().includes(query));
-  });
+  }).slice(0, isCollegeBasketball(activeSport) ? MAX_LISTED_COLLEGE_PLAYERS : undefined);
   $: playerNamesById = new Map(knownPlayers.map((player) => [player.player_id, player.name]));
   $: visibleDomains = (analysisOptions?.analysis_domains ?? []).filter((domain) => domainAvailableForSubject(domain, subjectType, selectedPlayer));
   $: windowsDiffer = headToHead ? periodStart <= comparison && comparison - periodStart < MAX_HEAD_TO_HEAD_SEASONS
@@ -529,7 +540,7 @@
       || (analysisDesign === 'full_seasons' ? periodStart < comparison
           : DATE_RANGE_SPORTS.includes(activeSport) && comparisonMode === 'date_ranges'
               ? baseline !== comparison || baselineStartDate !== comparisonStartDate || baselineEndDate !== comparisonEndDate
-          : activeSport === 'nba'
+          : isBasketball(activeSport)
           ? baseline !== comparison || baselineSegment !== comparisonSegment
               : baseline !== comparison
               || baselineStartWeek !== comparisonStartWeek
@@ -784,6 +795,7 @@
     team = '';
     teamInput = '';
     teamFilter = '';
+    teamConference = '';
     teamComboboxOpen = false;
     activeTeamIndex = 0;
     selectedPlayerId = '';
@@ -801,7 +813,7 @@
     splitWeek = 10;
     seasonType = 'REG';
     subjectType = 'team';
-    analysisDomain = sport === 'nba' ? 'offense' : ['soccer', 'cfb'].includes(sport) ? 'results' : 'passing';
+    analysisDomain = isBasketball(sport) ? 'offense' : ['soccer', 'cfb'].includes(sport) ? 'results' : 'passing';
     comparisonMode = 'full_seasons';
     baselineSegment = 'regular_season';
     comparisonSegment = 'regular_season';
@@ -895,12 +907,12 @@
   ) {
     if (domain.subject_type) {
       if (domain.subject_type !== 'both' && domain.subject_type !== type) return false;
-      if ((activeSport === 'nfl' || activeSport === 'nba') && type === 'player' && player) {
+      if ((activeSport === 'nfl' || isBasketball(activeSport)) && type === 'player' && player) {
         const value = domain.value ?? '';
         // Domains whose activity the player's recorded data never shows are not offered.
         const recordedSeasons = player.seasons_by_domain?.[value];
         if (recordedSeasons) return recordedSeasons.length > 0;
-        if (activeSport === 'nba') return true;
+        if (isBasketball(activeSport)) return true;
         const role = playerRole(player);
         if (role === 'quarterback') return value === 'quarterback';
         if (role === 'receiver') return value === 'receiving';
@@ -1061,7 +1073,7 @@
 
   function playerTeamLabel(team: string) {
     // CFB players carry ESPN school IDs; the school names come from the browsed conference lists.
-    const options = activeSport === 'soccer' ? analysisOptions?.teams ?? []
+    const options = activeSport === 'soccer' || isCollegeBasketball(activeSport) ? analysisOptions?.teams ?? []
         : activeSport === 'cfb' ? [...cfbTeams, ...compareCfbTeams] : [];
     return options.find(option => option.value === team)?.label ?? team;
   }
@@ -1139,7 +1151,7 @@
               : role === 'receiver' ? 'receiving'
                   : role === 'defender' ? 'defender' : analysisDomain;
       selectAnalysisDomain(preferredDomain, true, player);
-    } else if (activeSport === 'nba') {
+    } else if (isBasketball(activeSport)) {
       // Centers and forwards start on rebounding, guards on playmaking and wings on scoring, when their data supports it.
       const role = playerRole(player);
       const preferredDomain = role === 'big' ? 'rebounding' : role === 'guard' ? 'playmaking' : 'scoring';
@@ -1175,7 +1187,7 @@
     if (sport === 'nfl' && player.seasons_by_domain) {
       return player.seasons_by_domain[domain] ?? [];
     }
-    if (sport === 'nba' && player.seasons_by_domain?.[domain]) return player.seasons_by_domain[domain];
+    if (isBasketball(sport) && player.seasons_by_domain?.[domain]) return player.seasons_by_domain[domain];
     return player.seasons;
   }
 
@@ -1204,7 +1216,8 @@
   }
 
   function teamDisplay(value: string, label: string) {
-    return `${label} (${value})`;
+    // College teams are keyed by ESPN ids, which mean nothing to a reader; school names are unique.
+    return isCollegeBasketball(activeSport) ? label : `${label} (${value})`;
   }
 
   function openTeamCombobox(event: FocusEvent) {
@@ -1376,7 +1389,7 @@
     const available = [...new Set([...primary, ...supplemental, ...expanded])];
     const base = available.length ? available : [initialQuestion];
     const contextualized = base.map(example => contextualizeQuestion(example, type, player));
-    if (sport !== 'nba' || type !== 'player' || !player) return contextualized;
+    if (!isBasketball(sport) || type !== 'player' || !player) return contextualized;
     const roleQuestion = nbaRoleQuestions[playerRole(player, sport)]?.[domain]?.replaceAll('{player}', player.name);
     return roleQuestion ? [roleQuestion, ...contextualized.filter(example => example !== roleQuestion)] : contextualized;
   }
@@ -1391,7 +1404,7 @@
     if (analysisDomain === domain && !force) return;
     const replaceSuggested = question.trim() && (question === lastSuggestedQuestion || isCuratedExample(question));
     analysisDomain = domain;
-    if (activeSport === 'nba' && domain === 'published'
+    if (isBasketball(activeSport) && domain === 'published'
         && !['full_seasons', 'season_vs_prior', 'head_to_head'].includes(comparisonMode)) {
       comparisonMode = 'full_seasons';
     }
@@ -1596,7 +1609,9 @@
     }
     const currentNflSeason = activeSport === 'nfl' ? currentSeason : null;
     const now = new Date();
-    const currentNbaSeason = activeSport === 'nba' ? now.getUTCFullYear() + (now.getUTCMonth() >= 6 ? 1 : 0) : null;
+    // College seasons are listed from August, NBA seasons from July; both are named by their end year.
+    const currentNbaSeason = isBasketball(activeSport)
+        ? now.getUTCFullYear() + (now.getUTCMonth() >= (activeSport === 'nba' ? 6 : 7) ? 1 : 0) : null;
     const currentSoccerSeason = activeSport === 'soccer' ? now.getFullYear() +
         (!soccerCompetitions.find(item => item.value === selectedCompetition)?.calendar && now.getMonth() >= 6 ? 1 : 0) : null;
     return eligibleSelectedSeasons(dataset, selectedSeasons).filter((season) =>
@@ -1608,7 +1623,7 @@
 
   function seasonLabel(season: number) {
     if (activeSport === 'soccer' && !soccerCompetitions.find(item => item.value === selectedCompetition)?.calendar) return `${season - 1}–${String(season).slice(-2)}`;
-    return activeSport === 'nba' ? `${season - 1}–${String(season).slice(-2)}` : String(season);
+    return isBasketball(activeSport) ? `${season - 1}–${String(season).slice(-2)}` : String(season);
   }
 
   async function selectCompetition(competition: string, keepRoute = false) {
@@ -1930,7 +1945,7 @@
       } else if (DATE_RANGE_SPORTS.includes(activeSport) && comparisonMode === 'date_ranges') {
         baselineWindow = {...baselineWindow, ...(baselineStartDate ? {start_date: baselineStartDate} : {}), ...(baselineEndDate ? {end_date: baselineEndDate} : {})};
         comparisonWindow = {...comparisonWindow, ...(comparisonStartDate ? {start_date: comparisonStartDate} : {}), ...(comparisonEndDate ? {end_date: comparisonEndDate} : {})};
-      } else if (activeSport === 'nba') {
+      } else if (isBasketball(activeSport)) {
         baselineWindow = {season: periodStart, weeks: [1, 22], segment: 'full_season'};
         comparisonWindow = {season: comparison, weeks: [1, 22], segment: 'full_season'};
       }
@@ -1955,7 +1970,7 @@
         question: question.trim(),
         analysis_domain: analysisDomain,
         scope: {
-          team: subjectType === 'team' ? resolvedTeam : playerTeamId || (activeSport === 'nba' ? 'NBA' : activeSport === 'soccer' ? 'SOCCER' : 'NFL'),
+          team: subjectType === 'team' ? resolvedTeam : playerTeamId || (activeSport === 'nba' ? 'NBA' : isCollegeBasketball(activeSport) ? 'NCAA' : activeSport === 'soccer' ? 'SOCCER' : 'NFL'),
           ...(activeSport === 'soccer' ? {competition: selectedCompetition} : {}),
           baseline: baselineWindow,
           comparison: comparisonWindow,
@@ -2313,7 +2328,7 @@
 
 <svelte:head><title>{pageTitle}</title></svelte:head>
 
-<div class="app-shell" class:nba-theme={activeSport === 'nba'} class:soccer-theme={activeSport === 'soccer'} bind:this={appShellElement}
+<div class="app-shell" class:nba-theme={isBasketball(activeSport)} class:soccer-theme={activeSport === 'soccer'} bind:this={appShellElement}
      style={`--rail-width: ${railWidth}px`}>
   <button class="skip-link" type="button" on:click={() => mainElement?.focus()}>Skip to main content</button>
   <FilmRoomRail {activeSport} {sportTabs} {active} {history} {rootHistory} {playerNamesById} {historyLoading} {historyLoadError}
@@ -2336,7 +2351,7 @@
         <button type="button" class:active={activeSport === sport.value} aria-pressed={activeSport === sport.value}
                 disabled={!sport.available || busy} on:click={() => switchSport(sport.value)}>
           {#if sportLogos[sport.value]}
-            <span class="sport-tab-logo" class:nba-logo={sport.value === 'nba'} class:ncaa-logo={sport.value === 'cfb'}>
+            <span class="sport-tab-logo" class:nba-logo={sport.value === 'nba'} class:ncaa-logo={sport.value === 'cfb' || isCollegeBasketball(sport.value)}>
               <img src={sportLogos[sport.value]} alt="" aria-hidden="true"/>
             </span>
           {/if}
@@ -2347,7 +2362,7 @@
     <!-- The sport tab above already names the sport; a report page needs only its title. -->
     <header class="topbar" class:report-topbar={!!active && !progressShown}>
       <div>
-        <h1>{progressShown && runningSubject && !syncing && stage !== 'Clearing downloaded data' ? `${runningSubject} report` : active ? `${investigationSubject(active, playerNamesById)} report` : libraryOpen ? 'Data library' : `${activeSport === 'nba' ? 'Basketball' : activeSport === 'soccer' ? 'Soccer' : activeSport === 'cfb' ? 'College football' : 'Football'} analysis`}</h1>
+        <h1>{progressShown && runningSubject && !syncing && stage !== 'Clearing downloaded data' ? `${runningSubject} report` : active ? `${investigationSubject(active, playerNamesById)} report` : libraryOpen ? 'Data library' : `${activeSport === 'nba' ? 'Basketball' : isCollegeBasketball(activeSport) ? 'College basketball' : activeSport === 'soccer' ? 'Soccer' : activeSport === 'cfb' ? 'College football' : 'Football'} analysis`}</h1>
       </div>
       {#if !active && !progressShown}
         <div class="topbar-actions">
@@ -2439,7 +2454,7 @@
                          bind:playerTeamId {resolvedSubject} {cfbBrowseSeason} {cfbSubdivision} {cfbConference} {cfbHistoryLoading}
                          {compareOptions} bind:compareSubjectId {compareCfbSchool} {comparePlayersLoading}
                          {cfbSelectionChanged} {compareCfbChanged} {openTeamCombobox} {updateTeamFilter}
-                         {handleTeamKeydown} {selectTeam} {openPlayerCombobox} {updatePlayerFilter} {handlePlayerKeydown}
+                         {handleTeamKeydown} {selectTeam} {teamConferences} bind:teamConference {openPlayerCombobox} {updatePlayerFilter} {handlePlayerKeydown}
                          {selectPlayer} {loadPlayers} {searchPlayers} {playerTeamLabel} {editNotice}
                          teamOptions={analysisOptions?.teams ?? []} {playerTeamFilter} {filterPlayersByTeam}
                          bind:compareTeamFilter/>

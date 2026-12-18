@@ -33,6 +33,7 @@ from sports_analyst.models import (
     stable_id,
 )
 from sports_analyst.observability.logging import configure_logging
+from sports_analyst.plugins.basketball import COLLEGE_BASKETBALL_SPORTS
 from sports_analyst.storage.local import EventRegistry, LocalStore
 from sports_analyst.storage.persistence import PersistenceBackend
 
@@ -268,6 +269,7 @@ class AnalystApplication:
             ),
             SportOption(value="soccer", label="Soccer", available=True),
             SportOption(value="cfb", label="College Football", available=True),
+            SportOption(value="mbb", label="Men's College Basketball", available=True),
         ]
 
     def _sport(self, sport: str) -> tuple[Any, Any]:
@@ -346,6 +348,8 @@ class AnalystApplication:
             if not options.teams:
                 options = options.model_copy(update={"teams": [TeamOption.model_validate(team) for team in connector.team_directory(competition)]})
             return self._preparation_options(options)
+        if sport in COLLEGE_BASKETBALL_SPORTS:
+            return self._preparation_options(plugin.analysis_options(manifests, self._college_context(connector, manifests)))
         if sport == "nfl":
             team_manifests = [item for item in manifests if item.dataset == "teams"]
             context = self._load_dataset(connector, team_manifests[0]) if team_manifests else None
@@ -355,6 +359,46 @@ class AnalystApplication:
                                for item in manifests if item.dataset == "schedules"}
             context = {"schedules": schedule_frames}
         return self._preparation_options(plugin.analysis_options(manifests, context))
+
+    def college_basketball_catalog(self, sport: str, season: int | None = None) -> dict[str, Any]:
+        """Conferences and their Division I schools for a season, for the school picker (mirrors the CFB catalog)."""
+        from sports_analyst.application.preparation import current_season
+        from sports_analyst.plugins.college_basketball import build_directory
+
+        if sport not in COLLEGE_BASKETBALL_SPORTS:
+            raise ValueError("Select a college basketball league")
+        connector = self.connectors[sport]
+        season = season or current_season(sport)
+        if season not in connector.dataset_available_seasons()["conferences"]:
+            raise ValueError(f"No conference list is published for {season}")
+        needed = ("conferences", "standings")
+        have = {item.dataset for item in self.store.manifests(sport=sport) if item.season == season and item.row_count
+                and item.availability != "source_unavailable"}
+        if not set(needed) <= have:
+            connector.sync([season], [name for name in needed if name not in have], manifest_callback=self.store.save_manifest)
+        manifests = [item for item in self.store.manifests(sport=sport) if item.season == season and item.row_count]
+        context = self._college_context(connector, manifests)
+        directory = build_directory(context, {season})
+        teams = directory.options()
+        conferences = sorted({team.group for team in teams if team.group})
+        return {"sport": sport, "season": season, "conferences": [{"value": name, "label": name} for name in conferences],
+                "teams": [team.model_dump() for team in teams]}
+
+    def _college_context(self, connector: Any, manifests: list[DatasetManifest]) -> dict[str, dict[int, pl.DataFrame]]:
+        """Schedules for segments, plus the conference, standings and team-name columns that build the school list."""
+        fields = {
+            "schedules": {"game_id", "game_date", "game_date_time", "season_type", "notes_headline", "tournament_id",
+                          "conference_competition", "neutral_site", "status_type_completed"},
+            "conferences": {"team_id", "team_name", "conference_id"},
+            "standings": {"team_id", "group_name", "team_display_name", "team_abbreviation"},
+            "team_boxscores": {"team_id", "team_display_name", "team_abbreviation"},
+        }
+        context: dict[str, dict[int, pl.DataFrame]] = {name: {} for name in fields}
+        for item in manifests:
+            if item.dataset in fields and item.availability != "source_unavailable":
+                wanted = [column for column in fields[item.dataset] if column in item.columns]
+                context[item.dataset][item.season] = self._load_dataset(connector, item, wanted)
+        return context
 
     @staticmethod
     def _preparation_options(options):
@@ -439,6 +483,8 @@ class AnalystApplication:
                 "play_by_play",
             }
         )
+        if sport in COLLEGE_BASKETBALL_SPORTS:  # College play-by-play is ~100 MB a season; box scores already list every player.
+            allowed -= {"play_by_play"}
         manifests = [manifest for manifest in self.store.manifests(sport=sport) if manifest.dataset in allowed and manifest.row_count > 0]
         sources = player_sources(self, connector, manifests, sport)
         return plugin.resolve_players(query, sources)
@@ -459,6 +505,11 @@ class AnalystApplication:
         baseline = self.settings.event_stream_timeout_seconds
         if sport in {"soccer", "cfb"}:
             return max(baseline, 3600)
+        if sport in COLLEGE_BASKETBALL_SPORTS:
+            # Box scores are a few MB a season; play-by-play is about 100 MB.
+            selected = set(datasets or ["schedules"])
+            heavy = len(set(seasons)) * (5 if selected & {"play_by_play", "lineups", "possessions"} else 1)
+            return min(3_600, max(baseline, baseline + 30 * heavy))
         if sport != "nba":
             return baseline
         from sports_analyst.datasets.nba import NBA_DATASETS

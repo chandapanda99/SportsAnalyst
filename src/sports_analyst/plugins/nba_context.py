@@ -41,9 +41,10 @@ def _sha(value: Any) -> str:
 
 
 def _canonical(value: Any) -> str | None:
-    from sports_analyst.plugins.nba import canonical_nba_team
+    """The active league's canonical team for a recorded value (NBA franchise code, or a college ESPN team id)."""
+    from sports_analyst.plugins.basketball import active_league
 
-    return canonical_nba_team(value)
+    return active_league().canonical_team(value)
 
 
 def identifier(value: Any) -> str:
@@ -156,9 +157,12 @@ def attach_game_splits(frame: pl.DataFrame, team_box: pl.DataFrame) -> pl.DataFr
     if frame.is_empty():
         return frame
     venue = next((column for column in ("team_home_away", "home_away") if column in frame.columns), None)
-    frame = frame.with_columns(
-        (pl.col(venue).cast(pl.String).str.to_titlecase() if venue else pl.lit(None, dtype=pl.String)).alias("_split_home_away")
-    )
+    recorded_venue = pl.col(venue).cast(pl.String).str.to_titlecase() if venue else pl.lit(None, dtype=pl.String)
+    if "neutral_site" in frame.columns:
+        # College games are often played at neutral sites; the listed home team has no home court there.
+        recorded_venue = pl.when(pl.col("neutral_site").cast(pl.Boolean, strict=False).fill_null(False)).then(
+            pl.lit("Neutral")).otherwise(recorded_venue)
+    frame = frame.with_columns(recorded_venue.alias("_split_home_away"))
     opponent = next((column for column in ("opponent_team_abbreviation", "opponent_abbreviation") if column in frame.columns), None)
     frame = canonical_column(frame, opponent, "_split_opponent") if opponent else frame.with_columns(
         pl.lit(None, dtype=pl.String).alias("_split_opponent"))
@@ -226,7 +230,7 @@ def shot_attempts(pbp: pl.DataFrame, game_ids: set[str] | None, subject_type: st
     far = raw_x.is_between(0, 50) & (raw_y > 47) & (raw_y <= 94)
     x = pl.when(near).then(raw_x).when(far).then(50 - raw_x)
     y = pl.when(near).then(raw_y).when(far).then(94 - raw_y)
-    # NBA hoop center is 5.25 feet from the baseline on a 50-foot-wide court.
+    # The hoop center is 5.25 feet from the baseline on a 50-foot-wide court (NBA and NCAA alike).
     located = ((x - 25.0) ** 2 + (y - 5.25) ** 2).sqrt()
     described = text.str.extract(r"(\d+(?:\.\d+)?)\s*[- ]\s*(?:foot|feet)\b", 1).cast(pl.Float64, strict=False)
     recorded = pl.col("shot_distance").cast(pl.Float64, strict=False) if "shot_distance" in frame.columns else pl.lit(None, pl.Float64)
@@ -240,6 +244,9 @@ def shot_attempts(pbp: pl.DataFrame, game_ids: set[str] | None, subject_type: st
     subject_shooting = pl.col("_shooting_team") == subject_team
     margin = pl.when(subject_shooting).then(shooter_before - other_before).otherwise(other_before - shooter_before)
     period = pl.col("period").cast(pl.Int64, strict=False) if "period" in frame.columns else pl.lit(None, pl.Int64)
+    from sports_analyst.plugins.basketball import active_rules
+
+    rules = active_rules()
     frame = frame.with_columns(
         made.alias("_made"), three.alias("_three"), points.alias("_points"), distance.alias("_distance"),
         margin.alias("_margin"), period.alias("_period"), _clock_seconds(frame).alias("_period_seconds"),
@@ -248,12 +255,14 @@ def shot_attempts(pbp: pl.DataFrame, game_ids: set[str] | None, subject_type: st
         pl.when(pl.col("_three")).then(pl.lit("Three")).when(pl.col("_distance").is_null()).then(pl.lit("Unlocated two"))
         .when(pl.col("_distance") <= 4).then(pl.lit("Rim")).when(pl.col("_distance") <= 14).then(pl.lit("Short midrange"))
         .otherwise(pl.lit("Long midrange")).alias("_zone"),
-        pl.when(pl.col("_period") >= 5).then(pl.lit("OT")).when(pl.col("_period").is_between(1, 4))
-        .then(pl.concat_str(pl.lit("Q"), pl.col("_period").cast(pl.String))).alias("_split_period"),
+        pl.when(pl.col("_period") > rules.regulation_periods).then(pl.lit("OT"))
+        .when(pl.col("_period").is_between(1, rules.regulation_periods))
+        .then(pl.concat_str(pl.lit(rules.period_prefix), pl.col("_period").cast(pl.String))).alias("_split_period"),
         pl.when(pl.col("_margin") > 0).then(pl.lit("Leading")).when(pl.col("_margin") < 0).then(pl.lit("Trailing"))
         .when(pl.col("_margin") == 0).then(pl.lit("Tied")).alias("_split_score_state"),
         pl.when(pl.col("_period").is_null() | pl.col("_margin").is_null() | pl.col("_period_seconds").is_null()).then(None)
-        .when((pl.col("_period") >= 4) & (pl.col("_period_seconds") <= 300) & (pl.col("_margin").abs() <= 5))
+        .when((pl.col("_period") >= rules.regulation_periods) & (pl.col("_period_seconds") <= rules.clutch_seconds)
+              & (pl.col("_margin").abs() <= rules.clutch_margin))
         .then(pl.lit("Clutch")).otherwise(pl.lit("Non-clutch")).alias("_split_clutch"),
     )
 

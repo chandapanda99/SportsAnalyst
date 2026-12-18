@@ -3,6 +3,13 @@ import type {Evidence} from '../types';
 /** Regulation quarters are 12 minutes; each overtime is 5. */
 export const QUARTER_SECONDS = 720;
 export const OVERTIME_SECONDS = 300;
+/** Regulation by league: NBA plays four 12-minute quarters, men's college basketball two 20-minute halves. */
+const REGULATION: Record<string, {periods: number; seconds: number; prefix: string}> = {
+  nba: {periods: 4, seconds: QUARTER_SECONDS, prefix: 'Q'},
+  mbb: {periods: 2, seconds: 1200, prefix: 'H'},
+};
+const regulation = (sport = 'nba') => REGULATION[sport] ?? REGULATION.nba;
+export const regulationPeriods = (sport = 'nba') => regulation(sport).periods;
 
 export type MarginPoint = {playId: number; elapsed: number; period: number; clock: string; margin: number; home: number; away: number};
 export type RecapShot = {
@@ -10,16 +17,19 @@ export type RecapShot = {
   made: boolean; x: number | null; y: number | null; value: number | null; distance: number | null;
 };
 
-export function periodStart(period: number) {
-  return period <= 4 ? (period - 1) * QUARTER_SECONDS : 4 * QUARTER_SECONDS + (period - 5) * OVERTIME_SECONDS;
+export function periodStart(period: number, sport = 'nba') {
+  const {periods, seconds} = regulation(sport);
+  return period <= periods ? (period - 1) * seconds : periods * seconds + (period - periods - 1) * OVERTIME_SECONDS;
 }
 
-export function periodLength(period: number) {
-  return period <= 4 ? QUARTER_SECONDS : OVERTIME_SECONDS;
+export function periodLength(period: number, sport = 'nba') {
+  const {periods, seconds} = regulation(sport);
+  return period <= periods ? seconds : OVERTIME_SECONDS;
 }
 
-export function periodLabel(period: number) {
-  return period <= 4 ? `Q${period}` : period === 5 ? 'OT' : `${period - 4}OT`;
+export function periodLabel(period: number, sport = 'nba') {
+  const {periods, prefix} = regulation(sport);
+  return period <= periods ? `${prefix}${period}` : period === periods + 1 ? 'OT' : `${period - periods}OT`;
 }
 
 /** Seconds remaining in the period from the recorded value, else from the recorded display clock. */
@@ -38,10 +48,11 @@ export function clockSeconds(play: Evidence): number | null {
 /** Game seconds elapsed when the event was recorded; null when the period or clock is missing. */
 export function elapsedSeconds(play: Evidence): number | null {
   const period = play.visualization?.period ?? play.visualization?.quarter;
+  const sport = play.visualization?.sport ?? 'nba';
   const remaining = clockSeconds(play);
   if (!period || remaining == null) return null;
-  const length = periodLength(period);
-  return periodStart(period) + Math.max(0, Math.min(length, length - remaining));
+  const length = periodLength(period, sport);
+  return periodStart(period, sport) + Math.max(0, Math.min(length, length - remaining));
 }
 
 /** Recorded score margin (home minus away) after each event with a recorded score and time. Nothing is interpolated. */
