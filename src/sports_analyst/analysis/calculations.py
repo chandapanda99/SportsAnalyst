@@ -61,6 +61,7 @@ SPORT_PLANNER_RULES = {
     "mbb": ("College basketball box scores, schedules, standings and conferences are national and installed; play-by-play, "
             "shots, ratings and NCAA lineups are about 100 MB a season, so request them only when an objective needs plays."),
 }
+SPORT_PLANNER_RULES["wbb"] = SPORT_PLANNER_RULES["mbb"]
 
 
 def planner_prompt(sport: str, model_call_limit: int, research_rounds: int, allow_scope_change: bool, follow_up: bool) -> str:

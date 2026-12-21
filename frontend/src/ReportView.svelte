@@ -89,18 +89,24 @@
       const direction = directions[`${result.run.sport ?? 'nfl'}:${metric.metric}`];
       const seasons = result.run.comparison_subject ? headToHeadSeasons(metric, result.aggregate_evidence) : [];
       const values = seasons.length ? seasons.flatMap(item => [item.baseline_value, item.comparison_value]) : period.columns.map(column => column.value);
+      const format = metricFormatter(metric, values);
+      // A change that rounds to zero at the shown precision is no change, whatever its sign underneath.
+      const unchanged = /^[+\-−]?0([.,]0+)?(\s|$)/.test(format.change(metric.value));
       return {
-        metric, period, direction, seasons, format: metricFormatter(metric, values),
-        label: seasons.length ? metric.context?.metric_label ?? metric.label : metric.label,
-        verdict: result.run.comparison_subject ? '' : changeVerdict(metric.value, direction)
+        metric, period, direction, seasons, format,
+        label: String((seasons.length ? metric.context?.metric_label ?? metric.label : metric.label) ?? ''),
+        verdict: result.run.comparison_subject ? '' : unchanged && direction != null ? 'No change' : changeVerdict(metric.value, direction)
       };
     });
+    // "Published points per game, Published rebounds per game…": name the source once, in the header.
+    const prefix = rows.length > 1 && rows.every(row => row.label.startsWith('Published ')) ? 'Published ' : '';
+    if (prefix) rows.forEach(row => { row.label = row.label.slice(prefix.length).replace(/^./, (letter: string) => letter.toUpperCase()); });
     // Every metric shares the report's periods; one without middle seasons recorded has only the first and last.
     const labels = rows.reduce<string[]>((longest, row) => row.period.columns.length > longest.length
         ? row.period.columns.map(column => column.label) : longest, []);
     const first = rows[0]?.period.columns;
     const names: [string, string] = first ? [first[0].label, first[first.length - 1].label] : ['', ''];
-    return {rows, labels, names};
+    return {rows, labels, names, source: prefix ? 'published season statistics' : ''};
   }
 
   $: sheet = statSheet(active, metricDirections);
@@ -152,6 +158,14 @@
 
   function problemMessage(problem: unknown) {
     return problem instanceof Error ? problem.message : String(problem);
+  }
+
+  // A single play's value is a count on that play, not the per-game rate it was chosen for ("3.0 points", not "3.0 points per game").
+  function playValue(play: Evidence) {
+    if (play.metric_value == null) return 'Play evidence';
+    const name = (play.selection_metric ?? 'value').replace(/^Published\s+/i, '')
+        .replace(/\s+per\s+(game|possession|100\b.*)$/i, '').replace(/\s+percentage$/i, '');
+    return `${play.metric_value > 0 ? '+' : ''}${play.metric_value.toFixed(1)} ${name}`;
   }
 
   function supplementalChart(chart: Investigation['charts'][number]) {
@@ -320,7 +334,7 @@
               {/if}
             {/each}
           {:else}
-            <thead><tr><th scope="col">Metric</th>{#each sheet.labels as label}<th scope="col">{label}</th>{/each}
+            <thead><tr><th scope="col">Metric{#if sheet.source}<small>{sheet.source}</small>{/if}</th>{#each sheet.labels as label}<th scope="col">{label}</th>{/each}
               <th scope="col">Change{sheet.labels.length > 2 ? `, ${sheet.labels[0]} to ${sheet.labels.at(-1)}` : ''}</th>
               <th scope="col"><span class="sr-only">Better or worse</span></th></tr></thead>
             <tbody>
@@ -330,10 +344,10 @@
                   {#each sheet.labels as label}
                     {@const column = row.period.columns.find(item => item.label === label)}
                     <td>{#if column}<span class="stat-value">{row.format.value(column.value)}</span>
-                      {#if column.sample != null}<small>Sample {column.sample.toLocaleString()}</small>{/if}{:else}—{/if}</td>
+                      {#if column.sample != null}<small title="Games or possessions measured">n={column.sample.toLocaleString()}</small>{/if}{:else}—{/if}</td>
                   {/each}
                   <td class="stat-change">{row.format.change(row.metric.value)}</td>
-                  <td>{#if row.verdict}<em class:worse={row.verdict === 'Worse'}>{row.verdict}</em>{/if}</td></tr>
+                  <td>{#if row.verdict}<em class:worse={row.verdict === 'Worse'} class:even={row.verdict === 'No change'}>{row.verdict}</em>{/if}</td></tr>
               {/each}
             </tbody>
           {/if}
@@ -449,7 +463,7 @@
               {#if play.season && (active.run.comparison_subject || active.run.scope.baseline.season !== active.run.scope.comparison.season)}<small>{seasonLabel(play.season)} season</small>{/if}</span>
             <span class="play-description"><span>{play.description}</span>
               {#if play.selection_reason}<small>{play.selection_reason}</small>{/if}</span><b
-                class="play-epa">{play.epa != null ? `${play.epa.toFixed(2)} EPA${['nfl', 'cfb'].includes(activeSport) && ['defense', 'defender'].includes(active.run.analysis_domain ?? '') ? ' allowed' : ''}` : play.metric_value != null ? `${play.metric_value.toFixed(1)} ${play.selection_metric ?? 'value'}` : 'Play evidence'}</b>
+                class="play-epa">{play.epa != null ? `${play.epa.toFixed(2)} EPA${['nfl', 'cfb'].includes(activeSport) && ['defense', 'defender'].includes(active.run.analysis_domain ?? '') ? ' allowed' : ''}` : playValue(play)}</b>
           </button>
         {/each}
       </div>

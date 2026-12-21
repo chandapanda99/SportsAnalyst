@@ -3,11 +3,12 @@
 Teams are identified by their ESPN team id: college abbreviations repeat across schools (two "PSC"s in 2025-26),
 so before the engine runs, every team code column is rewritten to the team id and the recorded code is kept under
 ``*_code``. Division I membership and conferences come from the SportsDataverse conference file; standings name
-the conferences. Men's basketball is offered today; women's uses the same code with ``WOMENS`` and ``WBB_RULES``.
+the conferences. Men's (``MENS``, ``MBB_RULES``) and women's (``WOMENS``, ``WBB_RULES``) share this code.
 """
 
 from __future__ import annotations
 
+import logging
 import statistics
 from collections import Counter
 from dataclasses import replace
@@ -28,6 +29,7 @@ from sports_analyst.models import (
     SplitDimensionOption,
     TeamOption,
     ToolDefinition,
+    ToolExecutionRecord,
     stable_id,
 )
 from sports_analyst.plugins.basketball import MBB_RULES, WBB_RULES, BasketballLeague, BasketballRules, using_league
@@ -37,6 +39,15 @@ from sports_analyst.plugins.college_game_states import (
     bonus_trips,
     event_states,
     foul_trouble,
+)
+from sports_analyst.plugins.college_resume import (
+    RESUME_METRICS,
+    TOURNAMENT_KINDS,
+    resume_row,
+    roster_continuity,
+    season_resume_as_of,
+    tournament_runs,
+    window_end,
 )
 from sports_analyst.plugins.nba import (
     DEFAULTS as NBA_DEFAULTS,
@@ -54,6 +65,7 @@ from sports_analyst.plugins.nba import (
     NBAPlugin,
     _effective_segment,
     _metric,
+    _window_segment,
 )
 from sports_analyst.plugins.nba_context import identifier
 from sports_analyst.plugins.nba_segments import DATE_SEGMENT_PREFIX, date_bounds, segment_game_ids
@@ -76,10 +88,19 @@ DOMAINS.insert(next(index for index, domain in enumerate(DOMAINS) if domain["val
     "value": "fouls", "label": "Fouls and bonus", "subject_type": "both",
     "description": "Team: bonus free-throw trips earned and given, 1-and-1 front ends and the double bonus. Player: foul trouble "
                    "and the minutes sat because of it. From play-by-play."})
+DOMAINS.extend([
+    {"value": "resume", "label": "Résumé and tournament", "subject_type": "team",
+     "description": "Adjusted efficiency, a NET-style rank, strength of schedule, quad records and wins above bubble as of the end "
+                    "of each window, plus conference tournament and postseason runs."},
+    {"value": "roster", "label": "Roster continuity", "subject_type": "team",
+     "description": "How much of the season's minutes came from returning players, transfers and newcomers, and who left."},
+])
 DEFAULTS = {
     domain: [name.replace("_per_36", "_per_40") for name in metrics if name.replace("_per_36", "_per_40") in COLLEGE_METRICS]
     for domain, metrics in NBA_DEFAULTS.items()
 }
+DEFAULTS["resume"] = ["win_pct", "net_rating", "offensive_rating", "defensive_rating"]
+DEFAULTS["roster"] = ["win_pct", "net_rating", "effective_fg_pct", "turnover_rate"]
 DEFAULTS["fouls"] = ["bonus_trips_per_game", "one_and_one_front_end_pct", "double_bonus_trips_per_game", "opponent_bonus_trips_per_game",
                      "foul_trouble_game_pct", "foul_trouble_minutes_per_game", "fouls_per_40"]
 CLUTCH_DESCRIPTION = MBB_RULES.clutch_description()
@@ -91,8 +112,10 @@ COLLEGE_SPLITS = {
     "clutch": ("Clutch time", f"{CLUTCH_DESCRIPTION}."),
 }
 
+logger = logging.getLogger(__name__)
+
 NCAA_TOURNAMENT = r"(?i)NCAA (?:Men's|Women's|Division I)? ?Basketball Championship|NCAA Tournament|March Madness"
-NIT = r"(?i)^NIT\b|National Invitation"
+NIT = r"(?i)^W?NIT\b|National Invitation"  # the women's event is the WNIT
 COLLEGE_SEGMENTS = [
     {"value": "full_season", "label": "Full season", "description": "All regular-season and postseason games."},
     {"value": "regular_season", "label": "Regular season",
@@ -420,6 +443,8 @@ class CollegeBasketballPlugin(NBAPlugin):
         if request.analysis_domain in {"lineups", "impact"} or (player and request.analysis_domain == "defense") \
                 or any(metric in LINEUP_METRICS for metric in request.metrics):
             selected.update({"lineups", "player_boxscores"})
+        if request.analysis_domain == "roster":
+            selected.add("player_boxscores")  # and the season before each window's, loaded as previous_player_boxscores
         if request.analysis_domain == "published" or any(metric in PUBLISHED_STATS for metric in request.metrics):
             selected.add("team_season_stats" if request.subject is None or request.subject.type == "team" else "player_season_stats")
         return selected
@@ -435,6 +460,10 @@ class CollegeBasketballPlugin(NBAPlugin):
             rewritten.append(tool.model_copy(update={"description": description}))
         return rewritten
 
+    def _offered(self, metric: str) -> bool:
+        """Women's bonus is always two shots, so the one-and-one and double-bonus splits do not apply."""
+        return self.rules.one_and_one or ("one_and_one" not in metric and "double_bonus" not in metric)
+
     def analysis_options(self, manifests: list[DatasetManifest], context: Any = None) -> AnalysisOptions:
         context = context if isinstance(context, dict) else {}
         directory = build_directory({name: context.get(name, {}) for name in ("conferences", "standings", "team_boxscores")})
@@ -446,7 +475,8 @@ class CollegeBasketballPlugin(NBAPlugin):
         lineup_seasons = [season for season in box_seasons if season >= LINEUP_FIRST_SEASON]
         metrics = [MetricOption(**{**metric.model_dump(),
                                    "available_seasons": lineup_seasons if metric.value in LINEUP_METRICS else box_seasons})
-                   for metric in base.metrics if metric.value in COLLEGE_METRICS]
+                   for metric in base.metrics if metric.value in COLLEGE_METRICS and self._offered(metric.value)]
+        defaults = {domain: [metric for metric in values if self._offered(metric)] for domain, values in DEFAULTS.items()}
         return base.model_copy(update={
             "data_setup": base.data_setup.model_copy(update={
                 "label": "College basketball essentials",
@@ -462,7 +492,7 @@ class CollegeBasketballPlugin(NBAPlugin):
             "metrics": metrics,
             "default_metrics": DEFAULTS["offense"],
             "analysis_domains": DOMAINS,
-            "default_metrics_by_domain": DEFAULTS,
+            "default_metrics_by_domain": defaults,
             "split_dimensions": [SplitDimensionOption(value=value, label=label, description=description, available_seasons=box_seasons)
                                  for value, (label, description) in COLLEGE_SPLITS.items()],
             "comparison_windows": [
@@ -586,18 +616,32 @@ class CollegeBasketballPlugin(NBAPlugin):
             shares = ", ".join(f"{season}: {share:.0%}" for season, share in sorted(verified.items()))
             caveats.append("Plus/minus counts only games whose recorded stints cover the whole game and add up to the final margin "
                            f"({shares} of team games); other games are left out rather than estimated.")
+        metrics = {item.metric for item in result.aggregate_evidence}
+        if metrics & set(RESUME_METRICS):
+            caveats.append("Résumé figures (adjusted ratings, NET-style rank, strength of schedule, quadrant records, wins above "
+                           "bubble, RPI) are recomputed by SportsDataverse from Division I results through the day after each "
+                           "window's last game. The NET-style rank is an estimate, not the NCAA's official NET, and quadrants "
+                           "use that estimate.")
+        if any("_minutes_pct" in metric for metric in metrics):
+            caveats.append("Roster continuity compares ESPN box-score minutes with the season before: a transfer played for another "
+                           "Division I team last season; new players include freshmen, players from outside Division I, and "
+                           "players who logged no box-score minutes last season.")
         thin = sorted({season for season, frame in supplemental.get("team_boxscores", {}).items()
                        if not frame.is_empty() and "game_id" in frame.columns and frame["game_id"].n_unique() < 1000})
         if thin:
             caveats.append(f"The {', '.join(map(str, thin))} source files hold only a small share of that season's games, "
                            "so results for those seasons describe a partial schedule.")
+        aggregate_evidence = result.aggregate_evidence
+        if not self.rules.one_and_one:  # women's bonus is always two shots: no one-and-one or double-bonus split
+            aggregate_evidence = [item for item in aggregate_evidence
+                                  if "one_and_one" not in item.metric and "double_bonus" not in item.metric]
         play_evidence = result.play_evidence
         for season, frame in datasets.items():
             games = {item.game_id for item in play_evidence if item.season == season}
             if games and "game_id" in frame.columns:
                 cited = frame.filter(pl.col("game_id").cast(pl.String).is_in(list(games)))
                 play_evidence = with_event_states(play_evidence, cited, self.rules)
-        return NBAAnalysisResult(result.aggregate_evidence, play_evidence, result.charts, result.executions, caveats)
+        return NBAAnalysisResult(aggregate_evidence, play_evidence, result.charts, result.executions, caveats)
 
     def _attach_game_states(self, request: AnalysisRequest, datasets: dict[int, pl.DataFrame],
                             supplemental: dict[str, dict[int, pl.DataFrame]]) -> None:
@@ -699,7 +743,96 @@ class CollegeBasketballPlugin(NBAPlugin):
                         "changed_conference": moved} if previous else {}),
                 },
             }))
-        return evidence + added, executions
+        resume, resume_executions = self._resume_context(request, supplemental, manifest_ids, started_at)
+        return evidence + added + resume, executions + resume_executions
+
+    def _resume_context(self, request: AnalysisRequest, supplemental: dict[str, dict[int, pl.DataFrame]], manifest_ids: list[str],
+                        started_at: datetime) -> tuple[list[AggregateEvidence], list[ToolExecutionRecord]]:
+        """Résumé ratings and tournament runs (résumé domain) or roster continuity (roster domain), for team subjects."""
+        if request.analysis_domain not in {"resume", "roster"} or (request.subject is not None and request.subject.type != "team"):
+            return [], []
+        target = identifier(request.subject.id if request.subject else request.scope.team)
+        windows = {"baseline": request.scope.baseline, "comparison": request.scope.comparison}
+        evidence: list[AggregateEvidence] = []
+        executions: list[ToolExecutionRecord] = []
+
+        def add(tool: str, metric: str, label: str, value: Any, baseline: Any, comparison: Any, unit: str, sample: int,
+                context: dict[str, Any]) -> None:
+            parameters = {"tool": tool, "metric": metric, "team": target, "baseline": windows["baseline"].model_dump(mode="json"),
+                          "comparison": windows["comparison"].model_dump(mode="json")}
+            execution_id = stable_id("execution", parameters)
+            evidence.append(AggregateEvidence(
+                evidence_id=stable_id("evidence", parameters), metric=metric, label=label, value=value,
+                baseline_value=baseline, comparison_value=comparison, unit=unit, sample_size=sample,
+                row_set_sha256=stable_id("rows", {**parameters, "context": context}), dataset_manifest_ids=manifest_ids,
+                tool_execution_id=execution_id, context=context))
+            if not any(item.execution_id == execution_id for item in executions):
+                executions.append(ToolExecutionRecord(execution_id=execution_id, tool=tool, parameters=parameters, started_at=started_at,
+                                                      duration_ms=0, result_sha256=stable_id("rows", parameters),
+                                                      dataset_manifest_ids=manifest_ids))
+
+        if request.analysis_domain == "resume":
+            rows: dict[str, dict[str, Any] | None] = {}
+            for name, window in windows.items():
+                schedule = supplemental.get("schedules", {}).get(window.season, pl.DataFrame())
+                games = segment_game_ids(schedule, window.season, _effective_segment(_window_segment(window), request.scope.season_type))
+                as_of = window_end(schedule, games, target)
+                try:
+                    resume = season_resume_as_of(schedule, supplemental.get("team_boxscores", {}).get(window.season, pl.DataFrame()),
+                                                 as_of, self.rules.league)
+                except Exception:  # noqa: BLE001 - the résumé is extra context; its absence is reported, not fatal
+                    logger.exception("college_resume_failed season=%s", window.season)
+                    resume = pl.DataFrame()
+                rows[name] = resume_row(resume, target)
+                if rows[name] is not None:
+                    rows[name]["as_of"] = (as_of - timedelta(days=1)).isoformat() if as_of else None
+            before, after = rows["baseline"], rows["comparison"]
+            if after is not None:
+                for metric, (label, unit, higher) in RESUME_METRICS.items():
+                    current = after.get(metric)
+                    if current is None:
+                        continue
+                    previous = before.get(metric) if before else None
+                    add("season_resume", metric, label, round(current, 4), round(previous, 4) if previous is not None else None,
+                        round(current, 4), unit, int(after.get("games") or 0),
+                        {"higher_is_better": higher, "teams": after["teams"], "as_of": after.get("as_of"),
+                         **({"baseline_as_of": before.get("as_of")} if before else {}),
+                         "record": f"{after.get('wins')}-{after.get('losses')}",
+                         "quads": {f"quad{n}": f"{after.get(f'quad{n}_w')}-{after.get(f'quad{n}_l')}" for n in range(1, 5)},
+                         **({"baseline_record": f"{before.get('wins')}-{before.get('losses')}",
+                             "baseline_quads": {f"quad{n}": f"{before.get(f'quad{n}_w')}-{before.get(f'quad{n}_l')}" for n in range(1, 5)}}
+                            if before else {}),
+                         "method": "SportsDataverse season_resume: opponent-adjusted ratings from every played game; NET-style "
+                                   "score 0.8 z(adjusted margin) + 0.2 z(wins above bubble); quads by opponent rank and venue."})
+            for name, window in windows.items():
+                if name == "baseline" and window.season == windows["comparison"].season:
+                    continue
+                for run in tournament_runs(supplemental.get("schedules", {}).get(window.season, pl.DataFrame()), target):
+                    kind = TOURNAMENT_KINDS.get(run["kind"], "Tournament")
+                    add("tournament_runs", f"tournament_run_{run['kind']}_{window.season}", f"{kind} {window.season}: {run['name']}",
+                        f"{run['last_round']} · {run['result']} · {run['wins']}-{run['losses']}", None, run["wins"],
+                        "wins in the tournament", run["games"], {**run, "season": window.season})
+        else:
+            for name, window in windows.items():
+                if name == "baseline" and window.season == windows["comparison"].season:
+                    continue
+                current = supplemental.get("player_boxscores", {}).get(window.season, pl.DataFrame())
+                previous = supplemental.get("previous_player_boxscores", {}).get(window.season)
+                if previous is None:
+                    previous = supplemental.get("player_boxscores", {}).get(window.season - 1, pl.DataFrame())
+                continuity = roster_continuity(current, previous, target)
+                if continuity is None:
+                    continue
+                for metric, label in (("returning_minutes_pct", "Minutes from returning players"),
+                                      ("transfer_minutes_pct", "Minutes from transfers in"),
+                                      ("new_minutes_pct", "Minutes from players new to Division I box scores"),
+                                      ("departed_minutes_pct", "Last season's minutes that left")):
+                    if continuity[metric] is None:
+                        continue
+                    add("roster_continuity", f"{metric}_{window.season}", f"{label} ({window.season - 1}–{str(window.season)[-2:]})",
+                        round(continuity[metric], 4), None, round(continuity[metric], 4), "share of team minutes",
+                        continuity["players"], {**continuity, "season": window.season, "previous_season": window.season - 1})
+        return evidence, executions
 
     def _lineup_windows(
             self,

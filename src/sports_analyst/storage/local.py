@@ -404,7 +404,7 @@ class LocalStore:
 
     def clear_datasets(self, sport: str, competition: str | None = None) -> int:
         """Remove a sport/league library, including source checkpoints, not investigations."""
-        if sport not in {"nfl", "nba", "soccer", "cfb", "mbb"}:
+        if sport not in {"nfl", "nba", "soccer", "cfb", "mbb", "wbb"}:
             raise ValueError("Unsupported sport")
         if sport == "soccer":
             from sports_analyst.datasets.soccer.catalog import SOCCER_COMPETITIONS
@@ -419,7 +419,7 @@ class LocalStore:
             paths = [self._local_object_path(self._managed_relative_path(Path(item.local_path))) for item in manifests]
             # Validate every target before deleting anything.
             cache_key = (f"raw/soccer/{competition}" if sport == "soccer"
-                         else f"raw/{sport}" if sport in {"nba", "cfb", "mbb"} else "raw/nflverse")
+                         else f"raw/{sport}" if sport in {"nba", "cfb", "mbb", "wbb"} else "raw/nflverse")
             cache_path = self._local_object_path(cache_key) if cache_key else None
             if any(cache_path not in path.parents for path in paths):
                 raise ValueError("Dataset file is outside the selected sport's source directory")
@@ -449,7 +449,7 @@ class LocalStore:
     def invalidate_reset_cache(self, sport: str, competition: str | None = None) -> None:
         if not self.persistence.durable:
             return
-        if sport not in {"nfl", "nba", "soccer", "cfb", "mbb"}:
+        if sport not in {"nfl", "nba", "soccer", "cfb", "mbb", "wbb"}:
             raise ValueError("Unsupported sport")
         if sport == "soccer":
             from sports_analyst.datasets.soccer.catalog import SOCCER_COMPETITIONS
@@ -461,7 +461,7 @@ class LocalStore:
         if generation is None or (marker.exists() and marker.read_bytes() == generation):
             return
         cache = self._local_object_path(f"raw/soccer/{competition}" if sport == "soccer" else
-                                        f"raw/{sport}" if sport in {"nba", "cfb", "mbb"} else "raw/nflverse")
+                                        f"raw/{sport}" if sport in {"nba", "cfb", "mbb", "wbb"} else "raw/nflverse")
         if cache.exists():
             shutil.rmtree(cache)
         cache.mkdir(parents=True, exist_ok=True)

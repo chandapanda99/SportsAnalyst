@@ -415,7 +415,7 @@ def test_team_and_player_nba_investigations_share_the_nfl_flow(tmp_path: Path, m
         application.store.manifest_for_season(2025, sport="nfl")
 
     client = TestClient(create_app(application))
-    assert {item["value"] for item in client.get("/api/sports").json()} == {"nfl", "nba", "soccer", "cfb", "mbb"}
+    assert {item["value"] for item in client.get("/api/sports").json()} == {"nfl", "nba", "soccer", "cfb", "mbb", "wbb"}
     options = client.get("/api/sports/nba/options").json()
     assert set(options["data_setup"]["required_datasets"]) == {"play_by_play", "schedules", "team_boxscores", "player_boxscores"}
     assert options["data_setup"]["label"] == "Basketball essentials"

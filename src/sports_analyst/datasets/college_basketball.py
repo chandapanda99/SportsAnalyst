@@ -51,7 +51,8 @@ class CollegeLeague:
 
 
 MENS = CollegeLeague("mbb", "Men's college basketball", "espn_mens_college_basketball", 2003)
-WOMENS = CollegeLeague("wbb", "Women's college basketball", "espn_womens_college_basketball", 2003)
+# Women's seasons before 2015-16 were played in halves under other foul rules, so the women's tab starts with 2016.
+WOMENS = CollegeLeague("wbb", "Women's college basketball", "espn_womens_college_basketball", 2016)
 LEAGUES = {league.sport_id: league for league in (MENS, WOMENS)}
 
 
@@ -79,7 +80,7 @@ LISTING_DATASETS = frozenset({"schedules", "conferences", "rosters"})
 
 def dataset_definitions(league: CollegeLeague) -> dict[str, CollegeDatasetDefinition]:
     p, espn = league.code, league.espn_release
-    return {
+    definitions = {
         "schedules": CollegeDatasetDefinition(f"load_{p}_schedule", 2003, f"{espn}_schedules", "Game dates, sites and season phases."),
         "team_boxscores": CollegeDatasetDefinition(f"load_{p}_team_boxscore", 2003, f"{espn}_team_boxscores",
                                                    "Team box scores for every game."),
@@ -105,6 +106,7 @@ def dataset_definitions(league: CollegeLeague) -> dict[str, CollegeDatasetDefini
         "possessions": CollegeDatasetDefinition(f"load_ncaa_{p}_possessions", 2010, f"ncaa_{p}_possessions",
                                                 "Possessions from NCAA play-by-play."),
     }
+    return {name: item._replace(minimum=max(item.minimum, league.first_season)) for name, item in definitions.items()}
 
 
 # Small national files that make the tab usable; everything else is fetched when an analysis asks for it.
@@ -171,6 +173,8 @@ class CollegeBasketballConnector:
         def acquire(index: int, season: int, dataset: str) -> tuple[int, DatasetManifest]:
             started = perf_counter()
             path = self.data_dir / f"{dataset}_{season}.parquet"
+            # Clearing downloaded data removes this folder while the connector lives on, so recreate it per file.
+            path.parent.mkdir(parents=True, exist_ok=True)
             if progress_callback:
                 progress_callback("downloading", dataset, season, index, len(work))
             if season not in seasons_by_dataset[dataset]:

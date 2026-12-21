@@ -42,7 +42,8 @@
         </button>
       {/if}
     </div>
-    <div class="play-visual" class:nba-loading={isBasketball(activeSport)} class:soccer-loading={activeSport === 'soccer'} aria-hidden="true">
+    <div class="play-visual" class:nba-loading={isBasketball(activeSport)} class:soccer-loading={activeSport === 'soccer'}
+         class:football-loading={!isBasketball(activeSport) && activeSport !== 'soccer'} aria-hidden="true">
       <div class="play-caption">
         <span>{isBasketball(activeSport) ? 'Live possession' : activeSport === 'soccer' ? 'Live buildup' : 'Live drive'}</span><b>{Math.round(progress * 100)}
         %</b></div>

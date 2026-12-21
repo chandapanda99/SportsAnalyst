@@ -63,8 +63,14 @@
     </ul>
   </div>
   <div class="brief-run">
-    <p class="readiness-message"
-       aria-live="polite">{runBlocker || (firstBlocker ? firstBlocker.label : 'Everything is ready. Your analysis will include supporting evidence.')}</p>
+    {#if !runBlocker && firstBlocker}
+      <button type="button" class="readiness-message readiness-next" aria-live="polite"
+              on:click={() => firstBlocker && focusSection(firstBlocker.target)}>
+        <span>Next</span>{firstBlocker.label}<Icon name="arrow-right" size={15}/></button>
+    {:else}
+      <p class="readiness-message"
+         aria-live="polite">{runBlocker || 'Everything is ready. The report includes an answer, findings, charts and example plays.'}</p>
+    {/if}
     <button class="primary" disabled={!canRun} on:click={runAnalysis}>Run analysis
       <Icon name="player-play" size={19}/>
     </button>

@@ -25,7 +25,7 @@ from sports_analyst.models import (
 )
 from sports_analyst.presentation.charts import metric_row_comparison_spec
 
-SUPPORTED_SPORTS = {"nfl", "nba", "soccer", "cfb", "mbb"}
+SUPPORTED_SPORTS = {"nfl", "nba", "soccer", "cfb", "mbb", "wbb"}
 PLAYS_PER_SUBJECT = 4
 # Samples further apart than this make totals misleading, so the report says to compare rates.
 UNEQUAL_SAMPLE_RATIO = 1.5

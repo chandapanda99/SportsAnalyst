@@ -15,6 +15,9 @@
     <div><span class="eyebrow step-label"><b class="step-number">{step}</b>Report type</span>
       <h3 id="kind-heading" tabindex="-1">What kind of report?</h3></div>
   </div>
+  {#if !playersAvailable && !headToHeadAvailable}
+    <p class="section-help">Loading report types…</p>
+  {/if}
   {#if playersAvailable}
     <div class="scope-controls">
       <div class="subject-toggle" role="group" aria-label="Analysis subject">

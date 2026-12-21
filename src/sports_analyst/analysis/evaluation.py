@@ -126,5 +126,18 @@ def evaluation_cases() -> list[EvaluationCase]:
             expected_tools=["analyze_lineup_performance", "compare_time_windows"],
             expected_dimensions=["net_rating", "possessions", "plus_minus_per_game"],
         ),
+        EvaluationCase(
+            sport="mbb",
+            question="How did Duke's NET-style rank, quad 1 record and wins above bubble move from non-conference to ACC play, "
+                     "and how far did it go in March?",
+            expected_tools=["compare_time_windows"],
+            expected_dimensions=["net_estimate_rank", "quad1_win_pct", "wab", "tournament_run_ncaa"],
+        ),
+        EvaluationCase(
+            sport="mbb",
+            question="How much of Duke's 2027 minutes came from returning players versus transfers, and did it play better?",
+            expected_tools=["compare_time_windows"],
+            expected_dimensions=["returning_minutes_pct", "transfer_minutes_pct", "net_rating"],
+        ),
     ]
     return nfl_cases + nba_cases + mbb_cases

@@ -30,7 +30,7 @@ def data_sync(
     team: Annotated[list[str] | None, typer.Option("--team", help="Selected ESPN college-football school IDs")] = None,
 ) -> None:
     sport = sport.lower()
-    if sport not in {"nfl", "nba", "soccer", "cfb", "mbb"}:
+    if sport not in {"nfl", "nba", "soccer", "cfb", "mbb", "wbb"}:
         raise typer.BadParameter("sport must be nfl, nba, soccer, cfb, or mbb")
     if sport == "cfb" and not team:
         raise typer.BadParameter("college football requires at least one --team ESPN school ID")
@@ -47,7 +47,7 @@ def data_sync(
 @data_app.command("list")
 def data_list(sport: str | None = typer.Option(None, help="Filter by nfl, nba, or soccer"),
               competition: str | None = typer.Option(None, help="Filter soccer datasets by competition code")) -> None:
-    if sport and sport.lower() not in {"nfl", "nba", "soccer", "cfb", "mbb"}:
+    if sport and sport.lower() not in {"nfl", "nba", "soccer", "cfb", "mbb", "wbb"}:
         raise typer.BadParameter("sport must be nfl, nba, soccer, cfb, or mbb")
     if competition and competition not in SOCCER_COMPETITIONS:
         raise typer.BadParameter("unsupported soccer competition")

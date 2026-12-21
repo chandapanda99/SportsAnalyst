@@ -6,6 +6,39 @@ export const questionBanks: QuestionBank = {
         "Did this team reach the bonus more often, and how many of those trips were one-and-ones versus the double bonus?",
         "How well did this team convert the front end of one-and-ones, and how many points did bonus free throws add?",
         "Did opponents get to the bonus against this team more or less often as the season went on?"
+      ],
+      resume: [
+        "How did this team's NET-style rank, quad 1 record and wins above bubble move from non-conference to conference play?",
+        "Did this team's adjusted offense or adjusted defense drive the change in its efficiency margin?",
+        "How far did this team go in its conference tournament and in the postseason, and who ended the run?"
+      ],
+      roster: [
+        "How much of this team's minutes came from returning players, transfers and newcomers, and did it play better?",
+        "Which transfers carried the most minutes, and how much of last season's production left?"
+      ]
+    },
+    player: {
+      fouls: [
+        "Was this player in foul trouble more often, and how many minutes did it cost?",
+        "Did this player's fouls per 40 minutes change, and did early fouls keep them on the bench?"
+      ]
+    }
+  },
+  wbb: {
+    team: {
+      fouls: [
+        "Did this team reach the bonus more often, and how many points did its bonus free throws add?",
+        "Did this team's bonus trips per game change from non-conference to conference play?",
+        "Did opponents get to the bonus against this team more or less often as the season went on?"
+      ],
+      resume: [
+        "How did this team's NET-style rank, quad 1 record and wins above bubble move from non-conference to conference play?",
+        "Did this team's adjusted offense or adjusted defense drive the change in its efficiency margin?",
+        "How far did this team go in its conference tournament and in the postseason, and who ended the run?"
+      ],
+      roster: [
+        "How much of this team's minutes came from returning players, transfers and newcomers, and did it play better?",
+        "Which transfers carried the most minutes, and how much of last season's production left?"
       ]
     },
     player: {

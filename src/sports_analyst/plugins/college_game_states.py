@@ -58,7 +58,7 @@ def bonus_trips(pbp: pl.DataFrame, rules: BasketballRules) -> pl.DataFrame:
                   pl.col("_made").sort_by("_order").first().alias("_front_made"), pl.col("_made").sum().alias("_points")))
     double = rules.double_bonus_team_foul
     one_and_one = (pl.col("_fouls") >= rules.bonus_team_foul) & (pl.col("_fouls") < double) if rules.one_and_one else pl.lit(False)
-    doubled = pl.col("_fouls") >= double if rules.one_and_one else pl.col("_fouls") >= rules.bonus_team_foul
+    doubled = pl.col("_fouls") >= double if rules.one_and_one else pl.lit(False)  # without a one-and-one every trip is "bonus"
     return trips.group_by("game_id", "team_id").agg(
         pl.len().cast(pl.Int64).alias("bonus_trips"),
         one_and_one.fill_null(False).sum().cast(pl.Int64).alias("one_and_one_trips"),
@@ -152,7 +152,7 @@ def _bonus(opponent_fouls: int | None, rules: BasketballRules) -> str | None:
 def event_states(pbp: pl.DataFrame, rules: BasketballRules) -> dict[tuple[str, int], dict[str, Any]]:
     """Team fouls, bonus state and the event player's fouls after each recorded event, keyed by (game_id, play_id).
 
-    Team fouls follow ESPN's count for the fouling team, which runs for the half and carries into overtime. A team has
+    Team fouls follow ESPN's count for the fouling team, which runs for the half (quarter for women) and carries into overtime. A team has
     no count until its first recorded foul of the half (shown as 0). Player fouls count every foul ESPN credits to the
     player so far; the foul-out flag uses the league's foul limit.
     """
@@ -172,7 +172,7 @@ def event_states(pbp: pl.DataFrame, rules: BasketballRules) -> dict[tuple[str, i
         if event["_play"] is None:
             continue
         period = int(event["period"] or 0)
-        current = period if rules.team_fouls_reset == "quarter" else min(period, 2)
+        current = min(period, rules.regulation_periods)  # overtime carries the last regulation period's team fouls
         if current != block:
             team_fouls = {}
             block = current

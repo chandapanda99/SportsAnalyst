@@ -156,7 +156,36 @@ development. Seasons are labelled by the year they end. The 2003-04 source files
 smaller-conference games lack shot locations or substitutions; missing is unknown, not zero. Conference ranks
 (*_conference_rank) compare a team with its own conference that season. Bonus, one-and-one and foul-trouble measures
 come from play-by-play; lineup ratings and plus-minus come from NCAA lineup stints (2010 onward) and count only games
-whose stints add up to the final margin, so check coverage before comparing them.""",
+whose stints add up to the final margin, so check coverage before comparing them. Résumé evidence (adj_o, adj_d,
+adj_em, net_estimate_rank, sos_rank, wab, quad1_win_pct, rpi_rank) is SportsDataverse's recomputation as of the day
+after the window's last game: the NET-style rank estimates, but is not, the NCAA NET, and quadrant records follow that
+estimate. Tournament runs (tournament_run_*) give each conference tournament and postseason run's last round and
+result; seeds are not available. Roster continuity (*_minutes_pct) splits this season's minutes into returning players,
+transfers in from other Division I teams, and players new to Division I box scores (freshmen and others); use it to
+explain a year-over-year change, not as proof of player development.""",
+    "wbb": """Women's college basketball: games are four 10-minute quarters with 5-minute overtimes and a 30-second shot
+clock (reset to 20 after an offensive rebound). Team fouls reset each quarter and overtime carries the fourth quarter's
+count: the 5th team foul in a quarter gives two shots, and there is no one-and-one, so one_and_one and double-bonus
+measures stay empty. Five personal fouls foul a player out. Period splits are quarters (Q1-Q4, OT), and clutch time is
+the last five minutes of the fourth quarter or overtime within five points. The tab covers 2016 onward (the
+four-quarter era). Player rates are per 40 minutes. Possessions use the
+NBA formula (FGA − ORB + TOV + 0.44 × FTA, averaged with the opponent) so college and NBA ratings share one scale.
+Teams are ESPN team ids; league ranks compare Division I teams only, and non-Division I opponents stay in a team's
+own games but out of rankings. Neutral-site games are a third venue. Conference tournaments count as postseason here,
+although ESPN files them as regular-season games. Schedule strength varies far more than in the NBA: weigh
+non-conference opponents, conference play and opponent-adjusted ratings before calling a change real. Rosters turn over
+every season through graduation and transfers, so a team-level change can be a different roster rather than
+development. Seasons are labelled by the year they end. Some smaller-conference games lack shot locations or
+substitutions; missing is unknown, not zero. Conference ranks
+(*_conference_rank) compare a team with its own conference that season. Bonus and foul-trouble measures
+come from play-by-play; lineup ratings and plus-minus come from NCAA lineup stints (2010 onward) and count only games
+whose stints add up to the final margin, so check coverage before comparing them. Résumé evidence (adj_o, adj_d,
+adj_em, net_estimate_rank, sos_rank, wab, quad1_win_pct, rpi_rank) is SportsDataverse's recomputation as of the day
+after the window's last game: the NET-style rank estimates, but is not, the NCAA NET, and quadrant records follow that
+estimate. Tournament runs (tournament_run_*) give each conference tournament and postseason run's last round and
+result; seeds are not available. Roster continuity (*_minutes_pct) splits this season's minutes into returning players,
+transfers in from other Division I teams, and players new to Division I box scores (freshmen and others); use it to
+explain a year-over-year change, not as proof of player development.""",
     "soccer": """Soccer: separate results from performance, chance volume from quality, and minutes
 from appearances/starts. Use competition-aware season labels. League points and knockout advancement
 are different outcomes; respect recorded stages, extra time, aggregate ties and shootouts. Do not infer
@@ -207,7 +236,7 @@ DOMAIN_GUIDANCE["running"] = DOMAIN_GUIDANCE["rushing"]
 FOOTBALL_ONLY_DOMAINS = frozenset({"quarterback", "receiving", "rushing", "running", "defense", "defender"})
 FOOTBALL_SPORTS = frozenset({"nfl", "cfb"})
 # College basketball reads the same box-score and play-by-play shapes as the NBA, so it shares the NBA's domain notes.
-BASKETBALL_DOMAIN_ALIASES = {"mbb": "nba"}
+BASKETBALL_DOMAIN_ALIASES = {"mbb": "nba", "wbb": "nba"}
 # Where a sport's data differ from the shared domain guidance, its own text replaces it.
 SPORT_DOMAIN_GUIDANCE = {
     ("nba", "defense"): "Defense: defensive rating and opponent scoring describe what opponents did against this team, so lower "

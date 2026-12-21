@@ -72,6 +72,7 @@
     --color-text-caution: var(--amber-200);
     --color-accent-primary: var(--mint-400);
     --color-accent-interpretation: var(--gold-400);
+    --color-status-positive: var(--mint-400);
     --color-status-warning: var(--amber-400);
     --color-status-counter: var(--amber-500);
     --color-status-danger: var(--red-400);
@@ -143,45 +144,49 @@
     -webkit-text-size-adjust: 100%;
 }
 
-/* Basketball uses the exported artwork's #FF8D28 orange as its visual anchor, on green-grey surfaces. */
+/* Basketball: "Hardwood night". Warm espresso surfaces like an arena floor under lights, with the artwork's #FF8D28
+   basketball orange as the accent, scoreboard gold for interpretation and court blue as the second chart series.
+   Improvement keeps its own green (--color-status-positive) so it never reads like the orange accent or a warning. */
 .app-shell.nba-theme {
-    --color-canvas-glow: #0a0500;
-    --color-sidebar: #151a17;
-    --color-surface-low: #151a17;
-    --color-surface: #1c221f;
-    --color-surface-raised: #28302c;
-    --color-surface-input: #151a17;
-    --color-surface-panel: #1c221f;
-    --color-surface-panel-alt: #1c221f;
-    --color-surface-chip: #28302c;
-    --color-surface-hover: #2d3731;
-    --color-surface-evidence: #28302c;
-    --color-surface-accented: #28302c;
-    --color-surface-active: #2d3731;
-    --color-surface-control: #29352f;
-    --color-progress-track: #52675c;
-    --color-border-subtle: #343b37;
-    --color-border-strong: #52675c;
-    --color-border-accent: #52675c;
-    --color-border-control: #52675c;
-    --color-border-interactive: #6f897a;
-    --color-text-primary: #f1f4f5;
-    --color-text-secondary: #c0c7c3;
-    --color-text-tertiary: #98a19c;
-    --color-text-soft: #d4d9d6;
-    --color-text-control: #e8eee9;
-    --color-accent-primary: #86b89a;
-    --color-accent-interpretation: #d88949;
-    --color-status-warning: #d99a5d;
-    --color-status-counter: #c8754c;
-    --color-focus-ring: #9cc8aa;
+    --color-canvas: #0e0a07;
+    --color-canvas-glow: #1c1007;
+    --color-sidebar: #140f0b;
+    --color-surface-low: #140f0b;
+    --color-surface: #1d1611;
+    --color-surface-raised: #2a2019;
+    --color-surface-input: #140f0b;
+    --color-surface-panel: #1d1611;
+    --color-surface-panel-alt: #1d1611;
+    --color-surface-chip: #2a2019;
+    --color-surface-hover: #35291f;
+    --color-surface-evidence: #2a2019;
+    --color-surface-accented: #3a2717;
+    --color-surface-active: #3a2717;
+    --color-surface-control: #2e231b;
+    --color-progress-track: #5b4532;
+    --color-border-subtle: #33281f;
+    --color-border-strong: #5b4532;
+    --color-border-accent: #b8641f;
+    --color-border-control: #5b4532;
+    --color-border-interactive: #8c6a4c;
+    --color-text-primary: #f8f2eb;
+    --color-text-secondary: #cfc1b2;
+    --color-text-tertiary: #a69481;
+    --color-text-soft: #e4d8ca;
+    --color-text-control: #f4ece3;
+    --color-accent-primary: #ff8d28;
+    --color-accent-interpretation: #ffcb66;
+    --color-status-positive: #6fdc8c;
+    --color-status-warning: #ff7b6b;
+    --color-status-counter: #ff7b6b;
+    --color-focus-ring: #ffa552;
     --mint: var(--color-accent-primary);
     --gold: var(--color-accent-interpretation);
     --line: var(--color-border-subtle);
-    --chart-series-1: #d77b3b;
-    --chart-series-2: #86b89a;
-    --chart-series-3: #b65f42;
-    --chart-series-4: #9aaa9f;
+    --chart-series-1: #ff8d28;
+    --chart-series-2: #5cc8ff;
+    --chart-series-3: #ffcb66;
+    --chart-series-4: #b99bff;
 }
 
 /* Soccer draws from the artwork's #0BE200 ball linework, softened for legible UI accents. */

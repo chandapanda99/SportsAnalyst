@@ -72,7 +72,7 @@
     {#if setting}<p class="game-setting">{setting}</p>{/if}</div>
     <button class="close-browser" type="button" on:click={onclose} aria-label={`Close ${league === 'NBA' ? 'NBA' : 'college'} game browser`}>×</button></header>
   <p class="context-note">Browse both teams’ recorded events, including events outside the analysis filters. The saved report and its evidence stay unchanged.</p>
-  {#if loading}<TabletLoading sport="nba" message="Loading game context…" detail="Loading recorded {play.visualization?.sport === 'mbb' ? 'college' : 'NBA'} game events… The cited event remains available below." compact/>{/if}
+  {#if loading}<TabletLoading sport="nba" message="Loading game context…" detail="Loading recorded {['mbb', 'wbb'].includes(play.visualization?.sport ?? '') ? 'college' : 'NBA'} game events… The cited event remains available below." compact/>{/if}
   {#if error}<p role="alert">{error} <button type="button" on:click={() => void load()}>Retry game events</button></p>{/if}
   {#if detail}<p>{detail.coverage}. {detail.message ?? ''}
     {#if detail.retryable}<button type="button" on:click={() => void load()}>Retry game events</button>{/if}</p>{/if}

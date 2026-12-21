@@ -32,6 +32,13 @@
   export let closeMetricInfo: () => void;
   export let splitAvailable: (availableSeasons: number[], seasons?: number[]) => boolean;
   export let toggleSplit: (split: string) => void;
+  // Some domains describe team and player use in one sentence; show only the part for the chosen subject.
+  function domainDescription(text: string) {
+    const parts = text.match(/^Team:\s*(.*?)\s*Player:\s*(.*)$/s);
+    if (!parts) return text;
+    const part = subjectType === 'player' ? parts[2] : parts[1];
+    return part.charAt(0).toUpperCase() + part.slice(1);
+  }
 </script>
 
 <section class="metric-card" aria-labelledby="metric-heading">
@@ -56,12 +63,13 @@
     {#each visibleDomains as domain}
       <button type="button" class:active={analysisDomain === domain.value} aria-pressed={analysisDomain === domain.value}
               on:click={() => selectAnalysisDomain(domain.value)}>
-        <strong>{domain.label}</strong><span>{domain.description}</span>
+        <strong>{domain.label}</strong><span>{domainDescription(domain.description)}</span>
       </button>
     {/each}
   </div>
   <p class="section-help">
-    {subjectType === 'player' ? 'Only metrics that apply to players are shown.' : 'Recommended metrics are already selected.'}
+    The focus picks an area of the game; the metrics below are the numbers the report compares across your time frame.
+    {subjectType === 'player' ? 'Only metrics that apply to players are shown.' : 'Recommended metrics are already selected; Customize metrics shows the rest.'}
     Use About to see how each one is calculated.</p>
   <div class="metric-groups">
     {#each [...new Set(domainMetrics.filter(metric => customizeMetrics || recommendedMetricIds.includes(metric.value) || selectedMetrics.includes(metric.value)).map(metric => metric.category))] as category}
@@ -110,7 +118,7 @@
     <p class="selection-warning">Choose at least one available metric to run your analysis.</p>
   {/if}
   <details class="breakdown-details">
-    <summary>Optional breakdowns</summary>
+    <summary>Optional breakdowns <small>Split the results by situation. Leave closed for automatic picks.</small></summary>
     {#if activeSport === 'nfl' && subjectType === 'player'}
       <div class="split-selector player-diagnostic-note">
         <div><h4>Player context</h4>

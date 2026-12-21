@@ -113,7 +113,7 @@ export function teamLogoUrl(team: string, sport = 'nfl', season?: number): strin
     const supplied = branding(team, sport.toLowerCase(), season).logo;
     if (supplied) return supplied;
     sport = sport.toLowerCase();
-    if (sport === 'cfb' || sport === 'mbb' || sport === 'soccer') {
+    if (sport === 'cfb' || sport === 'mbb' || sport === 'wbb' || sport === 'soccer') {
         const id = team.trim();
         if (!/^[1-9]\d*$/.test(id)) return null;
         return `https://a.espncdn.com/i/teamlogos/${sport === 'soccer' ? 'soccer' : 'ncaa'}/500/${id}.png`;
@@ -472,10 +472,22 @@ export function applyTeamChartPalette(specification: Record<string, unknown>, te
 
     if (markType !== 'line' || !encoding || !color || typeof color.field !== 'string') return common;
 
+    const values = (themed.data as {values?: Array<Record<string, unknown>>} | undefined)?.values;
+    const horizontalEncoding = encoding.x as Record<string, unknown> | undefined;
+    // Saved season trends keyed by end year ("2024") read as the season label the rest of the report uses ("2023–24").
+    if (horizontalEncoding?.field === 'season' && values?.length && values.every(row => typeof row.season_label === 'string')) {
+        const order = [...values].sort((left, right) => Number(left.season) - Number(right.season)).map(row => row.season_label as string);
+        encoding.x = {...horizontalEncoding, field: 'season_label', sort: [...new Set(order)],
+            axis: {...((horizontalEncoding.axis as Record<string, unknown> | undefined) ?? {}), title: null, labelAngle: 0}};
+    }
+    // A trend line shows change; starting its scale at zero flattens it.
+    const verticalEncoding = encoding.y as Record<string, unknown> | undefined;
+    if (verticalEncoding?.type === 'quantitative') {
+        encoding.y = {...verticalEncoding, scale: {zero: false, nice: true, ...((verticalEncoding.scale as Record<string, unknown> | undefined) ?? {})}};
+    }
     const xField = (encoding.x as Record<string, unknown> | undefined)?.field;
     const yField = (encoding.y as Record<string, unknown> | undefined)?.field;
-    const values = (themed.data as {values?: Array<Record<string, unknown>>} | undefined)?.values;
-    const labelEndpoints = xField === 'season' && typeof yField === 'string' && !!values && values.length > 1;
+    const labelEndpoints = (xField === 'season' || xField === 'season_label') && typeof yField === 'string' && !!values && values.length > 1;
     if (labelEndpoints) {
         // Endpoint labels sit above or below their point; keep both clear of the plot edges.
         const vertical = encoding.y as Record<string, unknown>;
@@ -518,7 +530,7 @@ export function applyTeamChartPalette(specification: Record<string, unknown>, te
             const below = neighbour !== undefined && neighbour !== endpoint && Number(neighbour[yField]) > value;
             const endpointData = {
                 ...endpoint,
-                endpointLabel: `${endpoint.season} · ${value.toFixed(3)}`
+                endpointLabel: `${endpoint.season_label ?? endpoint.season} · ${value.toFixed(Math.abs(value) >= 100 ? 1 : Math.abs(value) >= 1 ? 2 : 3)}`
             };
             const endpointEncoding = {
                 x: encoding.x,

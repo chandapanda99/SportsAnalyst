@@ -1,46 +1,35 @@
 <script lang="ts">
-  import Icon from './Icon.svelte';
-
   /** Shown on first use and from How it works; once hidden, the form starts straight away. */
   export let showGuidance: boolean;
   export let dismissGuidance: () => void;
+  /** Whether the form shows its Report type step; the guide lists the same steps, with the same numbers, as the cards below. */
+  export let kindStep = true;
 
-  // The same five steps, with the same numbers, as the cards below.
-  const steps = [
-    {title: 'Report type', detail: 'Pick a team or a player, and change over time or head-to-head.'},
-    {title: 'Subject', detail: 'Choose who the report is about.'},
-    {title: 'Time frame', detail: 'Choose the seasons or parts of a season to compare.'},
-    {title: 'Focus', detail: 'Keep the recommended metrics, or choose your own.'},
-    {title: 'Question', detail: 'Ask what changed or why, then run the analysis.'}
+  const allSteps = [
+    {title: 'Report type', detail: 'Team or player; change over time or head-to-head.'},
+    {title: 'Subject', detail: 'Who the report is about.'},
+    {title: 'Time frame', detail: 'The seasons or parts of a season to compare.'},
+    {title: 'Focus', detail: 'The area of the game and the metrics to compare.'},
+    {title: 'Question', detail: 'What you want explained. Then run it.'}
   ];
+  $: steps = kindStep ? allSteps : allSteps.slice(1);
 </script>
 
 {#if showGuidance}
-  <div class="ask-copy">
-    <h2>See what changed. Understand why.</h2>
-    <p>Ask about the growth or decline of a team or player across time, then explore the numbers and plays behind the answer.</p>
-  </div>
-  <section class="getting-started" id="getting-started" tabindex="-1" aria-label="How it works">
-    <div class="section-heading">
+  <section class="getting-started compact-guide" id="getting-started" tabindex="-1" aria-label="How it works">
+    <div class="guide-head">
       <div>
-        <h3>How a report is built</h3>
-        <p>Work down the five steps below. Any data the analysis is missing downloads when you run it.</p>
+        <h2>See what changed. Understand why.</h2>
+        <p>Fill in the {steps.length} steps below, top to bottom. The brief on the right shows what will run and what is still missing.
+          Data the analysis needs downloads when you run it. You get a direct answer, the main drivers, counterevidence, charts and example plays.</p>
       </div>
       <button type="button" on:click={dismissGuidance}>Hide guide</button>
     </div>
     <ol class="guide-steps">
       {#each steps as step, index}
-        <li>
-          <div><small>Step {index + 1}</small><b>{step.title}</b>
-            <p>{step.detail}</p></div>
-        </li>
+        <li><b>{index + 1}</b><span><strong>{step.title}</strong>{step.detail}</span></li>
       {/each}
     </ol>
-    <div class="guide-outcome">
-      <Icon name="sparkles" size={19}/>
-      <p><strong>What a strong report includes</strong><span>A direct answer, the most important drivers, counterevidence, charts, and source-backed examples.</span>
-      </p>
-    </div>
   </section>
 {:else}
   <h2 class="sr-only">Build your analysis</h2>

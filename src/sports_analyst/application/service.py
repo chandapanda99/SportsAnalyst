@@ -270,6 +270,7 @@ class AnalystApplication:
             SportOption(value="soccer", label="Soccer", available=True),
             SportOption(value="cfb", label="College Football", available=True),
             SportOption(value="mbb", label="Men's College Basketball", available=True),
+            SportOption(value="wbb", label="Women's College Basketball", available=True),
         ]
 
     def _sport(self, sport: str) -> tuple[Any, Any]:

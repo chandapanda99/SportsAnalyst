@@ -1928,6 +1928,18 @@ main.soccer-background {
     var(--color-surface-panel);
 }
 
+/* The artwork is wider than any panel: fit its height and crop the sides, so the field stays under the players' feet. */
+.play-visual.football-loading {
+    background: url("/football-stadium-backdrop.svg") center bottom / auto 100% no-repeat,
+    var(--color-surface-panel);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .play-visual.football-loading {
+        background-image: url("/football-stadium-backdrop.svg#still");
+    }
+}
+
 .play-caption {
     position: absolute;
     z-index: 3;
@@ -1963,6 +1975,12 @@ main.soccer-background {
     align-items: center;
     color: var(--color-text-secondary);
     font-size: var(--text-2xs)
+}
+
+/* One step brighter than on a plain panel, to stay readable over the stadium. */
+.football-loading .play-caption,
+.football-loading .analysis-live {
+    color: var(--color-text-soft);
 }
 
 .analysis-live i {

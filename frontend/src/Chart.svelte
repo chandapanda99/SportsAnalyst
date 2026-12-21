@@ -75,16 +75,21 @@
         // Bars take the theme's verdict colours so they match the Better/Worse pills in every sport theme.
         const tokens = getComputedStyle(host);
         const tones = {
-            favourable: tokens.getPropertyValue('--color-accent-primary').trim() || DEFAULT_CONTRIBUTION_TONES.favourable,
+            favourable: (tokens.getPropertyValue('--color-status-positive') || tokens.getPropertyValue('--color-accent-primary')).trim() || DEFAULT_CONTRIBUTION_TONES.favourable,
             unfavourable: tokens.getPropertyValue('--color-status-warning').trim() || DEFAULT_CONTRIBUTION_TONES.unfavourable
         };
         const themedSpecification = applyTeamChartPalette(showEverySeason(filterMetric(specification, metric)), team, sport, season, tones);
         // Vega's concatenated plots do not reliably resolve a hidden container's
         // width. Give each metric plot a measured width, including after expand.
+        // Three or more short metric plots sit side by side instead of each taking the full width,
+        // so a six-metric comparison fills two rows rather than six.
+        const categoryRows = (specification.usermeta as {categoryLayout?: string})?.categoryLayout === 'rows';
+        const plotCount = Array.isArray(themedSpecification.vconcat) ? themedSpecification.vconcat.length : 0;
+        const gridColumns = expanded || categoryRows || plotCount < 3 ? 1 : plotWidth >= 960 ? 3 : plotWidth >= 620 ? 2 : 1;
         if (Array.isArray(themedSpecification.vconcat)) {
             themedSpecification.vconcat = themedSpecification.vconcat.map(plot => {
-                const categoryRows = (specification.usermeta as {categoryLayout?: string})?.categoryLayout === 'rows';
-                const width = Math.max(120, plotWidth - (categoryRows ? 240 : 72));
+                const width = gridColumns > 1 ? Math.max(140, Math.floor(plotWidth / gridColumns) - 88)
+                    : Math.max(120, plotWidth - (categoryRows ? 240 : 72));
                 const values = (plot.data as {values?: unknown[]} | undefined)?.values ?? [];
                 return {...plot, width, layer: plot.layer?.map((layer: Record<string, unknown>) => {
                     const mark = layer.mark as {type?: string} | undefined;
@@ -94,6 +99,11 @@
                         ? {...layer, mark: {...mark, opacity: 0}} : layer;
                 })};
             });
+        }
+        if (gridColumns > 1 && Array.isArray(themedSpecification.vconcat)) {
+            themedSpecification.concat = themedSpecification.vconcat;
+            themedSpecification.columns = gridColumns;
+            delete themedSpecification.vconcat;
         }
         if (expanded) {
             // Spend the fullscreen height on the plot instead of stretching its width alone.
@@ -224,7 +234,7 @@
     .series-key {display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; border:1px solid var(--line); border-radius:var(--radius-sm); padding:.65rem .8rem;}
     .series-key span {display:flex; align-items:center; gap:.45rem; font-size:var(--text-md); font-weight:600;}
     .series-key svg {width:1rem; height:1rem; flex:none;}
-    .tone-favourable {color:var(--color-accent-primary);}
+    .tone-favourable {color:var(--color-status-positive, var(--color-accent-primary));}
     .tone-unfavourable {color:var(--color-status-warning);}
     /* Category bars set their own height; the default frame would letterbox them. */
     .chart.category-bars {min-height:0; max-height:none; aspect-ratio:auto; align-items:flex-start;}

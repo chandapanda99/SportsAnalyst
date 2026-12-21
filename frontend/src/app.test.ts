@@ -378,7 +378,7 @@ describe('Open Sports Analyst workbench', () => {
     render(App);
     expect(await screen.findByRole('region', {name: 'How it works'})).toBeTruthy();
     expect(screen.queryByRole('button', {name: 'How it works'})).toBeNull();
-    expect(await screen.findByRole('button', {name: /Download the required data first/})).toBeTruthy();
+    expect((await screen.findAllByRole('button', {name: /Download the required data first/})).length).toBeGreaterThan(0);
     expect((screen.getByRole('button', {name: 'Run analysis'}) as HTMLButtonElement).disabled).toBe(true);
     await openDataLibrary();
     expect(window.location.hash).toBe('#/data');
@@ -410,14 +410,14 @@ describe('Open Sports Analyst workbench', () => {
     await fireEvent.click(await screen.findByRole('button', {name: 'How it works'}));
     const guide = await screen.findByRole('region', {name: 'How it works'});
     await waitFor(() => expect(document.activeElement).toBe(guide));
-    expect(within(guide).getAllByRole('listitem').map(item => item.querySelector('small')?.textContent)).toEqual(['Step 1', 'Step 2', 'Step 3', 'Step 4', 'Step 5']);
+    expect(within(guide).getAllByRole('listitem').map(item => item.querySelector('b')?.textContent)).toEqual(['1', '2', '3', '4', '5']);
     expect(screen.queryByRole('button', {name: 'How it works'})).toBeNull();
   });
 
   it('explains readiness and retains custom metrics and questions through period and sport changes', async () => {
     render(App);
     await screen.findByRole('button', {name: /Passing.*Quarterback/});
-    await fireEvent.click(screen.getByRole('button', {name: /Choose a team or player/}));
+    await fireEvent.click(screen.getAllByRole('button', {name: /Choose a team/})[0]);
     expect(document.activeElement?.id).toBe('scope-heading');
     await fireEvent.click(screen.getByRole('button', {name: 'Customize metrics'}));
     await fireEvent.click(screen.getByRole('button', {name: 'About EPA/dropback'}));
@@ -905,7 +905,7 @@ describe('Open Sports Analyst workbench', () => {
     expect(await screen.findByText('Your question')).toBeTruthy();
     expect(screen.getByText('38.8%')).toBeTruthy();
     expect(screen.getByText('+4.4 pct pts')).toBeTruthy();
-    expect(screen.getByText('Sample 636')).toBeTruthy();
+    expect(screen.getByText('n=636')).toBeTruthy();
 
     const baseFetch = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => {

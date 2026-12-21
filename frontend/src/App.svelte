@@ -46,7 +46,8 @@
     nba: '/NBA/NBA-Logo.png',
     soccer: '/Soccer/Soccer-Ball.png',
     cfb: '/CFB/ncaa-logo.png',
-    mbb: '/CBB/MBB-Logo.png'
+    mbb: '/CBB/MBB-Logo.png',
+    wbb: '/WBB/basketball-women.avif'
   };
   class RunCancelled extends Error {}
 
@@ -249,7 +250,7 @@
   let routeHandled = false;
   let mainElement: HTMLElement | null = null;
   let progressHeading: HTMLElement | null = null;
-  const offlineSports: SportOption[] = [['nfl', 'NFL'], ['nba', 'NBA'], ['soccer', 'Soccer'], ['cfb', 'College Football'], ['mbb', "Men's College Basketball"]]
+  const offlineSports: SportOption[] = [['nfl', 'NFL'], ['nba', 'NBA'], ['soccer', 'Soccer'], ['cfb', 'College Football'], ['mbb', "Men's College Basketball"], ['wbb', "Women's College Basketball"]]
       .map(([value, label]) => ({value, label, available: false, live_available: false}));
   $: setup = analysisOptions?.data_setup;
   $: serviceOffline = !backendReady && !workspaceLoading && Boolean(workspaceLoadError);
@@ -284,7 +285,7 @@
   $: readinessSteps = [
     {
       ready: Boolean(resolvedSubject) && (!headToHead || Boolean(compareSubjectId)),
-      label: !resolvedSubject ? 'Choose a team or player' : headToHead ? compareSubjectId ? 'Subjects selected' : 'Choose who to compare with' : 'Subject selected',
+      label: !resolvedSubject ? (subjectType === 'player' ? 'Choose a player' : `Choose a ${activeSport === 'cfb' ? 'school' : 'team'}`) : headToHead ? compareSubjectId ? 'Subjects selected' : 'Choose who to compare with' : 'Subject selected',
       target: 'scope-heading'
     },
     {ready: !periodBlocker, label: periodBlocker || (headToHead ? 'Seasons selected' : 'Time frame selected'), target: 'comparison-heading'},
@@ -446,7 +447,7 @@
   }
 
   /** Sports whose plugins validate custom date windows against synced schedules. */
-  const DATE_RANGE_SPORTS = ['soccer', 'cfb', 'nba', 'mbb'];
+  const DATE_RANGE_SPORTS = ['soccer', 'cfb', 'nba', 'mbb', 'wbb'];
   const MODE_ORDER = ['full_seasons', 'season_vs_prior', 'week_ranges', 'date_ranges', 'season_segments', 'before_after', 'before_after_milestone'];
   function modeRank(value: string) {
     const rank = MODE_ORDER.indexOf(value);
@@ -484,7 +485,8 @@
   $: headToHeadAvailable = (analysisOptions?.comparison_windows ?? []).some(option => option.value === 'head_to_head');
   $: playersAvailable = (analysisOptions?.subject_types?.length ?? 0) > 1;
   // Report type is step 1 when there is a choice to make; the steps after it number on from there.
-  $: kindStepShown = playersAvailable || headToHeadAvailable;
+  // Shown while options load too, so step numbers never shift under the reader.
+  $: kindStepShown = !analysisOptions || playersAvailable || headToHeadAvailable;
   $: stepNumber = (step: number) => String(kindStepShown ? step : step - 1);
   $: currentSeason = analysisOptions?.current_season ?? null;
   $: requiredSeasons = headToHead
@@ -1024,6 +1026,34 @@
       if (version === comparePlayerVersion) comparePlayers = [];
     } finally {
       if (version === comparePlayerVersion) comparePlayersLoading = false;
+    }
+  }
+
+  // College football seasons come from the school picker on the setup page. The Data library can open without that page
+  // (straight to #/data, or switching sport while it is open), so it loads the season list itself.
+  let cfbLibraryCatalogRequested = false;
+  $: if (activeSport !== 'cfb') cfbLibraryCatalogRequested = false;
+  $: if (activeSport === 'cfb' && libraryOpen && analysisOptions && !analysisOptions.syncable_seasons.length && !cfbLibraryCatalogRequested) {
+    void loadCfbLibrarySeasons();
+  }
+
+  async function loadCfbLibrarySeasons() {
+    cfbLibraryCatalogRequested = true;
+    try {
+      const catalog = await api.cfbCatalog();
+      const seasons = catalog.seasons ?? [];
+      if (activeSport !== 'cfb' || !analysisOptions || analysisOptions.syncable_seasons.length || !seasons.length) return;
+      cfbSeasons = seasons;
+      analysisOptions = {
+        ...analysisOptions, available_seasons: seasons, syncable_seasons: seasons,
+        metrics: analysisOptions.metrics.map(metric => ({...metric, available_seasons: seasons}))
+      };
+      initializedSelections = false;
+      initializeSelections();
+      if (!syncSeasons.length) syncSeasons = seasons.slice(0, 2);
+    } catch (problem) {
+      // The library's own catalog error covers this; the picker retries when the setup page opens.
+      console.warn('cfb_library_seasons_unavailable', problem);
     }
   }
 
@@ -2404,8 +2434,8 @@
     {:else if libraryOpen}
       <section class="data-library" aria-labelledby="data-setup-heading">
         <div class="intro-grid">
-          <p class="section-help">Download seasons ahead of time, refresh a season that is still being played, or clear what is stored. Analyses
-            download anything they are missing when they run.</p>
+          <p class="section-help">Download seasons ahead of time, refresh a season that is still being played, or clear what is stored.
+            You never have to: an analysis downloads whatever it is missing when it runs.</p>
           {#if activeSport === 'soccer'}{@render competitionPicker()}{/if}
           <DataManager {activeSport} {sports} {selectedCompetition} {analysisOptions} {setup} {datasets} {comparison} {currentSeason}
                        {resolvedTeam} {syncSeasons} {syncDatasets}
@@ -2420,7 +2450,7 @@
     {:else if !active}
       <section class="ask-panel">
         <div class="intro-grid">
-          <GettingStartedGuide {showGuidance} {dismissGuidance}/>
+          <GettingStartedGuide {showGuidance} {dismissGuidance} kindStep={kindStepShown}/>
           {#if activeSport === 'soccer'}{@render competitionPicker()}{/if}
         </div>
         <div class="guided-workbench">
@@ -2454,7 +2484,7 @@
                         {metricInfo} {metricInfoLoading} {metricInfoError} bind:metricInfoElement {selectAnalysisDomain} {toggleMetric}
                         {selectAllMetrics} {useRecommendedMetrics} {explainMetric} {closeMetricInfo} {splitAvailable} {toggleSplit}/>
 
-            <QuestionStep step={stepNumber(5)} bind:question bind:lastSuggestedQuestion {questionExamples} bind:showAllQuestionExamples/>
+            <QuestionStep step={stepNumber(5)} {activeSport} bind:question bind:lastSuggestedQuestion {questionExamples} bind:showAllQuestionExamples/>
           </div>
           <AnalysisBrief {activeSport} {analysisOptions} {subjectType} {selectedPlayer} {resolvedTeam} {teamInput} {headToHead}
                          {compareSubjectLabel} {periodBrief} {analysisDomain} {availableMetrics} {selectedMetrics} {selectedSplits}

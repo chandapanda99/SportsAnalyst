@@ -92,9 +92,11 @@ def sport_registries(settings, persistence) -> tuple[LazyRegistry[Any], LazyRegi
         connector.source.persistence = persistence
         return cached(connector)
 
-    def mbb_connector():
-        from sports_analyst.datasets.college_basketball import MENS, CollegeBasketballConnector
-        return cached(CollegeBasketballConnector(settings, MENS))
+    def college_connector(sport):
+        def build():
+            from sports_analyst.datasets.college_basketball import LEAGUES, CollegeBasketballConnector
+            return cached(CollegeBasketballConnector(settings, LEAGUES[sport]))
+        return build
 
     def nfl_plugin():
         from sports_analyst.plugins.nfl import NFLPlugin
@@ -112,13 +114,16 @@ def sport_registries(settings, persistence) -> tuple[LazyRegistry[Any], LazyRegi
         from sports_analyst.plugins.cfb import CFBPlugin
         return CFBPlugin()
 
-    def mbb_plugin():
-        from sports_analyst.datasets.college_basketball import MENS
-        from sports_analyst.plugins.college_basketball import CollegeBasketballPlugin
-        return CollegeBasketballPlugin(MENS)
+    def college_plugin(sport):
+        def build():
+            from sports_analyst.datasets.college_basketball import LEAGUES
+            from sports_analyst.plugins.college_basketball import CollegeBasketballPlugin
+            return CollegeBasketballPlugin(LEAGUES[sport])
+        return build
 
     return (
         LazyRegistry({"nfl": nfl_connector, "nba": nba_connector, "soccer": soccer_connector, "cfb": cfb_connector,
-                      "mbb": mbb_connector}),
-        LazyRegistry({"nfl": nfl_plugin, "nba": nba_plugin, "soccer": soccer_plugin, "cfb": cfb_plugin, "mbb": mbb_plugin}),
+                      "mbb": college_connector("mbb"), "wbb": college_connector("wbb")}),
+        LazyRegistry({"nfl": nfl_plugin, "nba": nba_plugin, "soccer": soccer_plugin, "cfb": cfb_plugin,
+                      "mbb": college_plugin("mbb"), "wbb": college_plugin("wbb")}),
     )

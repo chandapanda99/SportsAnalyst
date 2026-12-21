@@ -62,6 +62,8 @@
             <button type="button" aria-pressed={!customizeSources} on:click={chooseQuickSetup}>Recommended setup</button>
             <button type="button" aria-expanded={customizeSources} on:click={() => customizeSources = !customizeSources}>Customize data sources</button>
           </div>
+          <small class="setup-mode-hint">{customizeSources ? 'Pick exactly which sources and seasons to download.'
+            : 'Downloads only the sources every analysis needs. Customize to add optional detail.'}</small>
         </div>
       {/if}
     </div>

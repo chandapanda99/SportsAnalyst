@@ -35,13 +35,6 @@
     <path id="football-flight-path" d="M74 55Q180 -7 286 55"/>
 
     <style>
-      .field-shadow {
-      fill: none;
-      stroke: #186907;
-      stroke-width: 5;
-      opacity: 0.875;
-      }
-
       .catch-arc {
       fill: none;
       stroke: #79e7de;
@@ -228,9 +221,6 @@
       }
     </style>
   </defs>
-
-  <!-- FIELD -->
-  <path class="field-shadow" d="M19 151H341"/>
 
   <!-- VISIBLE PASS TRAJECTORY (same geometry as the ball) -->
   <use id="analysis-catch-arc" href="#football-flight-path" class="catch-arc"/>

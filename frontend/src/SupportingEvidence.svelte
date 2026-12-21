@@ -10,6 +10,12 @@
   export let leader: ((item: Evidence) => string) | null = null;
   export let retry: () => void = () => {
   };
+  // Older reports name a season by its end year ("2024 · Win percentage"); show the season as the rest of the report does.
+  const heading = (item: Evidence) => {
+    const label = item.label || `Play ${item.play_id ?? ''}`;
+    const season = item.context?.season_label;
+    return typeof season === 'string' ? label.replace(/^\d{4} · /, `${season} · `) : label;
+  };
   const number = (value: number | undefined) => value == null ? 'Not recorded' : new Intl.NumberFormat(undefined, {maximumFractionDigits: 3}).format(value);
 </script>
 
@@ -22,7 +28,7 @@
     {#each items as item}
       {@const format = metricFormatter(item)}
       <article class="evidence-record">
-        <h4>{item.label || `Play ${item.play_id ?? ''}`}</h4>
+        <h4>{heading(item)}</h4>
         {#if item.description}<p>{item.description}</p>{/if}
         <dl>
           {#if item.baseline_value != null}
@@ -42,7 +48,8 @@
             <dd>{format.change(item.value)}</dd>
           {:else}
             <dt>Value</dt>
-            <dd>{number(item.value ?? item.epa ?? item.metric_value)} {(item.unit ?? '').replaceAll('_', ' ')}</dd>
+            <dd>{item.value != null && Number.isFinite(item.value) && ['rate', 'percentage_points'].includes(item.unit ?? '') ? format.value(item.value)
+              : `${number(item.value ?? item.epa ?? item.metric_value)} ${(item.unit ?? '').replaceAll('_', ' ')}`}</dd>
           {/if}
           {#if leader && item.context?.baseline_sample != null && item.context?.comparison_sample != null}
             <dt>Samples</dt>

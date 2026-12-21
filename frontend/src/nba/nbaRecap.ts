@@ -3,10 +3,11 @@ import type {Evidence} from '../types';
 /** Regulation quarters are 12 minutes; each overtime is 5. */
 export const QUARTER_SECONDS = 720;
 export const OVERTIME_SECONDS = 300;
-/** Regulation by league: NBA plays four 12-minute quarters, men's college basketball two 20-minute halves. */
+/** Regulation by league: NBA four 12-minute quarters, men's college two 20-minute halves, women's college four 10-minute quarters. */
 const REGULATION: Record<string, {periods: number; seconds: number; prefix: string}> = {
   nba: {periods: 4, seconds: QUARTER_SECONDS, prefix: 'Q'},
   mbb: {periods: 2, seconds: 1200, prefix: 'H'},
+  wbb: {periods: 4, seconds: 600, prefix: 'Q'},
 };
 const regulation = (sport = 'nba') => REGULATION[sport] ?? REGULATION.nba;
 export const regulationPeriods = (sport = 'nba') => regulation(sport).periods;

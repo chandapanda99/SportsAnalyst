@@ -27,7 +27,7 @@ PLAYER_COLUMNS = {
     },
     "soccer": {"athlete_id", "athlete", "team_id", "position", "listed_position"},
 }
-PLAYER_COLUMNS["mbb"] = PLAYER_COLUMNS["nba"]  # College box scores share the ESPN basketball schema.
+PLAYER_COLUMNS["mbb"] = PLAYER_COLUMNS["wbb"] = PLAYER_COLUMNS["nba"]  # College box scores share the ESPN basketball schema.
 
 
 def player_sources(app, connector, manifests, sport):

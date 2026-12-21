@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 from time import monotonic
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
@@ -195,7 +195,7 @@ def create_app(application: AnalystApplication | None = None, frontend_dir: Path
     def data_sources(sport: str | None = None):
         from sports_analyst.datasets.providers import CAPABILITIES
 
-        if sport is not None and sport not in {"nfl", "nba", "cfb", "soccer", "mbb"}:
+        if sport is not None and sport not in {"nfl", "nba", "cfb", "soccer", "mbb", "wbb"}:
             raise HTTPException(status_code=400, detail="Unsupported sport")
         sources = [item.model_dump(mode="json") for item in CAPABILITIES if sport is None or item.sport == sport]
         for item in sources:
@@ -243,11 +243,11 @@ def create_app(application: AnalystApplication | None = None, frontend_dir: Path
             logger.exception("cfb_catalog_unavailable season=%s subdivision=%s", season, subdivision)
             raise HTTPException(503, "College-football catalog could not load. Retry or check worker logs.") from error
 
-    @api.get("/api/sports/mbb/catalog")
-    def college_basketball_catalog(season: int | None = Query(None, ge=2002, le=2100)):
+    @api.get("/api/sports/{sport}/catalog")
+    def college_basketball_catalog(sport: Literal["mbb", "wbb"], season: int | None = Query(None, ge=2002, le=2100)):
         """Division I schools grouped by conference for one season; fetches that season's small conference files if needed."""
         try:
-            return service.college_basketball_catalog("mbb", season)
+            return service.college_basketball_catalog(sport, season)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         except Exception as error:

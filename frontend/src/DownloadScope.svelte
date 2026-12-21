@@ -63,7 +63,7 @@
 
 <section class="download-scope" aria-label="Pre-fetch" aria-busy={loading}>
   <div class="scope-intro"><strong>Pre-fetch (optional)</strong>
-    <p>Analyses download anything they are missing when they run. Pre-fetching moves that wait to a time you choose and works offline later.</p></div>
+    <p>Downloading now saves the wait during an analysis and lets it work offline. Here is what each kind of data covers:</p></div>
   <ul class="scope-tiers">
     <li><strong>League data</strong> Schedules, standings and box scores download for every team in the {league}, so league and conference ranks always work.</li>
     <li><strong>Game detail</strong>

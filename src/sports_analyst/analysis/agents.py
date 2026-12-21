@@ -110,6 +110,9 @@ LOWER_IS_BETTER.update({"possession_turnover_rate", "opponent_possession_score_r
 # NFL receiving and availability families. Soccer xG directions come from the soccer plugin's own table.
 POSITIVE_IS_BETTER.update({"qb_receiver_epa_per_target", "position_group_availability_rate"})
 LOWER_IS_BETTER.update({"player_unavailable_reports", "unavailable_player_reports"})
+# College basketball résumé: ranks read 1 = best, and adjusted defense counts points allowed per 100 possessions.
+LOWER_IS_BETTER.update({"net_estimate_rank", "adj_em_rank", "sos_rank", "wab_rank", "rpi_rank", "adj_d"})
+POSITIVE_IS_BETTER.update({"adj_em", "adj_o", "wab", "quad1_win_pct"})
 
 
 # Derived evidence families name the metric they measure after one of these prefixes or suffixes.
@@ -128,7 +131,7 @@ def _plugin_direction(metric: str, sport: str | None) -> bool | None:
             from sports_analyst.plugins.nfl_shared import HIGHER_IS_BETTER as NFL
 
             return NFL.get(metric) if metric in NFL else PLAYER_METRICS[metric][7] if metric in PLAYER_METRICS else None
-        if sport in {"nba", "mbb"}:
+        if sport in {"nba", "mbb", "wbb"}:
             from sports_analyst.plugins.nba import METRICS as NBA
 
             return NBA[metric][5] if metric in NBA else None
@@ -606,7 +609,7 @@ def _fallback_synthesis(
     summary = (
         f"{team}'s measured {primary.label.lower()} {direction} from {baseline_label} to {comparison_label}.{range_context} "
         f"The findings below separate measured changes from "
-        f"{('basketball' if sport in {'nba', 'mbb'} else 'soccer' if sport == 'soccer' else 'football')} interpretation "
+        f"{('basketball' if sport in {'nba', 'mbb', 'wbb'} else 'soccer' if sport == 'soccer' else 'football')} interpretation "
         "and link each statement to reproducible evidence."
     )
     if conversation_context:
@@ -1128,13 +1131,13 @@ class EvidenceBoundAgent:
 
             tools: list[Any] = [inspect_analysis_context, inspect_aggregate_evidence, inspect_representative_plays]
             sport_label = {"nba": "NBA", "soccer": "Soccer", "nfl": "NFL", "cfb": "College Football",
-                           "mbb": "Men's College Basketball"}.get(sport, sport.upper())
+                           "mbb": "Men's College Basketball", "wbb": "Women's College Basketball"}.get(sport, sport.upper())
             sport_noun = {"nba": "basketball", "soccer": "soccer", "nfl": "football", "cfb": "college football",
-                          "mbb": "college basketball"}.get(sport, sport)
+                          "mbb": "college basketball", "wbb": "women's college basketball"}.get(sport, sport)
             voice_guide = (
                 NBA_ANALYST_VOICE_GUIDE if sport == "nba" else SOCCER_ANALYST_VOICE_GUIDE if sport == "soccer" else ANALYST_VOICE_GUIDE
             )
-            if sport == "mbb":
+            if sport in {"mbb", "wbb"}:
                 voice_guide = (NBA_ANALYST_VOICE_GUIDE.replace("experienced NBA analyst", "experienced college basketball analyst")
                                + "\n- Name the opponent mix (non-conference vs conference, neutral sites) when it changes the read, and "
                                  "treat roster turnover and transfers as context, not proof of player development.\n")

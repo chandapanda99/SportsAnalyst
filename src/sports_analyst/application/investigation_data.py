@@ -88,6 +88,8 @@ def load_investigation_data(app, request, identifier, connector, plugin):
         dataset: {season: app._load_dataset(connector, manifest) for season, manifest in season_manifests.items()}
         for dataset, season_manifests in supplemental_manifests.items()
     }
+    if request.sport in COLLEGE_BASKETBALL_SPORTS and request.analysis_domain == "roster":
+        load_previous_player_boxscores(app, request, connector, supplemental_manifests, supplemental)
     if request.sport == "cfb" and request.subject and request.subject.type == "team":
         load_cfb_opponent_games(app, request, identifier, connector, datasets, supplemental)
         load_cfb_league_games(app, request, connector, supplemental_manifests, supplemental)
@@ -143,6 +145,25 @@ def load_investigation_data(app, request, identifier, connector, plugin):
             except (OSError, ValueError) as error:
                 logger.warning("soccer_season_statistics_unavailable season=%s error=%s", season, error)
     return partition, manifests, datasets, supplemental_manifests, supplemental
+
+
+def load_previous_player_boxscores(app, request, connector, supplemental_manifests, supplemental):
+    """Roster continuity compares each season's players with the season before; its player box scores are league-tier
+    files (a few MB), so a missing one is downloaded here. Kept apart from the analysis seasons' own box scores."""
+    for season in sorted(set(request.scope.included_seasons)):
+        previous = season - 1
+        if previous in supplemental.get("player_boxscores", {}):
+            continue
+        try:
+            try:
+                manifest = app.store.manifest_for_season(previous, "player_boxscores", request.sport)
+            except KeyError:
+                manifest = connector.sync([previous], ["player_boxscores"])[0]
+                app.store.save_manifest(manifest)
+            supplemental_manifests.setdefault("previous_player_boxscores", {})[season] = manifest
+            supplemental.setdefault("previous_player_boxscores", {})[season] = app._load_dataset(connector, manifest)
+        except Exception as error:  # noqa: BLE001 - continuity is reported as unavailable instead
+            logger.warning("previous_player_boxscores_unavailable sport=%s season=%s error=%s", request.sport, previous, error)
 
 
 def load_cfb_opponent_games(app, request, identifier, connector, datasets, supplemental):

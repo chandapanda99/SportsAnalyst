@@ -164,11 +164,11 @@ class JoinExecutor:
                 usable = True
                 frame = CFBPlugin.window(frame, period, request)
                 games.update(frame["game_id"].cast(pl.String).to_list())
-            elif request.sport in {"nba", "mbb"}:
+            elif request.sport in {"nba", "mbb", "wbb"}:
                 from sports_analyst.datasets.nba import normalize_season_phase
                 from sports_analyst.plugins.nba_segments import segment_game_ids
 
-                if request.sport == "mbb":
+                if request.sport in {"mbb", "wbb"}:
                     from sports_analyst.plugins.college_basketball import college_segment_ids
 
                     segment_game_ids = lambda frame, season, segment: college_segment_ids(  # noqa: E731
@@ -376,7 +376,7 @@ class JoinExecutor:
             for key in ids:
                 accepted.update(team_spellings(self.scan(manifest, [key]).unique().collect()[key].to_list(), identifier))
         allowed = pl.any_horizontal([pl.col(key).cast(pl.String).is_in(sorted(accepted)) for key in ids])
-        if request.sport in {"nba", "mbb"} and c.grain == "player_game":
+        if request.sport in {"nba", "mbb", "wbb"} and c.grain == "player_game":
             from sports_analyst.plugins.nba_context import appearance_predicate
 
             appeared = appearance_predicate(cols)
@@ -400,7 +400,8 @@ class JoinExecutor:
             if field is None:
                 raise ValueError("Requested season-type attribution is not verified for this table; no scope expansion")
             fields.add(field)
-            value = {"REG": "2", "POST": "3"}[request.scope.season_type] if request.sport in {"nba", "mbb"} else request.scope.season_type
+            basketball = request.sport in {"nba", "mbb", "wbb"}
+            value = {"REG": "2", "POST": "3"}[request.scope.season_type] if basketball else request.scope.season_type
             allowed &= pl.col(field).cast(pl.String) == value
         if (period.start_date or period.end_date) and attributed is None:
             field = next((k for k in ("game_date", "date", "gameday", "game_date_time") if k in cols), None)

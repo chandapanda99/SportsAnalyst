@@ -78,11 +78,13 @@ MBB_RULES = BasketballRules(
     one_and_one=True, team_fouls_reset="half", foul_out=5, rate_minutes=40,
 )
 
-# NCAA women's rules: four 10-minute quarters, 30-second clock, two shots from the fifth team foul in a quarter (no
-# one-and-one). Not offered yet; check the offensive-rebound reset against the current book before enabling it.
+# NCAA women's rules since 2015-16: four 10-minute quarters, 5-minute overtimes, 30-second clock (reset to 20 after an
+# offensive rebound since 2019-20), two shots from the fifth team foul in a quarter with no one-and-one; team fouls
+# reset each quarter and overtime carries the fourth quarter's count; five personal fouls foul a player out. Earlier
+# seasons played men's-style halves, so the women's tab starts with 2016.
 WBB_RULES = BasketballRules(
     league="wbb", regulation_periods=4, period_minutes=10, overtime_minutes=5, period_name="quarter", period_prefix="Q",
-    shot_clock_seconds=30, offensive_rebound_reset_seconds=None, bonus_team_foul=5, double_bonus_team_foul=None,
+    shot_clock_seconds=30, offensive_rebound_reset_seconds=20, bonus_team_foul=5, double_bonus_team_foul=None,
     one_and_one=False, team_fouls_reset="quarter", foul_out=5, rate_minutes=40,
 )
 
@@ -140,6 +142,7 @@ def using_league(league: BasketballLeague) -> Iterator[BasketballLeague]:
 
 
 # Sports served by the shared basketball engine; seasons are labelled by their END year ("2025-26" is 2026).
-COLLEGE_BASKETBALL_SPORTS = frozenset({"mbb"})
+COLLEGE_BASKETBALL_SPORTS = frozenset({"mbb", "wbb"})
 BASKETBALL_SPORTS = frozenset({"nba"}) | COLLEGE_BASKETBALL_SPORTS
-SPORT_LABELS = {"nfl": "NFL", "nba": "NBA", "cfb": "College Football", "mbb": "Men's College Basketball", "soccer": "Soccer"}
+SPORT_LABELS = {"nfl": "NFL", "nba": "NBA", "cfb": "College Football", "mbb": "Men's College Basketball",
+                "wbb": "Women's College Basketball", "soccer": "Soccer"}
