@@ -289,7 +289,7 @@ try
         throw "The installer output was not found"
     }
 
-    $signingConfigured = "true"
+    $signingConfigured = -not $SkipSigning
     if ($signingConfigured)
     {
         & "$scriptDirectory\sign.ps1" -Path $installer
