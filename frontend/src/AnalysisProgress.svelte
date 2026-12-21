@@ -52,7 +52,7 @@
       {:else if activeSport === 'soccer'}
         <SoccerLoadingAnimation/>
       {:else}
-        <img class="catch-scene" src="/open-sports-analyst-loader.svg" alt=""/>
+        <img class="catch-scene" src="/open-sports-analyst-loader.svg?v=2" alt=""/>
       {/if}
       <div class="analysis-live"><i></i><span>{syncing ? 'Download still running…' : 'Analysis still running…'}</span></div>
     </div>

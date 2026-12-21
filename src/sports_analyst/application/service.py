@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import OrderedDict
 from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
@@ -74,6 +75,8 @@ class AnalystApplication:
         self.store = LocalStore(self.settings, persistence, restore_durable_index=restore_durable_index)
         self.connectors, self.plugins = sport_registries(self.settings, self.store.persistence)
         self._runtime_lock = RLock()
+        self._player_lists: OrderedDict[tuple, list[PlayerOption]] = OrderedDict()
+        self._player_lists_lock = Lock()
         self._analysis_enabled = analysis_runtime
         if analysis_runtime:
             # Fingerprint the prompt text once per process; traces and saved reports carry it.
@@ -239,6 +242,8 @@ class AnalystApplication:
         self._telemetry = value
 
     def clear_caches(self) -> None:
+        with self._player_lists_lock:
+            self._player_lists.clear()
         connectors = (self.connectors.initialized_values() if isinstance(self.connectors, LazyRegistry)
                       else tuple(self.connectors.values()))
         for connector in connectors:
@@ -445,8 +450,6 @@ class AnalystApplication:
 
     def resolve_players(self, query: str, sport: str = "nfl", competition: str | None = None,
                         team_id: str | None = None, season: int | None = None) -> list[PlayerOption]:
-        from sports_analyst.application.discovery import player_sources
-
         connector, plugin = self._sport(sport)
         if sport == "cfb":
             from sports_analyst.datasets.cfb import CFBCoverageUnavailable
@@ -477,8 +480,7 @@ class AnalystApplication:
                 )
         if sport == "soccer":
             manifests = [item for item in self.store.manifests("lineups", sport, competition) if item.row_count > 0]
-            sources = player_sources(self, connector, manifests, sport)
-            return plugin.resolve_players(query, sources)
+            return self._player_list(query, connector, plugin, manifests, sport, competition)
         allowed = (
             {"play_by_play", "rosters", "weekly_rosters", "player_stats", "players"}
             if sport == "nfl"
@@ -497,8 +499,33 @@ class AnalystApplication:
         if sport in COLLEGE_BASKETBALL_SPORTS:  # College play-by-play is ~100 MB a season; box scores already list every player.
             allowed -= {"play_by_play"}
         manifests = [manifest for manifest in self.store.manifests(sport=sport) if manifest.dataset in allowed and manifest.row_count > 0]
-        sources = player_sources(self, connector, manifests, sport)
-        return plugin.resolve_players(query, sources)
+        return self._player_list(query, connector, plugin, manifests, sport, competition)
+
+    def _player_list(self, query: str, connector: Any, plugin: Any, manifests: list[DatasetManifest], sport: str,
+                     competition: str | None) -> list[PlayerOption]:
+        """Players matching a query, reused until a source file or the college team directory changes."""
+        from sports_analyst.application.discovery import player_sources
+
+        def signature(manifest: DatasetManifest) -> tuple:
+            try:
+                stat = Path(manifest.local_path).stat()
+            except OSError:  # Not on this machine yet; loading it below fetches or reports it.
+                return manifest.manifest_id, manifest.season, None, None
+            return manifest.manifest_id, manifest.season, stat.st_size, stat.st_mtime_ns
+
+        directory = getattr(plugin, "directory", None)
+        teams = repr(directory.teams) if directory is not None else ""
+        key = (sport, competition, query, teams, tuple(signature(item) for item in manifests))
+        with self._player_lists_lock:
+            if (cached := self._player_lists.get(key)) is not None:
+                self._player_lists.move_to_end(key)
+                return list(cached)
+        players = plugin.resolve_players(query, player_sources(self, connector, manifests, sport))
+        with self._player_lists_lock:
+            self._player_lists[key] = players
+            while len(self._player_lists) > 24:
+                self._player_lists.popitem(last=False)
+        return list(players)
 
     def sync(
             self, seasons: list[int], job_id: str | None = None, datasets: list[str] | None = None, sport: str = "nfl", competition: str | None = None,

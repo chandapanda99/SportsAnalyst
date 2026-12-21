@@ -1,6 +1,6 @@
 # Sports Tool Guide
 
-This guide describes the analytical tools and capabilities exposed across NFL, NBA, college football and soccer. It distinguishes implemented investigation behavior from catalog
+This guide describes the analytical tools and capabilities exposed across NFL, NBA, men's and women's college basketball, college football and soccer. It distinguishes implemented investigation behavior from catalog
 entries that reserve the intended product surface.
 
 ## Discovering capabilities
@@ -37,8 +37,9 @@ readiness item focuses the relevant step. **Run analysis** stays disabled while 
 progress channel.
 
 The **Data library** (`#/data`) holds optional pre-fetching: seasons, packages, per-team game details for college football and soccer, current-season refreshes
-and clearing downloaded data. Downloads require an explicit click, with local installation status displayed separately from package selection. College-football
-downloads are scoped to one school; the library and the setup page share that selection.
+and clearing downloaded data. Downloads require an explicit click, with local installation status displayed separately from package selection. The
+**Pre-fetch** panel separates small league-wide data from game detail. For college football and soccer, game detail can be limited to a
+team or, in college football, a conference; other sports download whole-season files.
 
 Reports display the answer and a key-metrics stat sheet first: one row per metric and a column per period, or for a head-to-head a column per subject with the
 difference and the leader. They automatically load the first finding's supporting evidence and place evidence inline on narrow screens. A sticky report bar links to
@@ -51,8 +52,8 @@ evidence records.
 
 Every investigation identifies:
 
-- a `sport` (`nfl`, `nba`, `cfb` or `soccer`);
-- a subject with a stable `id`; all four sports accept `team` or `player` subjects;
+- a `sport` (`nfl`, `nba`, `mbb`, `wbb`, `cfb` or `soccer`);
+- a subject with a stable `id`; every sport accepts `team` or `player` subjects;
 - two analysis windows;
 - a plugin-defined domain and selected metrics;
 - optional diagnostic cuts and a natural-language question.
@@ -170,8 +171,8 @@ NBA seasons are stored by ending year and displayed as spans. For example, seaso
 loader’s expected argument.
 
 Both teams and players are primary subjects. The plugin exposes only the 30 current NBA franchises as team subjects and excludes All-Star, Rising Stars, and other event-team
-records. Player options are resolved from synced data for those franchises. The frontend loads each sport's player list once and filters it locally by name, identifier, or
-team as the user types. A player investigation normally includes all team stints in the selected period. Supplying `subject.team_id` limits a traded player to one stint.
+records. Player options are resolved from synced data for those franchises. The frontend loads each sport's player list and filters it by name, identifier, or
+team as the user types, also asking the server for matches. A player investigation normally includes all team stints in the selected period. Supplying `subject.team_id` limits a traded player to one stint.
 
 ### NBA periods
 
@@ -287,15 +288,49 @@ coaches, game logs, season statistics, rosters, game rosters, draft results, ide
 1997 onward in the reviewed release snapshot; ESPN game rosters cover 2002 onward, and the separate ESPN season-roster release begins in 2025. Exact published seasons are
 returned by `GET /api/sports/nba/options`, so the UI disables packages that do not cover the selected seasons.
 
-SportsDataverse 0.0.75 also exposes V3 play-by-play, lineup, and possession loader functions, but their bulk release tags are not currently published. The connector preserves
+SportsDataverse also exposes V3 play-by-play, lineup, and possession loader functions, but their bulk release tags are not currently published. The connector preserves
 those dataset identifiers for registered local or live-derived files without presenting them as downloadable packages.
 
 Transport readiness is exposed in sport capabilities when `curl_cffi` is installed. The development `test` extra currently installs it; there is not yet a dedicated `nba-live`
 dependency group. Current investigations use synced bulk data and do not make live NBA Stats calls, so this capability is reserved for future fallback enrichment.
 
+## College basketball: men's and women's
+
+The men's (`mbb`) and women's (`wbb`) tabs cover Division I and build on the NBA plugin, with college rules, seasons and sources.
+Teams are identified by ESPN team ID and chosen from a list that can be filtered by conference. Both teams and players are primary subjects.
+
+### College seasons and periods
+
+Seasons use the ending year. Men's data starts in 2003 and women's in 2016; see
+[college basketball packages](data-downloads.md#college-basketball-packages) for what each package covers. Segments are full season,
+regular season, non-conference, conference play, opening month, postseason, conference tournament, NCAA tournament and NIT. ESPN records
+conference tournaments as regular-season games; the plugin counts them as postseason, so the two never overlap. Date ranges are supported.
+There is no before/after milestone design.
+
+### College metrics
+
+Team and player domains follow the NBA ones, with these differences:
+
+- Player rates are per 40 minutes rather than per 36.
+- Venue splits separate home, away and neutral-site games.
+- Lineup ratings, plus/minus and on-court defensive rating come from NCAA lineup stints, available from 2010. Plus/minus uses only games
+  whose stints are complete and agree with the final margin.
+- **Fouls and bonus** measures bonus free-throw trips and foul trouble from play-by-play. One-and-one and double-bonus measures are
+  men's only, because the women's game does not have them in the covered seasons.
+- **Résumé and tournament** (teams) reports a NET-style rank, strength of schedule, wins above bubble, quad records and postseason
+  results. These are computed from games played up to the end of each window. The rank is an estimate, not the NCAA's official NET.
+- **Roster continuity** (teams) reports the share of minutes played by returning players, transfers and players new to the box scores.
+
+Ranks are given nationally and within the team's conference for that season.
+
+### College evidence
+
+Evidence uses the basketball tablet with NCAA court lines, the same game browser, recap and shot chart. If the season's play-by-play is not
+downloaded, opening a game can fetch that game alone. Shots appear only where ESPN recorded a location.
+
 ## Soccer
 
-Optional Data Management packages extend the ESPN baseline without replacing it:
+Optional Data library packages extend the ESPN baseline without replacing it:
 
 - **Match analytics** (`match_analytics`): FotMob team-match counters, xG/xGOT,
   shot locations, player statistics, formation labels and recorded context.
@@ -310,7 +345,7 @@ Optional Data Management packages extend the ESPN baseline without replacing it:
   limited to published matches, not every season or competition. Review the
   [source license](https://github.com/statsbomb/open-data) for the intended use.
 
-Choose the additional packages in Data Management and sync the selected seasons.
+Choose the additional packages in the Data library and sync the selected seasons.
 New predefined team metrics include passing, defensive and set-piece counters,
 paired-counter pass completion, source-specific expected metrics and covered-event
 xT. Other recorded numeric columns are discoverable by the research tools.
@@ -367,9 +402,7 @@ Rates use summed numerators and denominators. Missing sections and incomplete sa
 Historical data is reused; current-season directories and snapshots refresh on bounded cache intervals. No national CFB season play-by-play or roster download is required.
 
 For roster fallback, source availability, current-season refresh and shared
-caches, see [data management](data-downloads.md). Optional NCAA/CFBD matching,
-model compatibility and activation settings are maintained in
-[CFB sources](cfb-source-terms.md).
+caches, see [data management](data-downloads.md).
 
 CFB investigations prepare cached recorded plays for the endpoint windows before evidence selection. The shared diversity selector chooses metric-relevant typical,
 supporting and counterexample plays from covered games; player examples require structured athlete-role IDs. Penalty/no-play rows are excluded from the evidence pool.
@@ -412,7 +445,7 @@ Use per-game/team loading for CFB and soccer where supported; retain efficient s
 and present post-download filtering as reduced network traffic. Keep explicit downloads and clearing available, historical cache reuse, current-season refresh,
 bounded worker progress and missing-data messages. See [data preparation](data-downloads.md) for acquisition scope and performance.
 
-CLI example: `uv run sports-analyst data sync cfb --season 2025 --team 333 --team 52`. Use `data list cfb` to inspect scoped snapshots.
+CLI example: `uv run sports-analyst data sync cfb --season 2025 --team 333 --team 52`. Use `data list --sport cfb` to inspect scoped snapshots.
 
 ## Football game browsing
 
@@ -487,7 +520,7 @@ datasets are unavailable.
 ## CLI reference
 
 The web application is the primary interface. The CLI supports sport-specific data sync, manifest inspection, investigation inspection/export, and NFL full-season `ask` requests.
-NBA investigation authoring currently uses the web application or HTTP API.
+Investigations in the other sports are created in the web application or through the HTTP API.
 
 ```powershell
 # Sync play-by-play only
@@ -510,6 +543,9 @@ uv run sports-analyst data sync nba --season 2025 --season 2026 `
   --dataset play_by_play --dataset schedules `
   --dataset team_boxscores --dataset player_boxscores `
   --dataset shots --dataset lineups
+
+# Sync the college basketball essentials (use wbb for the women's game)
+uv run sports-analyst data sync mbb --season 2025 --season 2026
 
 # Inspect local manifests
 uv run sports-analyst data list --sport nba
@@ -537,15 +573,16 @@ Run `uv run sports-analyst --help` or append `--help` to a subcommand for its cu
 
 FastAPI exposes:
 
-|      Area      | Endpoints                                                                                                                                                                                |
-|:--------------:|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-|    Runtime     | `GET /api/capabilities`, `GET /api/sports`                                                                                                                                               |
-|      Data      | `GET /api/datasets?sport={sport}`, `POST /api/datasets/{sport}/sync`, `POST /api/datasets/{sport}/sync-stream`, `GET /api/dataset-jobs/{id}/status`, `GET /api/dataset-jobs/{id}/events` |
-| Sport catalog  | `GET /api/sports/{sport}/options`, `GET /api/sports/{sport}/tools`, `GET /api/sports/{sport}/metrics/{metric}`, `GET /api/sports/{sport}/players`                                        |
-| Investigations | `POST /api/investigations`, `GET /api/investigations?sport={sport}`, `GET/DELETE /api/investigations/{id}`, `GET /api/investigations/{id}/events`, `GET /api/investigations/{id}/status`, `POST /api/investigations/{id}/cancel` |
-|  Conversation  | `GET /api/investigations/{id}/thread`, `POST /api/investigations/{id}/follow-ups`                                                                                                        |
-|    Evidence    | `GET /api/investigations/{id}/evidence/{evidence_id}`, `POST /api/investigations/{id}/evidence/batch`                                                                                    |
-|    Reports     | `GET /api/investigations/{id}/export?format=html`, `GET /api/investigations/{id}/export?format=markdown`                                                                                 |
+| Area | Endpoints |
+|:---:|---|
+| Runtime | `GET /api/health`, `GET /api/capabilities`, `GET /api/sports`, `GET/PUT /api/model-settings` |
+| Data | `GET /api/datasets?sport={sport}`, `DELETE /api/datasets/{sport}`, `GET /api/data-sources`, `POST /api/datasets/{sport}/sync`, `POST /api/datasets/{sport}/sync-stream`, `GET /api/dataset-jobs/{id}/status`, `GET /api/dataset-jobs/{id}/events` |
+| Sport catalog | `GET /api/sports/{sport}/options`, `GET /api/sports/{sport}/tools`, `GET /api/sports/{sport}/metrics/{metric}`, `GET /api/sports/{sport}/players`, `GET /api/sports/{sport}/download-catalog` |
+| College directories | `GET /api/sports/{sport}/catalog` (`cfb`, `mbb`, `wbb`), `GET /api/sports/cfb/players/{id}/seasons` |
+| Investigations | `POST /api/investigations`, `POST /api/investigations/stream`, `GET /api/investigations?sport={sport}`, `GET/DELETE /api/investigations/{id}`, `GET /api/investigations/{id}/events`, `GET /api/investigations/{id}/status`, `POST /api/investigations/{id}/cancel` |
+| Conversation | `GET /api/investigations/{id}/thread`, `POST /api/investigations/{id}/follow-ups`, `POST /api/investigations/{id}/follow-ups/stream` |
+| Evidence | `GET /api/investigations/{id}/evidence/{evidence_id}`, `POST /api/investigations/{id}/evidence/batch`, `POST /api/investigations/{id}/evidence/{evidence_id}/plays` |
+| Reports | `GET /api/investigations/{id}/export?format=html`, `GET /api/investigations/{id}/export?format=markdown` |
 
 Dataset sync and investigation progress use server-sent events or status polling, selected by runtime capabilities. The frontend recovers
 interrupted work through the status endpoint and validates the complete

@@ -168,6 +168,15 @@ def _maybe_float(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _maybe_float_expr(frame: pl.DataFrame, column: str) -> pl.Expr:
+    """``_maybe_float`` for a whole column; text such as "+5" is parsed once per distinct value."""
+    if frame.schema[column].is_numeric():
+        number = pl.col(column).cast(pl.Float64)
+        return pl.when(number.is_finite()).then(number)
+    values = frame.get_column(column).unique().to_list()
+    return pl.col(column).replace_strict(values, [_maybe_float(value) for value in values], return_dtype=pl.Float64)
+
+
 def _maybe_int(value: Any) -> int | None:
     """A recorded score; a missing value stays missing rather than becoming zero."""
     number = _maybe_float(value)
@@ -1332,9 +1341,19 @@ class NBAPlugin:
             )
             activity_cols = sorted({column for names in PLAYER_DOMAIN_ACTIVITY.values() for column in names} & set(frame.columns))
             gated = "minutes" in activity_cols
-            columns = [id_col, name_col, *([team_col] if team_col else []), *([position_col] if position_col else []),
-                       *(activity_cols if gated else [])]
-            for row in frame.select(columns).drop_nulls([id_col, name_col]).unique().iter_rows(named=True):
+            # Box scores hold one row per game: reduce each to its active domains so a player's games collapse to a few rows.
+            activity = []
+            for domain, fields in PLAYER_DOMAIN_ACTIVITY.items() if gated else ():
+                recorded = [_maybe_float_expr(frame, field) for field in fields if field in activity_cols]
+                if domain == "impact":
+                    # Plus/minus can be zero or negative; it counts when recorded for a game the player played.
+                    active = (_maybe_float_expr(frame, "minutes") > 0) & pl.any_horizontal(
+                        [pl.lit(False), *(value.is_not_null() for value in recorded)])
+                else:
+                    active = pl.any_horizontal([pl.lit(False), *(value > 0 for value in recorded)])
+                activity.append(active.fill_null(False).alias(f"__active_{domain}"))
+            columns = [id_col, name_col, *([team_col] if team_col else []), *([position_col] if position_col else []), *activity]
+            for row in frame.select(columns).drop_nulls([id_col, name_col]).unique(maintain_order=True).iter_rows(named=True):
                 player_id, name = str(row[id_col]), str(row[name_col])
                 team_code = _team(row.get(team_col)) if team_col else None
                 if team_col and row.get(team_col) and not team_code:
@@ -1350,12 +1369,8 @@ class NBAPlugin:
                 )
                 if gated:
                     domains = item["domain_seasons"] = item["domain_seasons"] or {domain: set() for domain in PLAYER_DOMAIN_ACTIVITY}
-                    for domain, fields in PLAYER_DOMAIN_ACTIVITY.items():
-                        recorded = [_maybe_float(row.get(field)) for field in fields if field in row]
-                        # Plus/minus can be zero or negative; it counts when recorded for a game the player played.
-                        active = ((_maybe_float(row.get("minutes")) or 0) > 0 and any(value is not None for value in recorded)
-                                  if domain == "impact" else any((value or 0) > 0 for value in recorded))
-                        if active:
+                    for domain in PLAYER_DOMAIN_ACTIVITY:
+                        if row[f"__active_{domain}"]:
                             domains[domain].add(season)
                 if priority < item["id_priority"]:
                     item.update(player_id=player_id, id_priority=priority, name=name)

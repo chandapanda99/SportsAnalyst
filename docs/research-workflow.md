@@ -218,7 +218,7 @@ durable leases. Network redirects/retries count as requests; cached source reads
 do not. Bytes are reserved before reads, so interruptions conservatively retain
 reservations. Time is checked at network/stage boundaries, not by forcibly killing
 native code. JSON responses also have a 16 MiB bound. Exhaustion returns a specific
-Data Management/retry action; optional absence does not become an empty success.
+Data library/retry action; optional absence does not become an empty success.
 
 ## Join execution
 
@@ -297,7 +297,7 @@ group series by period, which would merge the two subjects.
 Offline feature tests use scripted models with real QuickJS and host execution.
 Synthetic fixtures verify joins, overlap/duplicate rejection, transfers, budgets,
 cloud/local replay and failure recovery; they do not certify source availability.
-The four-sport feature flow covers two comparison windows, queued acquisition,
+The multi-sport feature flow covers two comparison windows, queued acquisition,
 registered measurements, charts, citation resolution, worker-replacement recovery
 and follow-up reuse without modifying parent evidence. Opponent-context tests
 verify unrelated and future games are excluded and incomplete downloads resume.

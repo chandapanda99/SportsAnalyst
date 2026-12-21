@@ -58,7 +58,7 @@
 
 <div class="basketball-animation">
     {#if failed}
-        <img src="/open-sports-analyst-loader.svg" alt=""/>
+        <img src="/open-sports-analyst-loader.svg?v=2" alt=""/>
     {:else}
         <canvas bind:this={canvas}></canvas>
     {/if}

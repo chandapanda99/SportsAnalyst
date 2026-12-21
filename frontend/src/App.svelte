@@ -2155,10 +2155,11 @@
     }
     investigationLoading = true;
     try {
-      active = 'claims' in investigation
-          ? investigation
-          : await api.investigation(investigation.run.investigation_id);
-      conversationThread = await api.investigationThread(active.run.investigation_id);
+      const identifier = investigation.run.investigation_id;
+      const thread = api.investigationThread(identifier);
+      thread.catch(() => undefined); // Reported by the await below, unless the report itself fails first.
+      active = 'claims' in investigation ? investigation : await api.investigation(identifier);
+      conversationThread = await thread;
       setReportRoute(active.run.investigation_id);
       mobileHistoryOpen = false;
       dismissGuidance();

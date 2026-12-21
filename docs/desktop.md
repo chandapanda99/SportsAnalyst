@@ -44,7 +44,7 @@ Install [uv](https://docs.astral.sh/uv/), Node.js 20+, and [Inno Setup 6](https:
 ```
 
 The script verifies that `uv.lock` is current, builds the frontend from an isolated staging copy (so a running Vite server cannot lock packaging dependencies), synchronizes
-the locked `desktop` and `desktop-build` dependency groups, and creates a PyInstaller
+the locked `desktop` and `test` extras, and creates a PyInstaller
 one-directory application. It then runs the frozen executable in an isolated smoke-test mode before downloading Microsoft's WebView2 evergreen bootstrapper and writing the
 installer to `dist/installer/`. The frozen bundle includes the managed SQLite worker while cloud-only R2 and Google dependencies remain outside the desktop package.
 Use `-SkipFrontend` only when `frontend/dist` is already current, or `-SkipInstaller` to stop after producing and smoke-testing the unpackaged desktop application.

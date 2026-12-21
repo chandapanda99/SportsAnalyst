@@ -31,7 +31,7 @@ def data_sync(
 ) -> None:
     sport = sport.lower()
     if sport not in {"nfl", "nba", "soccer", "cfb", "mbb", "wbb"}:
-        raise typer.BadParameter("sport must be nfl, nba, soccer, cfb, or mbb")
+        raise typer.BadParameter("sport must be nfl, nba, soccer, cfb, mbb, or wbb")
     if sport == "cfb" and not team:
         raise typer.BadParameter("college football requires at least one --team ESPN school ID")
     if sport == "soccer" and competition not in SOCCER_COMPETITIONS:
@@ -45,10 +45,10 @@ def data_sync(
 
 
 @data_app.command("list")
-def data_list(sport: str | None = typer.Option(None, help="Filter by nfl, nba, or soccer"),
+def data_list(sport: str | None = typer.Option(None, help="Filter by nfl, nba, soccer, cfb, mbb, or wbb"),
               competition: str | None = typer.Option(None, help="Filter soccer datasets by competition code")) -> None:
     if sport and sport.lower() not in {"nfl", "nba", "soccer", "cfb", "mbb", "wbb"}:
-        raise typer.BadParameter("sport must be nfl, nba, soccer, cfb, or mbb")
+        raise typer.BadParameter("sport must be nfl, nba, soccer, cfb, mbb, or wbb")
     if competition and competition not in SOCCER_COMPETITIONS:
         raise typer.BadParameter("unsupported soccer competition")
     for manifest in AnalystApplication().store.manifests(sport=sport.lower() if sport else None, competition=competition):

@@ -689,6 +689,9 @@ class LocalStore:
             ).fetchall()
         bundles = []
         for bundle_path, identifier in rows:
+            if identifier == root.run.investigation_id:
+                bundles.append(root)  # already read above
+                continue
             object_path = normalize_object_key(f"investigations/{identifier}/bundle.json")
             path = self._materialize_file(Path(bundle_path), object_path)
             bundles.append(InvestigationBundle.model_validate_json(path.read_text(encoding="utf-8")))

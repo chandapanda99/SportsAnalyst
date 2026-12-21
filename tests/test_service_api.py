@@ -519,3 +519,39 @@ def test_head_to_head_season_range_pairs_each_season(tmp_path: Path, pbp_pair) -
     assert [row["label_above"] for row in epa_rows] == [False, True, False, True]
     # The deterministic report leads with the latest season.
     assert "EPA/dropback · 2025" in bundle.summary and bundle.summary.startswith("Buffalo Bills led")
+
+
+def test_player_lists_are_reused_until_a_source_file_changes(tmp_path):
+    import os
+
+    import polars as pl
+
+    from sports_analyst.application.service import AnalystApplication
+    from sports_analyst.config import Settings
+
+    app = AnalystApplication(Settings(_env_file=None, data_dir=tmp_path), analysis_runtime=False)
+    connector, plugin = app.connectors["nba"], app.plugins["nba"]
+    source = tmp_path / "source.parquet"
+
+    def publish(*names):
+        pl.DataFrame({"athlete_id": [str(index) for index in range(len(names))], "athlete_display_name": list(names),
+                      "team_abbreviation": ["BOS"] * len(names), "minutes": [30.0] * len(names)}).write_parquet(source)
+        app.store.save_manifest(connector.register_local(source, 2026, "player_boxscores"))
+
+    calls = []
+    resolve = plugin.resolve_players
+    plugin.resolve_players = lambda query, sources: calls.append(query) or resolve(query, sources)
+
+    publish("First Player")
+    assert [player.name for player in app.resolve_players("", "nba")] == ["First Player"]
+    app.resolve_players("", "nba").clear()  # a caller's list is its own copy
+    assert [player.name for player in app.resolve_players("", "nba")] == ["First Player"]
+    assert app.resolve_players("nobody", "nba") == []
+    assert calls == ["", "nobody"]
+
+    publish("First Player", "Second Player")
+    assert [player.name for player in app.resolve_players("", "nba")] == ["First Player", "Second Player"]
+    path = app.store.manifest_for_season(2026, "player_boxscores", "nba").local_path
+    os.utime(path, ns=(1, 1))
+    app.resolve_players("", "nba")
+    assert calls == ["", "nobody", "", ""]

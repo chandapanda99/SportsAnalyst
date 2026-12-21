@@ -183,15 +183,17 @@ def refresh_published_seasons(today: date | None = None, probe: Callable[[str, s
     candidate = latest_listing_season(today)  # the newest season that can have any file yet
     with _publication_lock:
         ends: dict[str, int] = {}
-        for family, (release, stem) in PUBLICATION_PROBES.items():
+        # The checks are independent requests, so the ones still due run together.
+        due = [family for family in PUBLICATION_PROBES
+               if force or not (_published_through.get(family) == candidate or monotonic() < _next_probe.get(family, 0.0))]
+        with ThreadPoolExecutor(max_workers=len(PUBLICATION_PROBES), thread_name_prefix="nba-probe") as executor:
+            answers = dict(zip(due, executor.map(lambda family: probe(*PUBLICATION_PROBES[family], candidate), due), strict=True))
+        for family in PUBLICATION_PROBES:
             fallback = latest_listing_season(today) if family in {"espn_listings", "crosswalks"} else latest_game_season(today)
-            if not force and _published_through.get(family) == candidate:
-                ends[family] = candidate
-                continue
-            if not force and monotonic() < _next_probe.get(family, 0.0):
+            if family not in answers:  # already offered, or checked within the last hour
                 ends[family] = _published_through.get(family, fallback)
                 continue
-            published = probe(release, stem, candidate)
+            published = answers[family]
             if published is None:
                 ends[family] = fallback
                 _published_through.pop(family, None)

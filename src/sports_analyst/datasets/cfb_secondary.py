@@ -76,7 +76,7 @@ class SecondarySources:
             provider_id=provider, processing_version=VERSION, partition_key=f"game:{game}", dataset="source_payload",
             season=season, source_url=url, sha256=file_hash, row_count=1, columns=["game_id", "payload_json"],
             package_version="published-asset", local_path=str(path.resolve()),
-            license="Operator-confirmed source usage; see docs/cfb-source-terms.md",
+            license="Operator-confirmed source usage",
             attribution=f"SportsDataverse published {provider} source; upstream rights retained.",
             **({"acquired_at": previous["acquired_at"]} if previous else {}),
         )

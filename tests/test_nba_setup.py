@@ -72,3 +72,16 @@ def test_player_domains_are_gated_by_recorded_box_score_activity() -> None:
     # Identity-only sources do not gate anything.
     roster = pl.DataFrame({"athlete_id": ["9"], "athlete_display_name": ["Roster Only"], "team_abbreviation": ["GS"]})
     assert NBAPlugin().resolve_players("", [(2026, roster)])[0].seasons_by_domain == {}
+
+
+def test_player_domains_read_text_missing_and_non_finite_box_scores():
+    box = pl.DataFrame({
+        "athlete_id": ["1", "1", "2", "3"], "athlete_display_name": ["Plus", "Plus", "Idle", "Odd"],
+        "team_abbreviation": ["BOS"] * 4, "minutes": [30.0, None, 0.0, float("nan")], "points": [0, 12, None, 0],
+        "steals": [None, None, None, 1], "plus_minus": ["-5", None, "+3", "n/a"],
+    })
+    players = {player.name: player.seasons_by_domain for player in NBAPlugin().resolve_players("", [(2026, box)])}
+    assert players["Plus"] | {} == {domain: [2026] if domain in {"scoring", "turnovers", "usage", "lineups", "impact"} else []
+                                    for domain in players["Plus"]}
+    assert not any(players["Idle"].values())
+    assert [domain for domain, seasons in players["Odd"].items() if seasons] == ["defense"]

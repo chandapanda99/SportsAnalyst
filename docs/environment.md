@@ -7,11 +7,9 @@ variables. Hosting deployment files are intentionally not part of the current se
 
 ## What you need
 
-For open soccer events and SPADL/xT in a development or hosted installation,
-install the optional extra with `uv sync --extra soccer-events --inexact`
-(retain any other extras used by your deployment). The desktop extra includes
-these dependencies, and the packaging smoke check loads the bundled xT model.
-This adds event-reading libraries, not a hosted service or model API. Source
+The libraries for open soccer events and SPADL/xT are part of the standard
+installation, so no extra is needed. They read event data; they are not a hosted
+service or model API. The packaging smoke check loads the bundled xT model. Source
 availability and data-use terms still apply independently of library installation.
 
 - **Azure Foundry:** `MODEL_PROVIDER=azure_foundry`, `MODEL`, `FOUNDRY_ENDPOINT`,
@@ -35,7 +33,7 @@ availability and data-use terms still apply independently of library installatio
   run in workers with bounded HTTP transport; no browser is launched. Disable the
   flag to keep existing data readable while preventing new Understat acquisition.
 - **WhoScored event recaps:** enabled by default; select
-  `whoscored_events` in soccer Data Management for a configured European domestic
+  `whoscored_events` in the soccer Data library for a configured European domestic
   league. The worker uses bounded, cached HTTP acquisition with SoccerData's
   parser, without launching Chrome. Source blocks (including HTTP 403) are
   reported as unavailable enrichment; static event cards and commentary zones
@@ -46,10 +44,6 @@ availability and data-use terms still apply independently of library installatio
   path deliberately. Changing it does not migrate datasets or investigation history.
 - **Performance:** `DATASET_CACHE_MB` and `DATASET_SYNC_CONCURRENCY` control cache
   and bounded downloads. Start with the template values and tune when necessary.
-- **Optional CFB sources:** review [source terms](cfb-source-terms.md) before setting
-  `CFB_NCAA_ENABLED` or `CFB_CFBD_ENABLED`. Either requires
-  `CFB_SECONDARY_USAGE_CONFIRMED=true`; template defaults do not acknowledge terms
-  on another operator's behalf.
 - **Diagnostics:** `LOG_LEVEL` controls logging. `LANGSMITH_*` configures optional
   tracing; tracing is not required.
 
@@ -120,10 +114,17 @@ If provider construction or model synthesis fails, the completed deterministic e
 
 Select the AI model indicator at the bottom of the side navigation to view and change
 the provider, endpoint, deployments, reasoning effort and sign-in. **Test & save**
-makes one short request to each model (analysis and, when set, wording) before
-applying anything. If the check fails, the previous connection stays in use and the
+makes one short request to each distinct model in use (analysis, wording and any
+per-role models) before applying anything. If the check fails, the previous connection stays in use and the
 dialog shows why. Reports already running finish with the model they started with;
 new reports use the new settings.
+
+**Per-role models and limits** in the same dialog gives the research planner, report
+writer and claim reviewer their own models; blank fields use the analysis model.
+With Azure Foundry each role can also have its own reasoning effort, and the request
+timeout (10 to 1,800 seconds) and retries (0 to 10) are set here. With Ollama the
+section sets the per-role models and the context window (4,096 to 262,144 tokens).
+The matching variables are in the [settings reference](#settings-reference).
 
 The API key is write-only: the app reports only whether one is saved and never
 returns or logs it. A saved key is not reused when the endpoint moves to a different

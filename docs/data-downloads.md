@@ -1,6 +1,6 @@
 # Data preparation, availability and diagnostics
 
-NFL, NBA, soccer and college-football investigations check their selected data scope before analysis and prepare missing dependencies in the investigation worker.
+NFL, NBA, college basketball, soccer and college-football investigations check their selected data scope before analysis and prepare missing dependencies in the investigation worker.
 Progress remains attached to the investigation; a separate manual sync is no longer required when a valid subject and preparable periods can be selected.
 The UI distinguishes **locally available** seasons from **preparable** source seasons. A preparable metric is not a promise that both windows contain usable values:
 the deterministic analysis still verifies attribution, required fields and qualifying samples. Player selection requires a discoverable identity; this flow does not
@@ -47,7 +47,7 @@ downloads, not a small team snapshot. Clearing a competition removes its scoped 
 
 ## Availability and refresh
 
-All four sport connectors use `datasets/availability.py` for explicit source
+All sport connectors use `datasets/availability.py` for explicit source
 absence and/or completed-game filtering and last-good-data retention. The shared
 sync runtime publishes coverage-gap completion messages and retries unavailable
 historical packages rather than treating their manifests as installed successes.
@@ -57,7 +57,7 @@ These metadata and files use the same local/durable persistence paths.
   fetched empty package results are availability gaps. Unknown exceptions are
   not classified by their text. Permission, rate-limit, server, timeout, format
   and storage failures are not turned into successful empty downloads.
-- NFL/NBA continue other selected packages and register unavailable/partial
+- NFL, NBA and college basketball continue other selected packages and register unavailable/partial
   manifests. Soccer retains league/team-specific gaps and only requests match
   details/statistics for completed matches. CFB uses the same completed-game
   filter and retains its detailed completed-game coverage counts.
@@ -80,7 +80,8 @@ These metadata and files use the same local/durable persistence paths.
 independent requests. Restart the running backend/desktop worker after changing
 the environment. This is a per-process limit, not a deployment-wide rate limit;
 multiple cloud workers can still put more load on the provider. Reduce it if
-rate limits or memory pressure increase. NFL/NBA retain bulk dataset downloads.
+rate limits or memory pressure increase. NFL, NBA and college basketball retain
+bulk dataset downloads.
 
 CFB summary, historical-athlete-reference, and recorded-play preparation use
 bounded work queues: a finished request immediately makes room for the next
@@ -124,6 +125,15 @@ Existing per-resource
 leases, historical reuse, partial retry, and current-season refresh remain in
 place. The dedicated cloud sync runtime also initializes soccer's shared cache.
 
+## Player list performance
+
+Player lists are built from the downloaded box scores and rosters, which for college
+basketball cover thousands of players a season. The running backend keeps recently used
+lists in memory, so reopening a sport or repeating a search does not rebuild them. A list
+is rebuilt when any file it was read from changes, and all lists are dropped when
+downloaded data is cleared. College-football searches are scoped to one school and are not
+kept this way. The first list after a start still has to be built.
+
 ## Measuring results
 
 Worker logs include `dataset_stage` entries with stage, status, duration in
@@ -140,7 +150,8 @@ elapsed time. Do not assume a particular speedup from the concurrency setting.
 
 ## Packages and local storage
 
-Data is downloaded through `nflreadpy` (NFL) or SportsDataverse (NBA), normalized to local Polars/Parquet data, and registered in a DuckDB catalog. The repository does not
+Data is downloaded through `nflreadpy` (NFL), SportsDataverse (NBA, college basketball, soccer and college football) and the optional soccer and CFB sources described in the
+[tool guide](tool-guide.md), normalized to local Polars/Parquet data, and registered in a DuckDB catalog. The repository does not
 contain or redistribute sports datasets.
 
 ### NFL packages
@@ -163,15 +174,34 @@ continues with available evidence and records a capability caveat.
 ### NBA packages and availability
 
 NBA seasons are stored by ending year: `2026` is displayed as `2025–26`. Core ESPN-backed releases begin in 2002. The default NBA sync contains `play_by_play`, `schedules`,
-`team_boxscores`, and `player_boxscores`. The sync catalog covers every published high-level NBA loader in SportsDataverse 0.0.75, including ESPN and NBA Stats schedules, box
+`team_boxscores`, and `player_boxscores`. The sync catalog covers every published high-level NBA loader in SportsDataverse, including ESPN and NBA Stats schedules, box
 scores, shots, standings, officials, coaches, game logs, season statistics, rosters, game rosters, draft results, identities, impact, play-by-play, and five-player lineups.
 NBA Stats season and game rosters are available from 1997, while the separate ESPN season-roster release begins in 2025. Named segments are offered only when schedule rows and
 reviewed boundaries resolve qualifying games. V3 play-by-play, lineup, and possession loaders remain local/live-only compatibility sources because no corresponding bulk
 release tags are currently published; they are not shown as downloadable packages.
 
-SportsDataverse is constrained to the pre-1.0 `>=0.0.75,<0.1` compatibility line (the current lockfile resolves 0.0.75). Loader calls are isolated inside
+`pyproject.toml` requires SportsDataverse `>=0.2.0b1` (the current lockfile resolves 0.2.0). Loader calls are isolated inside
 `SportsDataverseNBAConnector`, where schemas, identifiers, season conventions, checksums, caching, and package availability are normalized before the analysis plugin sees
 them.
+
+### College basketball packages
+
+Men's (`mbb`) and women's (`wbb`) college basketball use the same package names. Every file is national: one file per season covering all
+Division I games. Seasons are stored by ending year, so `2026` is displayed as `2025–26`. Men's seasons begin in 2003. Women's begin in 2016,
+because earlier women's seasons were played in halves under different foul rules.
+
+| Category | Packages | First season | Used for |
+|---|---|---|---|
+| Essentials (default) | `schedules`, `team_boxscores`, `player_boxscores`, `standings`, `conferences` | Start of coverage | Metrics, trends, segments, national and conference ranks, résumé and tournament results |
+| Game detail | `play_by_play`, `shots`, `game_rosters` | Start of coverage | Play evidence, shot locations, bonus and foul-trouble measures |
+| Lineups | `lineups`, `possessions` | 2010 (women's 2016) | Lineup ratings, plus/minus and on-court defense, from NCAA play-by-play |
+| Ratings and value | `ratings`, `player_value` | 2006 (women's 2016) | SportsDataverse adjusted ratings and box plus/minus |
+| Season statistics | `team_season_stats`, `player_season_stats` | Start of coverage | ESPN's published season figures |
+| Rosters | `rosters` | 2025 | Class and height |
+
+A season of men's play-by-play is about 100 MB, so game detail is fetched only when an analysis needs it. Opening one game's evidence can
+fetch that game alone when the season file is not downloaded. Coverage inside a season varies: the earliest releases hold few games, and
+2004–05 has no men's play-by-play.
 
 ### Local storage and provenance
 
@@ -180,8 +210,14 @@ By default, files are stored in the platform-specific user data directory return
 ```text
 open-sports-analyst/
 ├── catalog.duckdb
-├── raw/nflverse/*.parquet
-├── raw/nba/*.parquet
+├── jobs.sqlite3            (Windows desktop queue)
+├── logs/                   (Windows desktop worker)
+├── raw/nflverse/
+├── raw/nba/
+├── raw/mbb/  raw/wbb/      (men's and women's college basketball)
+├── raw/cfb/
+├── raw/soccer/
+├── raw/preparation/        (shared source cache)
 └── investigations/<investigation-id>/
 ```
 

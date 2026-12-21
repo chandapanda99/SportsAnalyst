@@ -1,7 +1,7 @@
 # Open Sports Analyst
 
-A local-first sports analysis workbench for **NFL, NBA, NCAA College Football (FBS/FCS),
-and some of the world's top soccer leagues**. Ask natural-language questions, compare teams or players, inspect
+A local-first sports analysis workbench for **NFL, NBA, NCAA men's and women's college basketball
+(Division I), NCAA college football (FBS/FCS), and some of the world's top soccer leagues**. Ask natural-language questions, compare teams or players, inspect
 recorded game/play evidence, and save or export reports.
 
 The model plans and explains; validated analytical tools, Polars and DuckDB
@@ -16,15 +16,14 @@ remain available without a configured model.
 | [Environment and configuration](docs/environment.md) | Provider setup, settings, local workers and mobile testing                        |
 |          [Windows desktop](docs/desktop.md)          | Installation behavior, diagnostics, builds, signing and GitHub Releases           |
 |      [Data management](docs/data-downloads.md)       | Scoped preparation, packages, storage, refresh, availability and performance      |
-|        [Sports and tools](docs/tool-guide.md)        | Four-sport capabilities, metrics, evidence tablets, CLI and HTTP API              |
+|        [Sports and tools](docs/tool-guide.md)        | Capabilities by sport, metrics, evidence tablets, CLI and HTTP API                |
 |    [Analysis workflow](docs/research-workflow.md)    | Model roles, interpreter, acquisition, validated joins, evidence and verification |
-|       [CFB sources](docs/cfb-source-terms.md)        | Optional provider settings, usage review, matching and coverage limits            |
 
 ## Quick start
 
 ### Requirements
 
-- Python `>=3.13,<3.15`
+- Python 3.13
 - [uv](https://docs.astral.sh/uv/)
 - Node.js 20 or newer
 - npm
@@ -58,7 +57,7 @@ Set-Location frontend
 npm run dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Vite proxies `/api` requests to the FastAPI server at `http://127.0.0.1:8767`.
+Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` requests to the FastAPI server at `http://127.0.0.1:8767`.
 
 ## Using the workbench
 
@@ -69,12 +68,15 @@ range of up to six seasons where each season is compared on its own. In college 
 second subject is found by browsing to its school. Follow-up questions on a head-to-head report
 can run additional research, which is repeated for both subjects. Soccer adds competition
 selection; college football uses season-specific subdivision, conference and school discovery.
-Conference selection organizes navigation rather than limiting analysis to conference games.
+College basketball filters its school list by conference in the same step. Choosing a conference
+organizes navigation rather than limiting analysis to conference games.
 **How it works** reopens the short guide shown on first use.
 
 Running an analysis downloads any missing supported data through the worker, so downloading
-ahead is optional. The **Data library** (in the sidebar, or at `#/data`) handles explicit
-downloads, current-season refreshes and clearing downloaded data. Successful historical
+ahead is optional. Small league-wide files (schedules, standings, box scores) always download for
+the whole league, so ranks work everywhere; larger game detail such as play-by-play follows each
+sport's source. The **Data library** (in the sidebar, or at `#/data`) handles optional pre-fetching,
+current-season refreshes and clearing downloaded data. Successful historical
 snapshots are reused; current seasons refresh, and incomplete coverage remains visible.
 An analysis or download keeps running while you open saved reports, the setup page or the Data
 library: the Film Room shows it as a live entry, and a report that finishes while you are
@@ -94,7 +96,9 @@ The Svelte/TypeScript workbench and Typer CLI use the same FastAPI application
 service. Sport connectors normalize provider data into scoped Parquet snapshots;
 plugins produce deterministic measurements. LangChain planning/synthesis uses
 validated host tools and a bounded JavaScript interpreter. `MODEL` performs
-analysis; optional `CHAT_MODEL` only edits user-facing wording.
+analysis; optional `CHAT_MODEL` only edits user-facing wording. The research planner, report
+writer and claim reviewer can each use their own deployment and reasoning effort, set in the
+environment or in the app's AI model dialog.
 
 Desktop uses the same service inside WebView2 with a managed SQLite worker.
 Development runs the API and frontend separately. Credentials belong in private
@@ -114,7 +118,7 @@ npm run test
 npm run build
 ```
 
-The maintained suite intentionally focuses on major workflows and compatibility contracts: sport-isolated sync and investigation behavior, four-sport analysis, API persistence
+The maintained suite intentionally focuses on major workflows and compatibility contracts: sport-isolated sync and investigation behavior, analysis in every sport, API persistence
 and recovery, frontend sport/subject state, and evidence rendering. Backend tests use synthetic fixtures and do not require model credentials or network access. Live provider
 and external dataset download tests remain opt-in.
 

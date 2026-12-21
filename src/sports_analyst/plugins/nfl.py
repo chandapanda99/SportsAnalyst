@@ -514,8 +514,17 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
                 activity_columns = [
                     column for column in ("attempts", "targets", "carries", *DEFENDER_ACTIVITY) if column in frame.columns
                 ]
-                selected_columns.extend(activity_columns)
-                for row in frame.select(selected_columns).drop_nulls([id_column, name_column]).unique().iter_rows(named=True):
+
+                def recorded(columns, present=activity_columns):
+                    # Any positive value; missing and NaN values are not activity.
+                    values = [pl.col(column).cast(pl.Float64) for column in columns if column in present]
+                    return pl.any_horizontal([pl.lit(False), *((value > 0) & value.is_not_nan() for value in values)]).fill_null(False)
+
+                # Weekly rows become activity flags, so a player's games collapse to a few rows.
+                flags = [recorded(activity_columns).alias("__active"), recorded(DEFENDER_ACTIVITY).alias("__defender"),
+                         *(recorded([column]).alias(f"__{column}") for column in ("attempts", "targets", "carries"))]
+                for row in (frame.select(*selected_columns, *flags).drop_nulls([id_column, name_column])
+                            .unique(maintain_order=True).iter_rows(named=True)):
                     player_id, name = str(row[id_column]), str(row[name_column])
                     record = players.setdefault(
                         player_id,
@@ -544,8 +553,7 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
                             "receiver_player_id",
                             "rusher_player_id",
                         } or id_column in DEFENSIVE_NAME_COLUMNS
-                        published_activity = any(float(row.get(column) or 0) > 0 for column in activity_columns)
-                        if role_attribution or published_activity:
+                        if role_attribution or row["__active"]:
                             record["activity_seasons"].add(season)
                         role_domain = {
                             "passer_player_id": "quarterback",
@@ -556,13 +564,13 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
                             role_domain = "defender"
                         if role_domain:
                             record["domain_seasons"][role_domain].add(season)
-                        if any(float(row.get(column) or 0) > 0 for column in DEFENDER_ACTIVITY):
+                        if row["__defender"]:
                             record["domain_seasons"]["defender"].add(season)
-                        if float(row.get("attempts") or 0) > 0:
+                        if row["__attempts"]:
                             record["domain_seasons"]["quarterback"].add(season)
-                        if float(row.get("targets") or 0) > 0:
+                        if row["__targets"]:
                             record["domain_seasons"]["receiving"].add(season)
-                        if float(row.get("carries") or 0) > 0:
+                        if row["__carries"]:
                             record["domain_seasons"]["running"].add(season)
         # noinspection bad-argument-type
         matches = [
