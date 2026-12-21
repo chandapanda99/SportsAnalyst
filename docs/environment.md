@@ -184,6 +184,7 @@ All settings use the following environment variables and may be placed in `.env`
 |          `OLLAMA_NUM_CTX`          |              `32768`              | Ollama context window (4096–262144); the Ollama default truncates the instructions |
 |          `SQL_ROW_LIMIT`           |              `10000`              | Maximum constrained-SQL result rows                             |
 |   `EVENT_STREAM_TIMEOUT_SECONDS`   |               `120`               | SSE inactivity timeout before frontend recovery                 |
+|     `DATASET_SYNC_CONCURRENCY`     |                `2`                | Parallel downloads per process (1–8); see [download performance](data-downloads.md#download-performance) |
 |         `DATASET_CACHE_MB`         |               `384`               | Shared in-memory snapshot cache across initialized sports per runtime; `0` disables it |
 | `VERIFY_DATASET_CHECKSUMS_ON_LOAD` |              `false`              | Recalculate SHA-256 whenever a manifest is loaded               |
 |   `INVESTIGATION_HISTORY_LIMIT`    |               `50`                | Default compact history page size                               |

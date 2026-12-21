@@ -80,8 +80,16 @@ These metadata and files use the same local/durable persistence paths.
 independent requests. Restart the running backend/desktop worker after changing
 the environment. This is a per-process limit, not a deployment-wide rate limit;
 multiple cloud workers can still put more load on the provider. Reduce it if
-rate limits or memory pressure increase. NFL, NBA and college basketball retain
-bulk dataset downloads.
+rate limits or memory pressure increase. The default is 2. NFL, NBA and college
+basketball retain bulk dataset downloads.
+
+An analysis that needs several missing NFL, NBA or college basketball seasons prepares
+them at the same time, within this limit. Basketball is held to two seasons at once,
+because each play-by-play file is decoded in memory: one men's college season peaks above
+4 GB. That cap covers analyses only. A Data library download follows
+`DATASET_SYNC_CONCURRENCY` alone, so lower it before downloading several basketball
+play-by-play seasons on a computer with limited memory. If one season fails, seasons
+already downloading finish and are kept, and the analysis reports the failure.
 
 CFB summary, historical-athlete-reference, and recorded-play preparation use
 bounded work queues: a finished request immediately makes room for the next

@@ -289,16 +289,16 @@ try
         throw "The installer output was not found"
     }
 
-    <#$signingConfigured = "true"
+    $signingConfigured = "true"
     if ($signingConfigured)
     {
         & "$scriptDirectory\sign.ps1" -Path $installer
-        Write-Host "Installer signed and verified."
+        Write-Host "Installer signed and verified!"
     }
     else
     {
         Write-Host "Signing not configured or skipped; installer is unsigned."
-    }#>
+    }
 
     Write-Host "WINDOWS INSTALLER BUILT & GENERATED!" -ForegroundColor Cyan -BackgroundColor DarkGreen
 }

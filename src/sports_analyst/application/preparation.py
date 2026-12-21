@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 
+from sports_analyst.analysis.research.state import ContextPool
 from sports_analyst.datasets.cfb_source import CFBSource
 from sports_analyst.datasets.download_scope import adopt_cached_league_file
 from sports_analyst.datasets.nba import NBA_DATASETS, season_label_verified
@@ -189,7 +190,8 @@ def prepare_investigation(app, request, identifier):
         raise ValueError("Choose NFL seasons offered by the current source catalog")
     app.store.invalidate_reset_cache(request.sport, competition)
     coordination = coordinator(app)
-    for season in request.scope.included_seasons:
+
+    def prepare_season(season):
         with coordination.lease(f"prepare:{request.sport}:{competition}:{partition}:{season}", seconds=1800):
             initial_required, initial_optional = requirements(request, True)
             league, detail = data_tiers.split(sorted(initial_required | initial_optional))
@@ -227,7 +229,7 @@ def prepare_investigation(app, request, identifier):
                 pending.append(dataset)
             if not pending:
                 app.events.emit(identifier, "preparing", f"Using cached {_label(request.sport)} data · {season}", 0.15)
-                continue
+                return
 
             def progress(phase, dataset, year, completed, total, *detail):
                 app.events.emit(
@@ -278,4 +280,12 @@ def prepare_investigation(app, request, identifier):
                 if manifest.row_count == 0 or manifest.availability == "source_unavailable":
                     raise ValueError(f"Required {_label(request.sport)} {dataset} data are unavailable for {season}; "
                                      "no analysis can be generated from missing data")
-    return partition, request.scope.included_seasons
+
+    seasons = request.scope.included_seasons
+    # NFL files stream to disk. A basketball season is decoded in memory (over 4 GB for men's college play-by-play), so at
+    # most two overlap. Soccer already downloads a season's matches in parallel.
+    limit = {"nfl": len(seasons), "soccer": 1}.get(request.sport, 2)
+    workers = min(app.settings.dataset_sync_concurrency, len(seasons), limit)
+    with ContextPool(max_workers=workers, thread_name_prefix="prepare") as pool:
+        list(pool.map(prepare_season, seasons))  # Raises the first failed season's error; the seasons already running finish.
+    return partition, seasons

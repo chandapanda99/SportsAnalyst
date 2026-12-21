@@ -5,6 +5,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Barrier
 
 import polars as pl
 import pytest
@@ -143,3 +144,32 @@ def test_soccer_scopes_matches_resumes_and_projects_installed_competition_data(t
     # Fixtures are league data: read for the whole competition. Match details are projected for the subject's team.
     assert app.store.manifest_for_season(2024, "key_events", "soccer", "eng.1", "team:3").coverage["completed_matches"] == 1
     assert app.store.manifest_for_season(2024, "play_by_play", "soccer", "eng.1").row_count == 2
+
+
+def test_seasons_prepare_together_and_a_failed_season_keeps_the_others(tmp_path, monkeypatch):
+    app = AnalystApplication(Settings(data_dir=tmp_path, _env_file=None, dataset_sync_concurrency=2), analysis_runtime=False)
+    together = Barrier(2)  # Breaks unless both seasons are downloading at the same time.
+    failing = {2024}
+
+    def sync(years, selected, manifest_callback, progress_callback):
+        year, dataset = years[0], selected[0]
+        if dataset == "play_by_play" and failing:
+            together.wait(timeout=10)
+            if year in failing:
+                raise OSError("season source failed")
+        path = tmp_path / "raw" / "nflverse" / f"{dataset}_{year}.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame({"season": [year]}).write_parquet(path)
+        manifest_callback(DatasetManifest(manifest_id=f"{year}-{dataset}", sport="nfl", dataset=dataset, season=year,
+                                          source_url="https://example.test/source", sha256="test", row_count=1, columns=["season"],
+                                          package_version="test", local_path=str(path)))
+
+    monkeypatch.setattr(app.connectors["nfl"], "sync", sync)
+    request = AnalysisRequest(sport="nfl", question="Compare recorded efficiency", subject={"type": "team", "id": "KC"},
+                              analysis_domain="passing", metrics=["epa_per_dropback"],
+                              scope={"team": "KC", "baseline_season": 2024, "comparison_season": 2025})
+    with pytest.raises(OSError, match="season source failed"):
+        prepare_investigation(app, request, "partial")
+    assert {(item.season, item.dataset) for item in app.store.manifests(sport="nfl")} == {(2025, "play_by_play"), (2025, "schedules")}
+    failing.clear()
+    assert prepare_investigation(app, request, "retry") == (None, [2024, 2025])

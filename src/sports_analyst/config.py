@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     sql_row_limit: int = Field(default=10_000, ge=1, le=100_000)
     event_stream_timeout_seconds: int = Field(default=120, ge=30, le=3_600)
     dataset_cache_mb: int = Field(default=384, ge=0, le=4_096)
-    dataset_sync_concurrency: int = Field(default=1, ge=1, le=8)
+    dataset_sync_concurrency: int = Field(default=2, ge=1, le=8)
     cfb_ncaa_enabled: bool = False
     cfb_cfbd_enabled: bool = False
     cfb_secondary_usage_confirmed: bool = False
