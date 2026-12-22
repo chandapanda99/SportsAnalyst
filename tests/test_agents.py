@@ -333,6 +333,42 @@ def test_prompt_fingerprint_changes_whenever_prompt_text_changes(module, name, k
         prompt_fingerprint.cache_clear()
 
 
+def test_supporting_evidence_reads_better_or_worse_from_what_the_row_measures(caplog):
+    from sports_analyst.analysis.agents import _note_undirected, change_annotations
+
+    def read(metric, before=0.2, after=0.3, value=None, side=None, sport="nfl"):
+        row = {"metric": metric, "baseline_value": before, "comparison_value": after, "unit": "rate", "sample_size": 50,
+               "value": after - before if value is None else value, "context": {"side": side} if side else {}}
+        return change_annotations(row, {"scope": {"sport": sport}})["direction"]
+
+    _note_undirected.cache_clear()
+    with caplog.at_level("DEBUG", logger="sports_analyst.agents"):
+        assert read("situational_epa_per_play__down") == "improved"
+        assert read("situational_epa_per_play_allowed__down") == read("change_point_epa_per_play_allowed") == "declined"
+        assert read("ftn_is_drop") == read("pfr_passing_times_pressured_pct") == "declined"
+        assert read("pfr_defense_def_pressures") == "improved"
+        # The same metric reads the other way in a defensive report, and not at all when the side was never recorded.
+        assert read("ftn_is_interception_worthy", side="offense") == "declined"
+        assert read("ftn_is_interception_worthy", side="defense") == "improved"
+        assert read("epa_phase_contribution", side="defense") == "declined"
+        assert read("ftn_is_interception_worthy") is None
+        # A contribution can fall while the efficiency beside it rises, and a player without plays has no starting point.
+        assert read("epa_per_play__down_decomposition") == "improved"
+        assert read("epa_per_play__down_decomposition", value=-0.01) is None
+        assert read("player_epa_per_opportunity", before=0.0) is None
+        assert read("play_mix_down") is read("ftn_is_motion") is read("air_yards") is None
+        # A defensive basketball report splits the opponents' shooting; venue splits are always the subject's own.
+        assert read("situational_effective_fg_pct__score_state", side="defense", sport="mbb") == "declined"
+        assert read("situational_effective_fg_pct__score_state", side="offense", sport="nba") == "improved"
+        assert read("situational_effective_fg_pct__home_away", sport="nba") == "improved"
+        assert read("defensive_rating_change_point", sport="nba") == read("usage_turnovers_per_game", sport="nba") == "declined"
+        assert read("win_pct_game_range", sport="nba") is read("shot_zone_share", sport="nba") is None
+        assert read("rushing_yards", sport="cfb") is read("possession_pct", sport="soccer") is None
+        assert not caplog.records
+        assert read("brand_new_metric") is None
+    assert "brand_new_metric" in caplog.text
+
+
 def test_evidence_rows_carry_direction_and_claims_are_capped_by_sample():
     from sports_analyst.analysis.agents import change_annotations
 

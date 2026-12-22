@@ -293,6 +293,8 @@
     </button>
   </div>
 </div>
+<!-- Two columns on a wide screen: the answer and findings on the left, key metrics and evidence on the right. -->
+<div class="report-top">
 <section class="report-hero" id="report-answer" tabindex="-1" aria-label="Answer">
   <div class="report-summary">
     <p class="report-question"><span>Your question</span>{active.run.question}</p>
@@ -418,6 +420,7 @@
                           retry={() => selectedClaim && inspectFinding(selectedClaim)} periods={reportPeriods(active)} leader={evidenceLeader(active)}/>
     {:else}<p class="evidence-panel-empty">Select a finding to see its supporting evidence.</p>{/if}
   </aside>
+</div>
 </div>
 <section class="charts" id="report-charts" tabindex="-1" aria-label="Charts">
   <div class="section-title"><h2>Performance comparisons</h2>

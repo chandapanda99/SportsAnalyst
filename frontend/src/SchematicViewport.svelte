@@ -129,7 +129,7 @@
 
 <style>
   .schematic-viewer {min-width:0; max-width:100%;}
-  .viewer-controls {display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.5rem 0;}
+  .viewer-controls {display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.25rem 0;}
   .marker-picker {display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:.5rem 0; font-size:var(--text-md);}
   select {min-width:0; max-width:100%; flex:1 1 14rem; min-height:44px; font:inherit; font-size:var(--text-base); color:var(--color-text-primary,#edf7ff); background:var(--color-surface-control,#102336);}
   button {min-width:44px; min-height:44px; padding:.5rem .75rem; border:1px solid var(--line,#315063); border-radius:var(--radius-sm); background:var(--color-surface-control,#102336); color:var(--color-text-primary,#edf7ff); cursor:pointer; font:inherit;}
@@ -139,6 +139,10 @@
   button.quiet:hover, button.quiet:focus-visible {border-color:var(--line,#315063); color:var(--color-text-primary,#edf7ff);}
   .schematic-scroll {overflow:auto; max-width:100%;}
   .schematic-canvas {min-width:100%;}
+  /* Expand and the marker picker share one line above the drawing. */
+  .schematic-viewer:not(.expanded) {display:flex; flex-wrap:wrap; align-items:center; column-gap:.75rem;}
+  .schematic-viewer:not(.expanded) > .marker-picker {flex:1 1 20rem;}
+  .schematic-viewer:not(.expanded) > :is(.schematic-scroll, .marker-details, .quiet-controls) {flex:0 0 100%; box-sizing:border-box;}
   .marker-details {display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.75rem; border:1px solid var(--mint,#7be4cd); background:var(--color-surface-panel,#071724);}
   .marker-details p {flex:1 1 15rem; margin:0; overflow-wrap:anywhere;}
   .expanded {position:fixed; inset:0; z-index:1000; background:var(--color-surface-panel,#071724); padding: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); display:flex; flex-direction:column; box-sizing:border-box;}

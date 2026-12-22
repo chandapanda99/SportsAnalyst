@@ -379,6 +379,65 @@ SPLIT_DIMENSIONS = {
         {"defense_personnel"},
     ),
 }
+
+
+def _directions(better: str = "", worse: str = "", neutral: str = "") -> dict[str, bool | None]:
+    return {**dict.fromkeys(better.split(), True), **dict.fromkeys(worse.split(), False), **dict.fromkeys(neutral.split())}
+
+
+# Supporting evidence without a metric definition: True reads higher-is-better, False lower-is-better, and None is
+# neutral on purpose (usage, scheme, play style, season totals). A metric missing here is logged as unclassified.
+CONTEXT_DIRECTIONS: dict[str, bool | None] = {
+    **_directions(
+        better="player_epa_per_opportunity schedule_average_scoring_margin",
+        neutral="player_opportunity_share receiver_target_share player_carry_share quarterback_dropback_share "
+                "player_opportunities_per_100_snaps lineup_returning_snap_share lineup_weighted_jaccard",
+    ),
+    **{f"play_mix_{split}": None for split in SPLIT_DIMENSIONS},
+    # Team reports name passing metrics nextgen_X; single-player reports name them nextgen_passing_X.
+    **{f"{prefix}{metric}": direction for prefix in ("nextgen_", "nextgen_passing_") for metric, direction in _directions(
+        better="completion_percentage_above_expectation",
+        neutral="aggressiveness avg_air_yards_differential avg_completed_air_yards avg_time_to_throw",
+    ).items()},
+    **{f"nextgen_receiving_{metric}": direction for metric, direction in _directions(
+        better="avg_separation avg_yac avg_yac_above_expectation",
+        neutral="avg_cushion avg_expected_yac percent_share_of_intended_air_yards",
+    ).items()},
+    # Rushing efficiency is distance travelled per yard gained, so a lower figure is a more direct runner.
+    **{f"nextgen_rushing_{metric}": direction for metric, direction in _directions(
+        better="rush_yards_over_expected_per_att rush_pct_over_expected",
+        worse="efficiency",
+        neutral="avg_time_to_los expected_rush_yards percent_attempts_gte_eight_defenders",
+    ).items()},
+    **{f"ftn_{metric}": direction for metric, direction in _directions(
+        better="is_catchable_ball",
+        worse="is_drop is_qb_fault_sack",
+        neutral="is_motion is_play_action is_qb_out_of_pocket is_rpo is_screen_pass n_blitzers n_pass_rushers n_defense_box",
+    ).items()},
+    **{f"participation_{metric}": direction for metric, direction in _directions(
+        neutral="man_coverage_rate defenders_in_box number_of_pass_rushers time_to_throw n_offense n_defense",
+    ).items()},
+    **{f"pfr_{metric}": direction for metric, direction in _directions(
+        better="rushing_rushing_broken_tackles rushing_rushing_yards_after_contact rushing_rushing_yards_before_contact "
+               "receiving_receiving_broken_tackles defense_def_pressures defense_def_times_hitqb defense_def_times_hurried",
+        worse="passing_passing_bad_throw_pct passing_passing_drop_pct passing_times_hit passing_times_hurried "
+              "passing_times_pressured_pct receiving_receiving_drop receiving_receiving_drop_pct defense_def_missed_tackles "
+              "defense_completion_rate_allowed defense_yards_per_target_allowed defense_missed_tackle_rate",
+        neutral="passing_times_blitzed defense_def_times_blitzed defense_def_targets",
+    ).items()},
+    # Quarterback counts are window totals that follow games played; defender figures are per game.
+    **{f"player_stats_{metric}": direction for metric, direction in _directions(
+        better="completion_percentage yards_per_attempt touchdown_rate epa_per_dropback cpoe def_sacks def_qb_hits "
+               "def_tackles_for_loss def_pass_defended def_interceptions def_fumbles_forced tackles",
+        worse="interception_rate",
+        neutral="attempts completions passing_yards passing_tds passing_interceptions sacks_suffered",
+    ).items()},
+    "snap_counts_defense_snaps": None,
+    "snap_counts_defense_pct": None,
+}
+# Same metric name on both sides of the ball. These are the offense's readings; a defensive report reverses them.
+SIDE_DEPENDENT_DIRECTIONS = {"epa_phase_contribution": True, "ftn_is_interception_worthy": False, "participation_pressure_rate": False}
+
 SPLIT_COLUMNS = {value: f"_split_{value}" for value in SPLIT_DIMENSIONS}
 PARTICIPATION_SPLITS = {"man_zone", "pass_rush", "box_count", "defensive_personnel"}
 # Play-by-play files no longer carry these, so they are filled from participation when it is synced.

@@ -120,66 +120,108 @@ POSITIVE_IS_BETTER.update({"adj_em", "adj_o", "wab", "quad1_win_pct"})
 
 # Derived evidence families name the metric they measure after one of these prefixes or suffixes.
 _BASE_METRIC_PREFIXES = ("league_average_delta_", "weekly_moving_average_", "weekly_player_", "seasonal_", "weekly_",
-                         "nextgen_", "monthly_")
-_BASE_METRIC_SUFFIXES = ("_rolling_average",)
+                         "nextgen_", "monthly_", "situational_", "game_outlier_", "player_game_outlier_", "change_point_",
+                         "opponent_adjusted_", "usage_")
+_BASE_METRIC_SUFFIXES = ("_rolling_average", "_decomposition", "_change_point")
+# Spread between games, one window's worst and best game, and how steady a trend was: not better or worse by themselves.
+_NEUTRAL_SUFFIXES = ("_game_variability", "_game_range", "_trend_pattern")
 # Ranks read 1 = best, so a falling rank is an improvement; a rising percentile is an improvement.
 _RANK_PREFIXES = ("league_rank_", "conference_rank_")
 
 
-def _plugin_direction(metric: str, sport: str | None) -> bool | None:
-    """The sport plugin's own direction table, for metrics outside the run's recorded definitions."""
+def _plugin_direction(metric: str, sport: str | None) -> tuple[bool, bool | None]:
+    """The sport plugin's own direction table, for metrics outside the run's recorded definitions.
+
+    Returns whether the table lists the metric, then its direction; a listed metric without one is neutral on purpose.
+    """
     try:
         if sport == "nfl":
             from sports_analyst.plugins.nfl_player import PLAYER_METRICS
+            from sports_analyst.plugins.nfl_shared import CONTEXT_DIRECTIONS
             from sports_analyst.plugins.nfl_shared import HIGHER_IS_BETTER as NFL
 
-            return NFL.get(metric) if metric in NFL else PLAYER_METRICS[metric][7] if metric in PLAYER_METRICS else None
+            for table in (NFL, CONTEXT_DIRECTIONS):
+                if metric in table:
+                    return True, table[metric]
+            return (True, PLAYER_METRICS[metric][7]) if metric in PLAYER_METRICS else (False, None)
         if sport in {"nba", "mbb", "wbb"}:
             from sports_analyst.plugins.nba import METRICS as NBA
+            from sports_analyst.plugins.nba_context import CONTEXT_DIRECTIONS as NBA_CONTEXT
 
-            return NBA[metric][5] if metric in NBA else None
+            return (True, NBA[metric][5]) if metric in NBA else (metric in NBA_CONTEXT, NBA_CONTEXT.get(metric))
         if sport == "cfb":
             from sports_analyst.plugins.cfb import HIGHER_IS_BETTER as CFB
 
-            return CFB.get(metric)
+            return metric in CFB, CFB.get(metric)
         if sport == "soccer":
             from sports_analyst.plugins.soccer import HIGHER_IS_BETTER as SOCCER
 
-            return SOCCER.get(metric)
+            return metric in SOCCER, SOCCER.get(metric)
     except (ImportError, IndexError, TypeError):
-        return None
-    return None
+        return False, None
+    return False, None
 
 
-def _higher_is_better(metric: str, analytical_context: dict[str, Any] | None = None, _depth: int = 0) -> bool | None:
-    """Prefer the sport plugin's own metric definition; the shared tables only cover metrics it does not define.
+def _higher_is_better(metric: str, analytical_context: dict[str, Any] | None = None) -> bool | None:
+    return _metric_direction(metric, analytical_context)[1]
 
-    Derived families (seasonal_X, league_average_delta_X, X_rolling_average) read like their base metric; league and
+
+def _metric_direction(metric: str, analytical_context: dict[str, Any] | None = None,
+                      _depth: int = 0) -> tuple[bool, bool | None]:
+    """Whether the metric is classified, then whether higher is better (None when it is neutral on purpose).
+
+    Prefer the sport plugin's own metric definition; the shared tables only cover metrics it does not define.
+    Derived families (seasonal_X, situational_X__down, X_rolling_average) read like their base metric; league and
     conference ranks read lower-is-better and league percentiles higher-is-better.
     """
     for definition in (analytical_context or {}).get("metric_definitions", []):
         if definition.get("value") == metric and definition.get("higher_is_better") is not None:
-            return bool(definition["higher_is_better"])
+            return True, bool(definition["higher_is_better"])
     if metric in POSITIVE_IS_BETTER:
-        return True
+        return True, True
     if metric in LOWER_IS_BETTER:
-        return False
+        return True, False
     sport = str(((analytical_context or {}).get("scope") or {}).get("sport") or "") or None
-    if (plugin := _plugin_direction(metric, sport)) is not None:
-        return bool(plugin)
+    if (listed := _plugin_direction(metric, sport))[0]:
+        return listed
     if _depth:
-        return None
+        return False, None
     if metric.startswith(_RANK_PREFIXES) or metric.endswith(("_league_rank", "_conference_rank")):
-        return False
+        return True, False
     if metric.startswith("league_percentile_"):
-        return True
+        return True, True
+    if metric.endswith(_NEUTRAL_SUFFIXES):
+        return True, None
+    # Split families add the split after a double underscore: situational_X__down, X__down_decomposition.
     for prefix in _BASE_METRIC_PREFIXES:
         if metric.startswith(prefix):
-            return _higher_is_better(metric.removeprefix(prefix), analytical_context, 1)
+            return _metric_direction(metric.removeprefix(prefix).partition("__")[0], analytical_context, 1)
     for suffix in _BASE_METRIC_SUFFIXES:
         if metric.endswith(suffix):
-            return _higher_is_better(metric.removesuffix(suffix), analytical_context, 1)
-    return None
+            return _metric_direction(metric.removesuffix(suffix).partition("__")[0], analytical_context, 1)
+    return False, None
+
+
+def _row_direction(row: dict[str, Any], analytical_context: dict[str, Any] | None) -> tuple[bool, bool | None]:
+    """The metric's direction, adjusted for what this particular row measures."""
+    from sports_analyst.plugins.nba_context import SIDE_DEPENDENT_DIRECTIONS as NBA_SIDES
+    from sports_analyst.plugins.nfl_shared import SIDE_DEPENDENT_DIRECTIONS as NFL_SIDES
+
+    sides = {**NFL_SIDES, **NBA_SIDES}
+    metric, value = str(row.get("metric") or ""), row.get("value")
+    baseline, comparison = float(row["baseline_value"]), float(row["comparison_value"])
+    if metric in sides:
+        side = (row.get("context") or {}).get("side")
+        # Reports saved before the side was recorded cannot be read either way.
+        return True, None if side is None else sides[metric] == (side != "defense")
+    known, higher = _metric_direction(metric, analytical_context)
+    # A contribution also counts how often the situation came up, so it can move against the efficiency shown beside it.
+    if metric.endswith("_decomposition") and value is not None and float(value) * (comparison - baseline) <= 0:
+        return known, None
+    # A player with no plays in one window is recorded as 0, which is not a measured starting point.
+    if metric == "player_epa_per_opportunity" and 0 in (baseline, comparison):
+        return known, None
+    return known, higher
 
 
 def _sample_confidence(sample_size: int) -> Literal["low", "medium", "high"]:
@@ -227,8 +269,8 @@ def change_annotations(item: AggregateEvidence | dict[str, Any], analytical_cont
     if not isinstance(baseline, (int, float)) or not isinstance(comparison, (int, float)):
         return annotations
     change = float(comparison) - float(baseline)
-    higher = _higher_is_better(metric, analytical_context)
-    if higher is None:
+    known, higher = _row_direction(row, analytical_context)
+    if not known:
         _note_undirected(metric)
     ranked = "rank" in (unit or "").lower() or "percentile" in (unit or "").lower()
     share = _is_share(unit)

@@ -12,7 +12,7 @@
     }
 
     .football-tablet header {
-        padding: 18px 20px;
+        padding: 8px 16px;
         border-bottom: 1px solid var(--line)
     }
 
@@ -23,8 +23,8 @@
     }
 
     .football-tablet header h3 {
-        margin: 5px 0 0;
-        font-size: var(--text-lg)
+        margin: 0;
+        font-size: var(--text-base)
     }
 
     .football-tablet .tablet-actions {
@@ -49,9 +49,20 @@
     }
 
     .football-tablet .situation {
-        padding: 11px 20px;
+        padding: 6px 16px;
         background: var(--color-surface-raised);
         font-size: var(--text-sm)
+    }
+
+    /* Facts sit together from the left; only the play's value keeps the far edge. */
+    .football-tablet .situation {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 4px 24px
+    }
+
+    .football-tablet .situation > b:last-child {
+        margin-left: auto
     }
 
     .football-tablet .situation span {
@@ -67,7 +78,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 18px;
-        padding: 10px 20px 0
+        padding: 6px 16px 0
     }
 
     .football-tablet .reconstruction-meta > div:first-child {
@@ -76,7 +87,7 @@
     }
 
     .football-tablet .lineup-note {
-        margin: 6px 20px 0;
+        margin: 4px 16px 0;
         color: var(--color-text-secondary);
         font-size: var(--text-xs);
         line-height: 1.5
@@ -114,7 +125,7 @@
     }
 
     .football-tablet .field-wrap {
-        padding: 18px 20px 10px
+        padding: 6px 16px 8px
     }
 
     .football-tablet .field {
@@ -447,7 +458,7 @@
     }
 
     .football-tablet .play-details {
-        padding: 15px 20px 20px;
+        padding: 10px 16px 12px;
         border-top: 1px solid var(--line)
     }
 
@@ -460,12 +471,12 @@
     .football-tablet dl {
         display: grid;
         grid-template-columns:repeat(3, minmax(0, 1fr));
-        gap: 10px;
-        margin: 14px 0
+        gap: 6px;
+        margin: 8px 0
     }
 
     .football-tablet dl div {
-        padding: 10px;
+        padding: 6px 10px;
         background: var(--color-surface-raised)
     }
 
@@ -487,15 +498,15 @@
     }
 
     .football-tablet dd {
-        margin: 4px 0 0;
+        margin: 1px 0 0;
         color: var(--color-text-secondary);
         font-size: var(--text-sm);
-        line-height: 1.45
+        line-height: 1.4
     }
 
     /* Defense summary: one wide row per line, so the look and the playmakers read as sentences. */
     .football-tablet .defense-summary {
-        margin: 14px 0 0;
+        margin: 8px 0 0;
         border: 1px solid var(--line);
         border-left: 3px solid var(--mint);
         background: var(--color-surface-raised)
@@ -503,7 +514,7 @@
 
     .football-tablet .defense-summary h4 {
         margin: 0;
-        padding: 9px 12px 0;
+        padding: 6px 12px 0;
         color: var(--color-text-secondary);
         font-size: var(--text-xs);
         letter-spacing: .04em;
@@ -521,7 +532,7 @@
         grid-template-columns: 8.5rem minmax(0, 1fr);
         align-items: baseline;
         gap: 12px;
-        padding: 7px 12px;
+        padding: 3px 12px;
         background: none
     }
 
@@ -530,7 +541,7 @@
     }
 
     .football-tablet .on-field {
-        margin: 14px 0;
+        margin: 8px 0;
         border: 1px solid var(--line);
         background: var(--color-surface-raised)
     }
@@ -540,7 +551,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 18px;
-        padding: 10px 12px;
+        padding: 6px 12px;
         border-bottom: 1px solid var(--line)
     }
 
@@ -562,7 +573,7 @@
 
     .football-tablet .lineup-columns section {
         min-width: 0;
-        padding: 11px 12px
+        padding: 6px 12px 8px
     }
 
     .football-tablet .lineup-columns section + section {
@@ -587,7 +598,7 @@
         display: inline-flex;
         gap: 6px;
         align-items: center;
-        padding: 5px 7px;
+        padding: 2px 7px;
         border: 1px solid var(--color-border-strong);
         border-radius: var(--radius-xs);
         color: var(--color-text-secondary);
@@ -602,6 +613,37 @@
 
     .football-tablet .play-details small {
         color: var(--color-text-tertiary)
+    }
+
+    /* On a wide screen the drawing and the play's details sit side by side, so both fit on one screen. */
+    @media (min-width: 1400px) {
+        .football-tablet:has(> .play-side) {
+            display: grid;
+            grid-template-columns: minmax(0, 1.4fr) minmax(24rem, 1fr);
+            align-items: start
+        }
+
+        .football-tablet:has(> .play-side) > * {
+            grid-column: 1 / -1;
+            min-width: 0
+        }
+
+        .football-tablet:has(> .play-side) > .field-wrap {
+            grid-column: 1
+        }
+
+        .football-tablet:has(> .play-side) > .play-side {
+            grid-column: 2;
+            border-top: 0
+        }
+
+        .football-tablet .play-side dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr))
+        }
+
+        .football-tablet .play-side .defense-summary dl {
+            grid-template-columns: 1fr
+        }
     }
 
     @media (max-width: 720px) {

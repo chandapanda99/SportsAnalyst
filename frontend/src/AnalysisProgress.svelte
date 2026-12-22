@@ -20,7 +20,6 @@
 <section class="working" aria-busy="true">
   {#if question}
     <div class="working-question">
-      <span class="eyebrow">Report in progress</span>
       <p class="report-question"><span>Your question</span>{question}</p>
     </div>
   {/if}
@@ -35,7 +34,7 @@
       </div>
       <div class="progress" role="progressbar" aria-label={syncing ? 'Download progress' : 'Analysis progress'} aria-valuemin="0" aria-valuemax="100"
            aria-valuenow={Math.round(progress * 100)}><i style={`width:${Math.max(4, progress * 100)}%`}></i></div>
-      <p>{syncing ? 'Each source is downloaded and checked before it is added to your library.' : progress < 0.1 ? 'Preparing the analysis service and checking your data. The comparison has not started yet.' : 'Comparing your periods and checking the evidence behind each finding.'}</p>
+      <p class="working-status">{syncing ? 'Each source is downloaded and checked before it is added to your library.' : progress < 0.1 ? 'Preparing the analysis service and checking your data. The comparison has not started yet.' : 'Comparing your periods and checking the evidence behind each finding.'}</p>
       <p class="working-note">You can keep using the app. {syncing ? 'Your Data library updates' : 'This report opens here'} when it’s ready.</p>
       {#if !syncing}
         <button class="cancel-run" type="button" disabled={!runningInvestigationId || cancelling} use:hint={'Stop this report. Data already downloaded is kept.'} on:click={cancelRun}>

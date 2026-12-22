@@ -328,8 +328,8 @@
 
   form {
     display: grid;
-    gap: 16px;
-    padding: 24px;
+    gap: 12px;
+    padding: 16px 20px;
   }
 
   header {
@@ -340,13 +340,13 @@
   }
 
   h2 {
-    margin: 6px 0 0;
+    margin: 2px 0 0;
     font-size: var(--text-lg, 20px);
   }
 
   fieldset {
     display: grid;
-    gap: 14px;
+    gap: 10px;
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -362,13 +362,13 @@
   input:not([type="radio"]), select {
     display: block;
     width: 100%;
-    margin-top: 8px;
+    margin-top: 4px;
     background: var(--color-surface-input);
     border: 1px solid var(--color-border-control);
     color: var(--color-text-primary);
     border-radius: var(--radius-md);
-    min-height: 46px;
-    padding: 13px 14px;
+    min-height: 40px;
+    padding: 9px 12px;
     font: var(--text-md) var(--font-sans);
     letter-spacing: normal;
     text-transform: none;

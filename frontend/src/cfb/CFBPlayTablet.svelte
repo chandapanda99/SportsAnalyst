@@ -111,6 +111,7 @@
     illustrative showPlayers={adapted.reconstruct || Boolean(schematic.specialTeams)} showMovement={adapted.movement || Boolean(schematic.specialTeams)}
     movementLabel={adapted.inference.airYardsAvailable ? 'Ball flight · provider-derived distance' : 'Illustrative movement (net yards)'}
     showFieldPosition={event.yards_to_goal != null && event.yards_to_goal >= 0 && event.yards_to_goal <= 100}/>
+  <div class="play-side">
   <p class="legend">{adapted.note} College hashes are 20 yards from each sideline. Attack direction is normalized left-to-right.</p>
   <div class="play-details"><p>{event.text}</p>
     {#if !adapted.visualization.special_teams && defense}
@@ -177,11 +178,12 @@
       <pre>{JSON.stringify(event.personnel_context.entries, null, 2)}</pre>
     </details>
   {/if}
+  </div>
 </FootballTablet>
 <style>
-  h4 {margin: 12px 20px;} p {color: var(--color-text-secondary);} .scope, .legend {font-size: var(--text-xs);} .legend {margin: 0; padding: 0 20px 12px;} ul {padding: 0 20px 0 40px;}
+  h4 {margin: 8px 16px;} p {color: var(--color-text-secondary);} .scope, .legend {font-size: var(--text-xs);} .legend {margin: 0; padding: 0 16px 8px;} ul {padding: 0 20px 0 40px;}
   .values {flex-wrap: wrap; gap: 16px;} li {margin: 5px 0; font-size: var(--text-sm);}
-  .provider-context {margin: 12px 20px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px;}
+  .provider-context {margin: 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px;}
   .provider-context summary {cursor: pointer; font-weight: 600;}
   .provider-context dd, pre {overflow-wrap: anywhere; white-space: pre-wrap;}
   .lineup-note {padding: 0 20px; line-height: 1.5;}

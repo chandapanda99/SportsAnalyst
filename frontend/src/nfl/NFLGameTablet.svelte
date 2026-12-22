@@ -75,17 +75,17 @@
 </section>
 
 <style>
-  .nfl-game-browser { padding: 20px; border: 1px solid #315063; background: #071724; margin-top: 12px; min-width: 0; }
+  .nfl-game-browser { padding: 12px 16px; border: 1px solid #315063; background: #071724; margin-top: 8px; min-width: 0; }
   header { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; }
   header > div { min-width: 0; }
-  h3 { margin: 8px 0; font-size: var(--text-lg); line-height: 1.4; }
+  h3 { margin: 2px 0; font-size: var(--text-lg); line-height: 1.4; }
   p, small { color: #94afbf; }
   p { font-size: var(--text-sm); line-height: 1.6; }
-  header p { margin: 8px 0 0; }
+  header p { margin: 0; }
   small { font-size: var(--text-2xs); letter-spacing: .08em; }
-  .context-note { margin: 20px 0; }
+  p, .context-note { margin: 6px 0; }
   .selection-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: var(--text-sm); }
-  .play-controls { display: grid; grid-template-columns: minmax(160px, .8fr) minmax(240px, 2.4fr) auto auto; gap: 12px; align-items: end; margin: 18px 0; }
+  .play-controls { display: grid; grid-template-columns: minmax(160px, .8fr) minmax(240px, 2.4fr) auto auto; gap: 12px; align-items: end; margin: 10px 0; }
   label { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-xs); min-width: 0; color: #e6f3fa; }
   select, input { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 9px; background: #102336; color: #e6f3fa; border: 1px solid #315063; border-radius: var(--radius-xs); font: inherit; }
   button { min-height: 36px; padding: 8px 12px; border: 1px solid #315063; border-radius: var(--radius-xs); background: #102336; color: #e6f3fa; font: inherit; font-size: var(--text-xs); cursor: pointer; }

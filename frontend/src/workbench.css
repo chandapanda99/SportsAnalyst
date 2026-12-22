@@ -1836,3 +1836,868 @@ button.help-term.help-term.help-term {
     text-decoration-color: var(--color-text-secondary);
     text-underline-offset: .25em
 }
+
+/* ---------------------------------------------------------------------------
+   Compact layout (2026-12-22): less empty space around and between elements
+   --------------------------------------------------------------------------- */
+
+/* Page frame: everything below the sport row shares the same left and right edges. */
+main {
+    padding: var(--space-3) clamp(16px, 1.6vw, 28px) var(--space-6);
+}
+
+.sport-tabs {
+    gap: var(--space-1);
+    margin: 0 0 var(--space-3);
+}
+
+.topbar, .topbar.report-topbar {
+    align-items: center;
+    margin-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
+}
+
+.topbar h1, .topbar.report-topbar h1 {
+    font-size: clamp(1.25rem, 1.6vw, 1.5rem);
+    line-height: 1.25;
+}
+
+.status-chip {
+    padding: 5px 11px;
+}
+
+.error {
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+}
+
+.ask-panel, .data-library {
+    max-width: none;
+    margin: 0;
+}
+
+.intro-grid {
+    gap: var(--space-3);
+}
+
+.page-operation-loading {
+    min-height: 0;
+    margin: var(--space-4) auto;
+    padding: var(--space-4);
+}
+
+.soccer-competition-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+/* Setup: a step's number, name and question share one line. */
+.guided-workbench {
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+}
+
+.intro-grid:not(:has(> :not(.sr-only))) + .guided-workbench {
+    margin-top: 0;
+}
+
+.configuration .scope-card, .configuration .metric-card, .configuration .question-field, .intro-grid > .cfb-subject-card {
+    margin: 0;
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    border-radius: var(--radius-md);
+}
+
+.configuration {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+}
+
+.scope-heading {
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-3);
+}
+
+.scope-heading > div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+}
+
+.scope-heading h2, .scope-heading h3 {
+    margin: 0;
+    font-size: var(--text-lg);
+    line-height: 1.3;
+}
+
+.section-help {
+    margin: var(--space-2) 0;
+    line-height: 1.4;
+}
+
+.data-library .intro-grid > .section-help {
+    margin: 0;
+    font-size: var(--text-md);
+}
+
+.subject-toggle {
+    min-height: 0;
+    margin-bottom: var(--space-2);
+}
+
+.question-kind {
+    margin: 0;
+    gap: var(--space-2);
+}
+
+.question-kind button {
+    padding: var(--space-2) var(--space-3);
+}
+
+.scope-controls {
+    gap: var(--space-2) var(--space-3);
+}
+
+.scope-controls input, .scope-controls select, .window-grid select, .window-grid input, .team-combobox {
+    margin-top: var(--space-1);
+}
+
+.team-combobox > input {
+    margin-top: 0;
+}
+
+.window-grid {
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+}
+
+.window-grid legend {
+    margin-bottom: var(--space-2);
+}
+
+.week-pair {
+    margin-top: var(--space-2);
+}
+
+.window-summary {
+    min-height: 0;
+    padding: var(--space-2) var(--space-3);
+}
+
+.window-summary strong {
+    margin-top: 2px;
+}
+
+.range-summary, .current-season-note {
+    margin: var(--space-2) 0 0;
+}
+
+.current-season-note {
+    padding: 6px var(--space-3);
+}
+
+.compare-subject {
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+}
+
+.domain-selector button {
+    align-content: start;
+    gap: 2px;
+    padding: var(--space-2) var(--space-3);
+}
+
+/* About sits at the end of its metric's row instead of on a line of its own. */
+.metric-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    align-items: center;
+    column-gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+.metric-group-title {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
+.metric-groups label {
+    padding: 5px 0;
+}
+
+.metric-groups strong {
+    font-size: var(--text-md);
+}
+
+.metric-groups small {
+    margin-top: 0;
+    line-height: 1.4;
+}
+
+.metric-group .metric-explain {
+    min-height: 1.75rem;
+    margin: 0;
+    padding: .1rem .4rem;
+}
+
+.metric-info {
+    margin: var(--space-3) 0;
+    padding: var(--space-3) var(--space-4);
+}
+
+.breakdown-details {
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+}
+
+.split-selector {
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+}
+
+.clear-metrics {
+    margin-top: var(--space-2);
+}
+
+.selection-warning {
+    margin: var(--space-2) 0 0;
+}
+
+.question-field textarea {
+    margin-top: 0;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-base);
+}
+
+.question-examples-label {
+    margin-top: var(--space-2);
+}
+
+.question-examples {
+    margin-top: var(--space-1);
+}
+
+.question-examples button {
+    padding: .25rem .7rem;
+}
+
+/* The brief reads as a list of labelled rows. */
+.analysis-brief {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    border-radius: var(--radius-md);
+}
+
+.analysis-brief h3 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-lg);
+}
+
+.analysis-brief h4 {
+    margin: var(--space-3) 0 var(--space-1);
+}
+
+.analysis-brief dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px var(--space-3);
+    font-size: var(--text-md);
+}
+
+.analysis-brief dt, .analysis-brief dd {
+    margin: 0;
+    line-height: 1.4;
+}
+
+.analysis-brief dt {
+    line-height: calc(var(--text-md) * 1.4);
+}
+
+.readiness button {
+    padding: 3px 0;
+    font-size: var(--text-md);
+}
+
+.readiness-message {
+    margin: var(--space-2) 0 0;
+    padding-top: var(--space-2);
+    line-height: 1.4;
+}
+
+.analysis-brief .primary {
+    margin-top: var(--space-2);
+}
+
+/* Data library */
+.data-manager .onboarding {
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+}
+
+.data-manager .sync-fields {
+    gap: var(--space-4);
+}
+
+.season-options {
+    margin-top: var(--space-1);
+}
+
+.reset-data-zone {
+    margin-top: 0;
+    padding-top: var(--space-3);
+}
+
+.sync-success {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+}
+
+/* Report in progress: the panel starts under the title, and the picture is as tall as the status beside it. */
+.working {
+    max-width: none;
+    margin: 0;
+    padding: var(--space-4) var(--space-5);
+    border-radius: var(--radius-md);
+}
+
+.working-question {
+    margin-bottom: var(--space-3);
+    padding-bottom: var(--space-3);
+}
+
+.working-question .report-question {
+    margin: 0;
+}
+
+.working-layout {
+    gap: var(--space-5);
+    align-items: stretch;
+}
+
+.working-copy {
+    display: flex;
+    flex-direction: column;
+}
+
+/* A minimum rather than a fixed height: it fills what the picture beside it leaves, so its size stays put between updates. */
+.progress-message {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 104px;
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-4) var(--space-3);
+}
+
+.progress-message h2 {
+    margin: 2px 0 0;
+    font-size: clamp(22px, 1.8vw, 30px);
+}
+
+.progress-message.long-message h2 {
+    font-size: clamp(20px, 1.55vw, 26px);
+}
+
+.progress-message.dense-message h2 {
+    font-size: clamp(16px, 1.15vw, 18px);
+}
+
+.progress-message.extra-dense-message h2 {
+    font-size: 15px;
+}
+
+.progress {
+    margin: var(--space-3) 0;
+}
+
+.working p {
+    margin: 0;
+    line-height: 1.45;
+}
+
+.working .working-note {
+    margin-top: var(--space-1);
+}
+
+.cancel-run {
+    align-self: flex-start;
+    margin-top: var(--space-3);
+}
+
+/* Report */
+.report-bar {
+    margin-bottom: var(--space-3);
+    padding: var(--space-1) var(--space-2);
+}
+
+.report-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+}
+
+.report-hero, .key-metrics {
+    margin: 0;
+}
+
+.report-hero {
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-5) var(--space-4);
+}
+
+.report-hero h2 {
+    margin-top: var(--space-2);
+}
+
+.report-summary > .report-question {
+    margin-top: 0;
+    line-height: 1.4;
+}
+
+.report-summary > p:not(.report-question) {
+    margin-top: var(--space-1);
+    font-size: 17px;
+}
+
+.report-summary > p {
+    max-width: 100ch;
+}
+
+.charts, .plays {
+    margin-top: var(--space-3);
+}
+
+.report-grid {
+    gap: var(--space-3);
+}
+
+.section-title {
+    padding: var(--space-2) var(--space-4);
+}
+
+.reading-guide {
+    padding: var(--space-2) var(--space-4);
+}
+
+.reading-guide p {
+    margin: var(--space-2) 0 0;
+}
+
+.finding {
+    grid-template-columns: 28px minmax(0, 1fr) 28px;
+    padding: 10px var(--space-4);
+}
+
+/* The source count joins the labels above the statement. */
+.finding-content {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+}
+
+.finding-content .citations {
+    grid-row: 1;
+    grid-column: 2;
+}
+
+.finding-statement {
+    grid-column: 1 / -1;
+    margin: var(--space-1) 0 0;
+    line-height: 1.45;
+}
+
+.claim-meta span, .citations > span {
+    padding: 2px 7px;
+}
+
+.evidence-panel, .evidence-panel.empty-evidence-panel {
+    min-height: 0;
+}
+
+.evidence-panel-empty {
+    padding: var(--space-3) var(--space-4);
+}
+
+.selected-finding-label {
+    padding: var(--space-2) var(--space-4) 0;
+}
+
+.supporting-evidence {
+    padding: var(--space-1) var(--space-3) var(--space-3);
+}
+
+.supporting-evidence h3 {
+    margin-bottom: var(--space-2);
+}
+
+.supporting-evidence .evidence-record {
+    padding: var(--space-2) var(--space-3);
+}
+
+.supporting-evidence .evidence-record + .evidence-record {
+    margin-top: var(--space-2);
+}
+
+.supporting-evidence dl {
+    gap: 2px .8rem;
+    margin-top: 6px;
+    padding-top: 6px;
+}
+
+.chart-grid article {
+    padding: var(--space-3) var(--space-4);
+}
+
+.chart-grid h3, .chart-note {
+    margin-bottom: 2px;
+}
+
+.supplemental-charts {
+    margin: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+}
+
+.supplemental-charts > summary {
+    min-height: 0;
+}
+
+.plays > .section-help {
+    padding: var(--space-2) var(--space-4);
+}
+
+.plays > .section-help:has(+ .play-tag-legend) {
+    padding-bottom: 2px;
+}
+
+.play-tag-legend {
+    padding: 0 var(--space-4) var(--space-2);
+}
+
+.evidence-window-heading {
+    padding: 6px var(--space-4);
+}
+
+.play-list button {
+    padding: 6px var(--space-4);
+}
+
+/* While a game loads, its panel keeps the height it is about to need, so it can scroll to the top of the screen. */
+.play-panel:has(.tablet-loading) {
+    min-height: 85vh;
+}
+
+/* Opening a game must not leave its header under the sticky report bar. */
+.play-panel {
+    scroll-margin-top: calc(var(--report-bar-height, 0px) + var(--space-3));
+}
+
+.methodology {
+    margin: var(--space-3) 0;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    line-height: 1.5;
+}
+
+.methodology p {
+    margin: var(--space-2) 0;
+}
+
+.methodology h3 {
+    margin: var(--space-4) 0 var(--space-2);
+}
+
+.conversation {
+    margin-bottom: 0;
+}
+
+.conversation-header {
+    align-items: center;
+    padding: var(--space-2) var(--space-4);
+}
+
+.conversation-header h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+}
+
+.conversation-messages {
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+}
+
+.chat-bubble {
+    padding: 10px 14px;
+}
+
+.followup-dock {
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+}
+
+.getting-started.compact-guide {
+    padding: var(--space-3) var(--space-4);
+}
+
+.compact-guide h2 {
+    font-size: var(--text-lg);
+}
+
+@media (min-width: 901px) {
+    .rail {
+        padding: var(--space-4) var(--space-3) var(--space-3);
+    }
+
+    .brand {
+        justify-content: flex-start;
+        gap: var(--space-3);
+        padding: 0 var(--space-1) var(--space-4);
+    }
+
+    .brand .mark {
+        width: 60px;
+        height: 60px;
+    }
+
+    .brand span {
+        font-size: var(--text-xl);
+        line-height: 1.2;
+    }
+
+    .nav-label {
+        padding: var(--space-3) 10px var(--space-1);
+    }
+
+    .rail .recent-report-link {
+        padding-block: var(--space-2);
+    }
+
+    .rail button.runtime {
+        padding-top: var(--space-3);
+    }
+
+    .sport-tabs button {
+        gap: var(--space-2);
+        min-width: 0;
+        padding: 6px 14px;
+    }
+
+    .sport-tab-logo, .sport-tab-logo.ncaa-logo {
+        flex-basis: 30px;
+        width: 30px;
+        height: 30px;
+    }
+
+    .sport-tab-logo.nba-logo img, .sport-tab-logo.mbb-logo img {
+        height: 32px;
+    }
+
+    .working-layout {
+        grid-template-columns: minmax(0, 1fr) minmax(360px, 46%);
+    }
+
+    .play-visual {
+        min-height: clamp(230px, 32vh, 340px);
+    }
+
+    /* Short facts take the width they need, so the description starts right after them. */
+    .play-list button {
+        grid-template-columns: 8.5rem minmax(9rem, 13rem) minmax(0, 1fr) max-content;
+        column-gap: var(--space-3);
+    }
+
+    /* The keyboard hint sits beside the question box instead of under it. */
+    .followup-dock {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+    }
+
+    .followup-dock button {
+        align-self: stretch;
+        order: 1;
+    }
+
+    .followup-dock > small {
+        grid-column: auto;
+    }
+}
+
+/* All six sports and all four focus areas stay on one row on a laptop screen. */
+@media (min-width: 1200px) and (max-width: 1500px) {
+    .sport-tabs button {
+        gap: 6px;
+        padding: 6px 9px;
+        font-size: 13px;
+    }
+
+    .sport-tab-logo, .sport-tab-logo.ncaa-logo {
+        flex-basis: 24px;
+        width: 24px;
+        height: 24px;
+    }
+
+    .sport-tab-logo.nba-logo img, .sport-tab-logo.mbb-logo img {
+        height: 26px;
+    }
+
+    .configuration .domain-selector {
+        grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    }
+}
+
+/* Mouse and trackpad only: touch screens keep their 44px targets. */
+@media (min-width: 901px) and (pointer: fine) {
+    .rail button.sidebar-action {
+        min-height: 38px;
+        padding-block: 7px;
+    }
+
+    .scope-controls input, .scope-controls select, .window-grid select, .window-grid input, .team-combobox > input,
+    .soccer-competition-select select {
+        min-height: 38px;
+        padding-block: 7px;
+    }
+
+    .subject-toggle button {
+        padding: 5px 12px;
+        font-size: var(--text-md);
+    }
+
+    .getting-started button, .setup-mode button, .reset-synced-data-button, .metric-actions > button, .metric-info > button, .supporting-evidence button,
+    .onboarding button, .export, .cancel-run, .retry-workspace, .data-readiness-row button {
+        min-height: 34px;
+        padding: 5px 12px;
+        font-size: var(--text-md);
+    }
+
+    .question-examples button {
+        min-height: 32px;
+    }
+
+    .onboarding > .download-data-button, .primary {
+        min-height: 42px;
+        padding-block: 8px;
+    }
+
+    .followup-dock textarea {
+        padding-block: 9px;
+    }
+
+    .split-options label {
+        min-height: 32px;
+        padding-block: 4px;
+    }
+}
+
+/* Room for two columns: the first two steps, and a single group's metrics, stop stretching across the page. */
+@media (min-width: 1400px) {
+    .configuration:has(> .scope-card:nth-child(3)) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .configuration:has(> .scope-card:nth-child(3)) > :nth-child(n + 3) {
+        grid-column: 1 / -1;
+    }
+
+    .metric-group:only-child {
+        grid-template-columns: repeat(2, minmax(0, 1fr) auto);
+        column-gap: var(--space-4);
+    }
+
+    .metric-group:only-child label + .metric-explain + label {
+        border-top: 0;
+    }
+
+    .question-examples {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+}
+
+/* The answer spans the first two rows, so the evidence starts right under the metrics instead of below the answer.
+   A table with more than five periods needs the full width and keeps the single column. */
+@media (min-width: 1600px) {
+    .report-top:has(> .key-metrics):not(:has(.stat-sheet thead th:nth-child(9))) {
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+        grid-template-rows: auto 1fr auto;
+
+        > .report-grid {
+            display: contents;
+        }
+
+        > .report-hero {
+            grid-area: 1 / 1 / 3 / 2;
+        }
+
+        > .key-metrics {
+            grid-area: 1 / 2;
+        }
+
+        .findings {
+            grid-area: 3 / 1;
+        }
+
+        .evidence-panel {
+            grid-area: 2 / 2 / 4 / 3;
+            align-self: start;
+            max-height: calc(100vh - 7rem - var(--report-bar-height, 0px));
+        }
+
+        .stat-sheet th, .stat-sheet td {
+            padding-inline: var(--space-2);
+        }
+
+        .stat-sheet th:first-child {
+            padding-left: var(--space-4);
+        }
+
+        .stat-sheet thead th {
+            white-space: normal;
+            vertical-align: bottom;
+        }
+
+        .stat-sheet td small {
+            display: block;
+            margin: 0;
+        }
+    }
+}
+
+@media (max-width: 900px) {
+    .scope-heading {
+        align-items: flex-start;
+    }
+}
+
+@media (min-width: 651px) and (max-width: 900px) {
+    .sport-tabs button {
+        gap: var(--space-2);
+        min-width: 0;
+        padding: 6px 12px;
+    }
+
+    .sport-tab-logo, .sport-tab-logo.ncaa-logo {
+        flex-basis: 30px;
+        width: 30px;
+        height: 30px;
+    }
+
+    .sport-tab-logo.nba-logo img, .sport-tab-logo.mbb-logo img {
+        height: 32px;
+    }
+
+    .configuration .domain-selector {
+        grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    }
+}
+
+/* With no finding selected the short panel stays at the top of its column instead of following the scroll. */
+.evidence-panel.empty-evidence-panel {
+    position: static;
+}

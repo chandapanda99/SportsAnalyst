@@ -77,7 +77,9 @@
     selectedEventIndex = index;
     selectionRevision += 1;
     await tick();
-    recapAnchor?.scrollIntoView?.({block: 'start', behavior: 'smooth'});
+    // Beside the timeline the pitch is usually on screen already, so it moves only as far as it must.
+    const sideBySide = window.matchMedia?.('(min-width: 1400px)').matches ?? false;
+    recapAnchor?.scrollIntoView?.({block: sideBySide ? 'nearest' : 'start', behavior: 'smooth'});
   }
 </script>
 
@@ -107,9 +109,12 @@
     {/if}
     {#if match?.match_notes}<span>{match.match_notes}</span>{/if}
   </div>
+  <!-- On a wide screen the timeline and the pitch sit side by side. -->
+  <div class="match-columns">
+  <div class="match-timeline">
   <div class="timeline-heading">
     <div><h4>Match Timeline</h4>
-      <p>Select an event to see it on the pitch below.</p></div>
+      <p>Select an event to see it on the pitch.</p></div>
     <span>{events.length} recorded {events.length === 1 ? 'event' : 'events'}</span>
   </div>
   {#if events.length}
@@ -176,10 +181,12 @@
         ? 'No key events were recorded for this match.'
         : 'The downloaded data has no event timeline for this match.'}</p>
   {/if}
+  </div>
   <div class="timeline-recap" bind:this={recapAnchor}>
     <SoccerPitchRecap actions={match?.soccer_actions ?? []} analytics={match?.soccer_analytics ?? []}
       timeline={recapTimeline} focusTimelineKey={selectedEvent ? String(selectedEvent.index) : ''}
       focusRevision={selectionRevision} season={play.season} total={match?.soccer_actions_count ?? 0} matchKey={play.evidence_id}/>
+  </div>
   </div>
   {#if match?.soccer_analytics?.length}
     <details class="additional-statistics"><summary use:hint={'Team and player statistics for this match.'}>More match statistics</summary>
@@ -197,8 +204,8 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
-    padding: clamp(.9rem, 2vw, 1.4rem);
-    margin-top: 1rem;
+    padding: .75rem 1rem;
+    margin-top: .5rem;
     min-width: 0
   }
 
@@ -215,8 +222,8 @@
   }
 
   header h3 {
-    margin: .35rem 0;
-    font-size: var(--text-xl)
+    margin: .1rem 0;
+    font-size: var(--text-lg)
   }
 
   header p {
@@ -241,8 +248,8 @@
     gap: .7rem;
     align-items: center;
     text-align: center;
-    padding: 1.25rem .5rem;
-    margin: 1rem 0 .5rem;
+    padding: .4rem .5rem;
+    margin: .5rem 0;
     border-block: 1px solid var(--line)
   }
 
@@ -252,7 +259,7 @@
   }
 
   .soccer-match-score strong {
-    font-size: clamp(1.45rem, 4vw, 2rem);
+    font-size: clamp(1.3rem, 3vw, 1.6rem);
     white-space: nowrap;
     font-variant-numeric: tabular-nums
   }
@@ -277,7 +284,7 @@
     justify-content: space-between;
     align-items: end;
     gap: 1rem;
-    margin: 1.3rem 0 .8rem
+    margin: .6rem 0 .4rem
   }
 
   .timeline-heading h4 {
@@ -338,8 +345,8 @@
 
   .timeline li:not(.timeline-endcap) {
     position: relative;
-    min-height: 3.45rem;
-    padding: .36rem 0
+    min-height: 2.4rem;
+    padding: .15rem 0
   }
 
   .timeline time {
@@ -364,7 +371,7 @@
     z-index: 1;
     display: flex;
     justify-content: center;
-    padding: .55rem 0;
+    padding: .25rem 0;
     color: var(--accent);
     font-size: var(--text-2xs);
     font-weight: 700;
@@ -405,7 +412,7 @@
     gap: .4rem;
     min-width: 0;
     max-width: 100%;
-    padding: .4rem .6rem;
+    padding: .2rem .55rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: color-mix(in srgb, var(--accent) 8%, var(--color-surface));
@@ -505,12 +512,12 @@
   }
 
   .event-detail {
-    margin-top: .8rem;
+    margin-top: .5rem;
     border: 1px solid var(--line);
     border-left: 3px solid var(--accent);
     border-radius: var(--radius-md);
     background: color-mix(in srgb, var(--accent) 7%, var(--color-surface));
-    padding: .85rem 1rem
+    padding: .5rem .75rem
   }
 
   .event-detail-heading {
@@ -526,8 +533,8 @@
   }
 
   .event-detail p {
-    margin: .5rem 0 0;
-    line-height: 1.5;
+    margin: .25rem 0 0;
+    line-height: 1.45;
     overflow-wrap: anywhere
   }
 
@@ -540,9 +547,18 @@
 
   .source-note {
     display: block;
-    margin-top: 1rem;
+    margin-top: .5rem;
     opacity: .7;
     line-height: 1.4
+  }
+
+  @media (min-width: 1400px) {
+    .match-columns {
+      display: grid;
+      grid-template-columns: minmax(24rem, .7fr) minmax(0, 1fr);
+      gap: 1rem;
+      align-items: start
+    }
   }
 
   @media (max-width: 600px) {

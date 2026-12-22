@@ -1242,6 +1242,7 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
                 "n_offense": "Recorded offensive players",
                 "n_defense": "Recorded defensive players",
             },
+            side="defense" if defense else "offense",
         )
         if participation_result:
             participation_evidence, participation_execution = participation_result
@@ -1282,6 +1283,7 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
                 "n_pass_rushers": "Number of pass rushers",
                 "is_qb_fault_sack": "Quarterback-fault sack rate",
             },
+            side="defense" if defense else "offense",
         )
         if ftn_result:
             ftn_evidence, ftn_execution = ftn_result

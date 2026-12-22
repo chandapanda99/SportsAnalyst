@@ -98,14 +98,14 @@
 </section>
 
 <style>
-  .download-scope {display:grid; gap:.85rem; margin:1rem 0; padding:1rem; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--color-surface-low); min-width:0;}
+  .download-scope {display:grid; gap:.4rem; margin:0; padding:.6rem .8rem; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--color-surface-low); min-width:0;}
   .scope-intro strong {font-size:var(--text-base);}
-  p {margin:.35rem 0 0; color:var(--color-text-secondary); font-size:var(--text-md); line-height:1.5;}
-  .scope-tiers {display:grid; gap:.4rem; margin:0; padding-left:1.1rem; color:var(--color-text-secondary); font-size:var(--text-md); line-height:1.5;}
+  p {margin:.2rem 0 0; color:var(--color-text-secondary); font-size:var(--text-md); line-height:1.5;}
+  .scope-tiers {display:grid; gap:.1rem; margin:0; padding-left:1.1rem; color:var(--color-text-secondary); font-size:var(--text-md); line-height:1.5;}
   .scope-tiers strong {color:var(--color-text-primary); font-weight:600;}
-  .scope-fields {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:1rem;}
-  label {display:grid; gap:.5rem; font-size:var(--text-md); font-weight:600;}
-  select {width:100%; min-width:0; min-height:44px; padding:.65rem; border:1px solid var(--line); border-radius:var(--radius-sm); color:var(--color-text-primary); background:var(--color-surface-control); font:inherit;}
+  .scope-fields {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),24rem)); gap:.75rem;}
+  label {display:grid; gap:.25rem; font-size:var(--text-md); font-weight:600;}
+  select {width:100%; min-width:0; min-height:38px; padding:.4rem .65rem; border:1px solid var(--line); border-radius:var(--radius-sm); color:var(--color-text-primary); background:var(--color-surface-control); font:inherit;}
   small {color:var(--color-text-secondary); font-size:var(--text-sm); line-height:1.5;}
   .scope-error {display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; font-size:var(--text-md);}
   .scope-error button {min-height:44px; padding:.5rem .8rem; color:var(--color-text-primary); background:var(--color-surface-control); border:1px solid var(--line); border-radius:var(--radius-sm);}

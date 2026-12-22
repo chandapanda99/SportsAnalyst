@@ -273,9 +273,9 @@
 {/if}
 
 <style>
-    .chart-team {display:flex; align-items:center; gap:.6rem; padding:.5rem 0; color:var(--color-text-secondary); font-size:var(--text-md);}
-    .chart-guidance {font-size:var(--text-md); line-height:1.6; color:var(--color-text-secondary); margin:.25rem 0 .75rem;}
-    .series-key {display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; border:1px solid var(--line); border-radius:var(--radius-sm); padding:.65rem .8rem;}
+    .chart-team {display:flex; align-items:center; gap:.5rem; padding:.15rem 0; color:var(--color-text-secondary); font-size:var(--text-md);}
+    .chart-guidance {font-size:var(--text-md); line-height:1.6; color:var(--color-text-secondary); margin:.1rem 0 .4rem;}
+    .series-key {display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; border:1px solid var(--line); border-radius:var(--radius-sm); padding:.35rem .7rem;}
     .series-key span {display:flex; align-items:center; gap:.45rem; font-size:var(--text-md); font-weight:600;}
     .series-key strong {font-size:var(--text-md); font-weight:600; color:var(--color-text-primary);}
     .series-key svg {width:1rem; height:1rem; flex:none;}
@@ -287,10 +287,10 @@
     .chart.category-bars {min-height:0; max-height:none; aspect-ratio:auto; align-items:flex-start;}
     .chart.category-bars :global(.vega-embed), .chart.category-bars :global(.vega-embed > div) {height:auto; min-height:0;}
     .chart.category-bars :global(svg) {height:auto;}
-    .metric-filter {display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.5rem 0;}
+    .metric-filter {display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.35rem 0;}
     select {max-width:100%; width:min(100%, 24rem); min-width:0; min-height:44px; background:var(--color-surface-control); color:var(--color-text-primary); padding:.5rem; border:1px solid var(--line); border-radius:var(--radius-sm);}
-    .metric-values {margin:.75rem 0;}
-    summary {width:fit-content; cursor:pointer; padding:.6rem 0; font-weight:600; font-size:var(--text-md);}
+    .metric-values {margin:.15rem 0;}
+    summary {width:fit-content; cursor:pointer; padding:.35rem 0; font-weight:600; font-size:var(--text-md);}
     .value-rows {display:grid; gap:.75rem; margin:.5rem 0;}
     section {padding:.85rem; border:1px solid var(--line); border-radius:var(--radius-sm); min-width:0;}
     h4 {margin:0 0 .5rem;}

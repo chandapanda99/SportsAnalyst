@@ -29,6 +29,15 @@ OPPONENT_FIELDS = (
 )
 GAME_SPLITS = ("home_away", "opponent", "rest")
 PLAY_SPLITS = ("period", "score_state", "clutch")
+# Supporting evidence without a metric definition. None is neutral on purpose: shot mix, tempo and opponent strength
+# describe style or schedule. A metric missing here is logged as unclassified.
+CONTEXT_DIRECTIONS: dict[str, bool | None] = {
+    "shot_zone_fg_pct": True, "shot_mix_effect": True, "shot_conversion_effect": True,
+    "shot_zone_share": None, "opponent_context": None,
+    "transition_possession_rate": None, "opponent_transition_possession_rate": None,
+}
+# Play-level splits measure the opponents' shots in a defensive report, so these offensive readings reverse there.
+SIDE_DEPENDENT_DIRECTIONS = {f"situational_effective_fg_pct__{split}": True for split in PLAY_SPLITS}
 SPLIT_LABELS = {"home_away": "Home / away", "opponent": "Opponent", "rest": "Rest", "period": "Period",
                 "score_state": "Score state", "clutch": "Clutch time"}
 MIN_SPLIT_GAMES = 3
@@ -332,7 +341,7 @@ def situational_splits(
                 f"situational_{split_metric}__{split}", label, before_value, after_value, split_unit, int(after_n), payload,
                 manifest_ids, execution_id,
                 {"split": split, "split_value": value, "baseline_sample": int(before_n), "comparison_sample": int(after_n),
-                 "sample_unit": sample_unit}, caveats))
+                 "sample_unit": sample_unit, **({} if game_level else {"side": parameters.get("side", "offense")})}, caveats))
     execution = ToolExecutionRecord(
         execution_id=execution_id, tool="analyze_situational_split", parameters={**parameters, "excluded_small_subgroups": excluded},
         started_at=started_at, duration_ms=int((datetime.now(UTC) - started_at).total_seconds() * 1000),

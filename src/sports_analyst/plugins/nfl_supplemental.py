@@ -336,6 +336,7 @@ class NFLSupplementalMixin:
         tool: str,
         metric_prefix: str,
         metric_candidates: dict[str, str],
+        side: str = "offense",
     ) -> tuple[list[AggregateEvidence], ToolExecutionRecord] | None:
         if any(window.season not in frames or window.season not in manifests for window in windows):
             return None
@@ -414,6 +415,7 @@ class NFLSupplementalMixin:
                     row_set_sha256=_sha(payload),
                     dataset_manifest_ids=list(selected_manifests),
                     tool_execution_id=execution_id,
+                    context={"side": side},
                 )
             )
         manifests_list = list(selected_manifests.values())

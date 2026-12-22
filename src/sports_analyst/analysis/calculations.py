@@ -933,10 +933,12 @@ def complete_calculations(settings, question, result, scope, data_access=None, s
         (value, baseline_value, comparison_value). Host recomputes it independently from the recorded values
         and registers its own result; proposed_value is your expected answer and must agree.
         Limits: 12 inputs, 500 characters, basic + - * / only. Split a longer formula into parts, then combine them.
+        At most 8 results can be registered per report: decide the full set first and register the ones that answer
+        the objectives before any season-by-season extras. A breakdown needs all of its parts.
         Do not mix incompatible units or samples. Registration is not causal validation.
         """
         if len([item for item in accepted if item.metric == "derived_arithmetic"]) >= 8 or len(attempts) >= 24:
-            raise ValueError("Calculation budget exhausted")
+            raise ValueError("Calculation budget exhausted: at most 8 registered results and 24 attempts per report")
         attempts.append(expression)
         if not inputs or len(inputs) > 12 or len(label) > 160 or len(unit) > 80:
             raise ValueError("Use 1-12 inputs, a label up to 160 characters and a unit up to 80; "

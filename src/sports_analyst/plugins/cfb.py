@@ -192,6 +192,11 @@ HIGHER_IS_BETTER.update({metric: True for metric in ADVANCED
                          if metric not in NEUTRAL_ADVANCED_METRICS and metric not in CONTEXT_METRICS})
 HIGHER_IS_BETTER.update({metric: item[2] for metric, item in SCHEDULE_ADJUSTED.items()})
 HIGHER_IS_BETTER.update({metric: item[3] for metric, item in LEAGUE_METRICS.items()})
+# Neutral on purpose, listed so that only an unclassified metric is logged. Offensive totals follow games played.
+HIGHER_IS_BETTER.update(dict.fromkeys((
+    *NEUTRAL_ADVANCED_METRICS, *CONTEXT_METRICS, "passing_completions", "passing_attempts", "passing_yards",
+    "passing_touchdowns", "passing_interceptions", "rushing_attempts", "rushing_yards", "rushing_touchdowns",
+    "receptions", "receiving_yards", "receiving_touchdowns")))
 ADVANCED_DESCRIPTIONS = {
     "epa": "Average expected points added: how much each play changed the points the offense could expect to score.",
     "wpa": "Total change in the team's chance of winning across these plays.",

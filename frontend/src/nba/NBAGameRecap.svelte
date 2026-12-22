@@ -195,11 +195,11 @@
 </section>
 
 <style>
-  .nba-recap {margin:18px 0;border:1px solid #315063;border-radius:var(--radius-lg);background:#0c202c;overflow:hidden;color:#e6f3fa;}
-  header {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #315063;}
+  .nba-recap {margin:10px 0;border:1px solid #315063;border-radius:var(--radius-lg);background:#0c202c;overflow:hidden;color:#e6f3fa;}
+  header {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid #315063;}
   header small {color:#80e7d1;letter-spacing:.12em;font-size:.65rem;}
-  h4 {margin:4px 0 0;font-size:var(--text-xl);} h5 {margin:0 0 8px;font-size:var(--text-base);} h6 {margin:10px 0 6px;font-size:var(--text-sm);}
-  .timeline,.shots {padding:16px 20px;} .shots {border-top:1px solid #315063;}
+  h4 {margin:0;font-size:var(--text-lg);} h5 {margin:0 0 8px;font-size:var(--text-base);} h6 {margin:10px 0 6px;font-size:var(--text-sm);}
+  .timeline,.shots {padding:10px 16px;min-width:0;} .shots {border-top:1px solid #315063;}
   small,dt,.coverage,.legend {color:#a7becd;line-height:1.5;} .coverage,.legend {margin:0 0 10px;font-size:var(--text-sm);}
   svg {display:block;width:100%;background:#0b1d28;border-radius:var(--radius-md);}
   .period {stroke:#315063;stroke-width:1;} .zero {stroke:#6f8ea0;stroke-dasharray:4 3;}
@@ -233,5 +233,6 @@
   dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;} dt {font-size:var(--text-2xs);} dd {margin:4px 0 0;}
   .transport {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0;} .transport label {margin-left:auto;}
   .shot-picker {margin-bottom:8px;}
+  @media(min-width:1400px) {.nba-recap {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}.nba-recap > :global(:not(.timeline):not(.shots)) {grid-column:1/-1;}.shots {border-top:0;border-left:1px solid #315063;}}
   @media(max-width:760px) {.shot-grid {grid-template-columns:minmax(0,1fr);}.timeline,.shots,header {padding-left:12px;padding-right:12px;}.transport label {margin-left:0;}}
 </style>

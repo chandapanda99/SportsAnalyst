@@ -58,6 +58,7 @@ def phase_accounting(baseline, comparison, manifests, side="offense"):
             sample_size=windows[1]["plays"], row_set_sha256=digest(payload),
             dataset_manifest_ids=[item.manifest_id for item in manifests],
             tool_execution_id=execution_id, context={"method": parameters["method"], "category": category, "windows": windows,
+                "side": "defense" if defense else "offense",
                 "role": "accounting_contribution", "validation": "exclusive_partition_and_reconciled"},
             caveats=["Descriptive accounting, not causal attribution. Turnovers take priority over sacks, passing and rushing; "
                      "categories do not overlap. Passing/rushing are recorded play-type categories; scrambles remain run-coded. "

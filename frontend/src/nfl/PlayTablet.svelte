@@ -87,7 +87,7 @@
         Unnamed slots show {[lineup.projectedCount ? `${lineup.projectedCount} projected starters` : '', lineup.playedCount ? `${lineup.playedCount} players with snaps in this game` : ''].filter(Boolean).join(' and ')}
         from the {play.visualization?.lineup_basis ?? 'synced roster data'}; they may not have been on the field for this play.</p>{/if}{/if}
     <FootballSchematic play={diagramPlay} {homeTeamName} {homeTeam} {homeLogo} {homePalette} {offensePalette} {defensePalette} {endzoneTextColor} fieldLabel={`${specialTeams ? 'Special teams diagram' : 'Reconstructed play'} on ${homeTeam}'s home field`}/>
-    <div class="play-details">
+    <div class="play-details play-side">
         <p>{play.description}</p>
         {#if !specialTeams}
             <section class="defense-summary" aria-label={`${defenseTeam || 'Defense'} defense on this play`}>

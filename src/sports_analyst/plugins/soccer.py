@@ -167,6 +167,10 @@ _FIELD_DIRECTION = {
     "xga": False, "big_chances_missed": False, "fouls_committed": False, "yellow_cards": False, "red_cards": False,
     "offsides": False,
 }
+_NEUTRAL_FIELDS = {
+    "draw_rate", "possession_pct", "goals_minus_xg", "appearances", "starts", "minutes", "passes", "total_passes", "tackles",
+    "interceptions", "clearances", "defensive_shot_blocks", "recoveries", "saves", "ppda",
+}
 
 
 # Result metrics every club's match results record, so the whole competition can be ranked from installed data.
@@ -183,6 +187,8 @@ def _metric_field(metric: str) -> str:
 for _metric in METRICS:
     if _metric not in HIGHER_IS_BETTER and (_direction := _FIELD_DIRECTION.get(_metric_field(_metric))) is not None:
         HIGHER_IS_BETTER[_metric] = _direction
+    elif _metric not in HIGHER_IS_BETTER and _metric_field(_metric) in _NEUTRAL_FIELDS:
+        HIGHER_IS_BETTER[_metric] = None  # Listed so that only an unclassified metric is logged.
 
 
 def _appearances(games: set[str], lineups: pl.DataFrame, events: pl.DataFrame, subject_id: str) -> tuple[float | None, int]:

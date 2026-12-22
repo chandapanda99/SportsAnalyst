@@ -58,7 +58,7 @@
     display: flex;
     align-items: flex-start;
     gap: .8rem;
-    padding: 1rem;
+    padding: .7rem .8rem;
     border: 1px solid var(--color-border-strong);
     border-left: 3px solid var(--color-accent-primary);
     border-radius: var(--radius-lg);
