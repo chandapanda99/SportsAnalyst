@@ -63,7 +63,7 @@ available to opt out. Failed CI packaging runs upload available PyInstaller warn
 installer before distributing it.
 The temporary CI signing certificate is removed even when a build fails. Signing covers the application EXE and installer, not every third-party native module;
 a successful hosted-runner build does not guarantee acceptance by a user's application-control policy.
-Local password-prompt builds can still use `~/certs/dev-signing.pfx`; `-SkipSigning` explicitly produces an unsigned build.
+Local builds sign with `~/certs/dev-signing.pfx` only when `WINDOWS_SIGNING_PFX_PASSWORD` is set; otherwise, or with `-SkipSigning`, the installer is left unsigned.
 
 ## Publish with GitHub Releases
 

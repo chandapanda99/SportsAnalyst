@@ -289,7 +289,6 @@ try
         throw "The installer output was not found"
     }
 
-    $signingConfigured = -not $SkipSigning
     if ($signingConfigured)
     {
         & "$scriptDirectory\sign.ps1" -Path $installer
@@ -297,7 +296,7 @@ try
     }
     else
     {
-        Write-Host "Signing not configured or skipped; installer is unsigned."
+        Write-Host "Installer is unsigned: signing was skipped or no certificate password is set (WINDOWS_SIGNING_PFX_PASSWORD)."
     }
 
     Write-Host "WINDOWS INSTALLER BUILT & GENERATED!" -ForegroundColor Cyan -BackgroundColor DarkGreen
