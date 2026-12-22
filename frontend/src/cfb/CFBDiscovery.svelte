@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount, onDestroy} from 'svelte';
   import {api} from '../api';
+  import {hint} from '../hint';
   import type {TeamOption} from '../types';
   export let initialSeason: number;
   export let initialSubdivision = 'fbs';
@@ -18,7 +19,6 @@
   let team = initialTeam;
   let loading = true;
   let error = '';
-  let cached = false;
   let version = 0;
   function notify() { onchange({season, seasons, teams, team, subdivision, conference,
     conferenceLabel: conferences.find(option => option.value === conference)?.label ?? '', loading, error}); }
@@ -39,7 +39,7 @@
       subdivisions = root.subdivisions ?? [];
       const catalog = await api.cfbCatalog(season, subdivision, conference || undefined);
       if (current !== version) return;
-      conferences = catalog.conferences; teams = catalog.teams; cached = catalog.cached;
+      conferences = catalog.conferences; teams = catalog.teams;
       if (conference && !conferences.some(option => option.value === conference)) {
         conference = ''; teams = []; team = '';
       } else if (team && !teams.some(option => option.value === team)) {
@@ -56,25 +56,25 @@
 </script>
 
 <div class="cfb-discovery" aria-busy={loading}>
-  <label>Browse season<select bind:value={season} disabled={disabled || !seasons.length}
+  <label>Browse season<select use:hint={'Conferences change over time. This season decides which conferences and schools are listed.'} bind:value={season} disabled={disabled || !seasons.length}
     on:change={() => { conference = ''; void load(true); }}>
     {#each seasons as year}<option value={year}>{year}</option>{/each}
   </select></label>
-  <label>Subdivision<select bind:value={subdivision} disabled={disabled || !subdivisions.length}
+  <label>Subdivision<select use:hint={'FBS is the top level of Division I football; FCS is the level below it.'} bind:value={subdivision} disabled={disabled || !subdivisions.length}
     on:change={() => { conference = ''; void load(true); }}>
     {#each subdivisions as option}<option value={option.value}>{option.label}</option>{/each}
   </select></label>
-  <label>Conference<select bind:value={conference} disabled={disabled || loading || !conferences.length} on:change={() => void load(true)}>
+  <label>Conference<select use:hint={'Choose a conference to list its schools.'} bind:value={conference} disabled={disabled || loading || !conferences.length} on:change={() => void load(true)}>
     <option value="">Choose a conference or independents</option>
     {#each conferences as option}<option value={option.value}>{option.label}</option>{/each}
   </select></label>
-  <label>School<select bind:value={team} disabled={disabled || loading || !teams.length} on:change={notify}>
+  <label>School<select use:hint={'The school the report is about, or whose players you want to see.'} bind:value={team} disabled={disabled || loading || !teams.length} on:change={notify}>
     <option value="">Choose a school</option>
     {#each teams as option}<option value={option.value}>{option.label}</option>{/each}
   </select></label>
   {#if loading}<p role="status">Loading the selected college-football directory…</p>
   {:else if error}<p role="alert">{error} <button type="button" on:click={() => void load(false)}>Retry</button></p>
-  {:else}<p>{cached ? 'Using cached directory. ' : ''}Conference membership reflects {season}; analysis includes nonconference games. Only your selected subject’s missing game data will be prepared.</p>{/if}
+  {:else}<p>Schools are listed under their {season} conference. Reports count nonconference games too.</p>{/if}
 </div>
 
 <style>

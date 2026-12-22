@@ -82,7 +82,7 @@ export type MetricOption = {
 };
 /** What a metric means and how it is calculated, shown from a metric's About button. */
 export type MetricExplanation = {
-  label: string; interpretation: string; qualifying_plays: string; formula: string; higher_is_better: boolean | null; limitations: string[];
+  label: string; description: string; interpretation: string; qualifying_plays: string; formula: string; higher_is_better: boolean | null; limitations: string[];
 };
 export type SplitDimensionOption = {
   value: string; label: string; description: string; available_seasons: number[];

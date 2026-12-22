@@ -1,4 +1,7 @@
 <script lang="ts">
+  import HelpTip from '../HelpTip.svelte';
+  import {SOCCER} from '../glossary';
+  import {hint} from '../hint';
   import {tick} from 'svelte';
   import SoccerAnalytics from './SoccerAnalytics.svelte';
   import SoccerPitchRecap from './SoccerPitchRecap.svelte';
@@ -85,7 +88,7 @@
       <h3>{match?.home_team_name ?? 'Home'} vs {match?.away_team_name ?? 'Away'}</h3>
       <p>{match?.game_date ?? 'Recorded match'}</p>
     </div>
-    <button type="button" aria-label="Close match detail" on:click={onclose}>×</button>
+    <button type="button" aria-label="Close match detail" use:hint={'Close the match view'} on:click={onclose}>×</button>
   </header>
   <div class="soccer-match-score">
     <span><TeamBadge logo={teamLogoUrl(match?.home_team_name ?? '', 'soccer', play.season)} label={match?.home_team_name ?? 'Home'} initials="H"/>{match?.home_team_name ?? 'Home'}</span>
@@ -93,7 +96,7 @@
     <span><TeamBadge logo={teamLogoUrl(match?.away_team_name ?? '', 'soccer', play.season)} label={match?.away_team_name ?? 'Away'} initials="A"/>{match?.away_team_name ?? 'Away'}</span>
   </div>
   {#if match?.home_expected_goals != null || match?.away_expected_goals != null}
-    <p class="soccer-match-xg">Expected goals (ESPN): {match?.home_expected_goals?.toFixed(2) ?? 'Unavailable'}
+    <p class="soccer-match-xg"><HelpTip term label="Expected goals" text={SOCCER.xg}/> (ESPN): {match?.home_expected_goals?.toFixed(2) ?? 'Unavailable'}
       : {match?.away_expected_goals?.toFixed(2) ?? 'Unavailable'}</p>
   {/if}
   <div class="match-context">
@@ -106,7 +109,7 @@
   </div>
   <div class="timeline-heading">
     <div><h4>Match Timeline</h4>
-      <p>Select a marker to view that event's pitch recap.</p></div>
+      <p>Select an event to see it on the pitch below.</p></div>
     <span>{events.length} recorded {events.length === 1 ? 'event' : 'events'}</span>
   </div>
   {#if events.length}
@@ -121,7 +124,7 @@
         {/if}
         <li class:home={item.event.side === 'home'} class:away={item.event.side === 'away'} class:neutral={item.event.side !== 'home' && item.event.side !== 'away'}>
           <time>{item.event.clock || '—'}</time>
-          <button type="button" class="event-marker" class:selected={selectedEvent?.index === item.index}
+          <button type="button" use:hint={'Show who was involved in this event.'} class="event-marker" class:selected={selectedEvent?.index === item.index}
                   class:goal={item.kind === 'goal'} class:card={item.kind === 'card'}
                   class:red-card={item.kind === 'card' && item.event.type.toLowerCase().includes('red')}
                   aria-pressed={selectedEvent?.index === item.index}
@@ -170,8 +173,8 @@
     {/if}
   {:else}
     <p class="soccer-match-empty">{match?.source_packages?.includes('key_events')
-        ? 'NO KEY EVENTS recorded in this match summary.'
-        : 'A detailed event timeline is UNAVAILABLE from the synced match data.'}</p>
+        ? 'No key events were recorded for this match.'
+        : 'The downloaded data has no event timeline for this match.'}</p>
   {/if}
   <div class="timeline-recap" bind:this={recapAnchor}>
     <SoccerPitchRecap actions={match?.soccer_actions ?? []} analytics={match?.soccer_analytics ?? []}
@@ -179,12 +182,11 @@
       focusRevision={selectionRevision} season={play.season} total={match?.soccer_actions_count ?? 0} matchKey={play.evidence_id}/>
   </div>
   {#if match?.soccer_analytics?.length}
-    <details class="additional-statistics"><summary>Additional recorded match statistics</summary>
+    <details class="additional-statistics"><summary use:hint={'Team and player statistics for this match.'}>More match statistics</summary>
       <SoccerAnalytics rows={match.soccer_analytics} showShots={false}/>
     </details>
   {/if}
-  <small class="source-note">Events and scores reflect the recorded ESPN match feed. Event spacing is for readability, not proportional to elapsed time. No player
-    positions or ball locations are inferred.</small>
+  <small class="source-note">Events and scores come from ESPN. The space between events does not show how much time passed.</small>
 </section>
 
 <style>

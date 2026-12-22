@@ -71,8 +71,8 @@ describe('NBA game recap', () => {
     expect(container.querySelector('.shot-detail h6')?.textContent).toContain('Jayson Tatum');
     await fireEvent.click(container.querySelectorAll('.court .shot')[2]);
     expect(container.querySelector('.shot-detail h6')?.textContent).toContain('Jaylen Brown');
-    expect(container.querySelector('.shot-detail')?.textContent).toContain('#5 · cited');
-    await fireEvent.click(screen.getByRole('button', {name: 'Open in event browser'}));
+    expect(container.querySelector('.shot-detail')?.textContent).toContain('#5 · used in the report');
+    await fireEvent.click(screen.getByRole('button', {name: 'Open event details'}));
     expect(onopen).toHaveBeenCalledWith(5);
     await fireEvent.click(screen.getByRole('button', {name: 'Previous shot'}));
     expect(container.querySelector('.shot-detail h6')?.textContent).toContain('LeBron James');

@@ -202,8 +202,7 @@ def _chart_svg(specification: dict, team: str, sport: str = "nfl") -> str:
                 cells.append(f"<td>{content}</td>")
             name = " · ".join(filter(None, [row["category"], row["metric"]]))
             body.append(f"<tr><th>{html.escape(name)}</th>{''.join(cells)}</tr>")
-        return ("<p>Selected periods side by side. Missing measurements are not zero.</p>"
-                f"<div style='overflow-x:auto'><table><thead><tr><th>Metric / category</th>{headers}</tr></thead>"
+        return (f"<div style='overflow-x:auto'><table><thead><tr><th>Metric / category</th>{headers}</tr></thead>"
                 f"<tbody>{''.join(body)}</tbody></table></div>")
     themed = _themed_chart_specification(specification, team, sport)
     # Vega-Lite specs must be JSON data. Polars can surface Python date/datetime
@@ -216,6 +215,11 @@ def _chart_svg(specification: dict, team: str, sport: str = "nfl") -> str:
         return vlc.vegalite_to_svg(json_safe)
     except Exception:
         return f"<pre>{html.escape(json.dumps(json_safe, indent=2))}</pre>"
+
+
+def _chart_note(specification: dict) -> str:
+    note = specification.get("usermeta", {}).get("description")
+    return f"<p>{html.escape(note)}</p>" if note else ""
 
 
 def render_html(bundle: InvestigationBundle) -> str:
@@ -234,7 +238,7 @@ def render_html(bundle: InvestigationBundle) -> str:
         for claim in bundle.claims
     )
     charts = "".join(
-        f'<section class="chart"><h2>{html.escape(chart.title)}</h2>'
+        f'<section class="chart"><h2>{html.escape(chart.title)}</h2>{_chart_note(chart.specification)}'
         f"{_chart_svg(chart.specification, palette_team, bundle.run.sport)}</section>"
         for chart in bundle.charts
     )

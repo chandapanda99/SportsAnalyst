@@ -370,3 +370,36 @@ def test_claim_review_narrows_removes_and_never_empties_the_report():
     kept, notes = review_claims(reviewer({"verdicts": [{"claim": 1, "verdict": "remove"}, {"claim": 2, "verdict": "remove"}]}),
                                 "Why?", draft, {}, None, "nfl")
     assert kept == draft and notes == ["all_removed_kept_original"]
+
+
+def test_claim_review_groups_long_drafts_and_settles_the_summary_once():
+    from sports_analyst.analysis.agents import _claim_groups, review_claims
+
+    assert [_claim_groups(count) for count in (1, 3, 7)] == [[[1]], [[1, 2, 3]], [[1, 2, 3], [4, 5], [6, 7]]]
+    assert sorted(number for group in _claim_groups(12) for number in group) == list(range(1, 13))
+    draft = SynthesisDraft(summary="All five rose.", claims=[
+        Claim(claim_id=f"c{index}", claim_type=ClaimType.MEASURED, statement=f"Finding {index}.", evidence_ids=["e1"], confidence="high")
+        for index in range(1, 6)])
+    failures = [TimeoutError("one slow group")]
+    payloads = []
+
+    def invoke(messages, config=None):
+        payload = json.loads(messages[1]["content"])
+        payloads.append(payload)
+        if "changes" in payload:
+            return SimpleNamespace(content=json.dumps({"summary": "Four rose."}))
+        numbers = [item["claim"] for item in payload["claims"]]
+        if 4 in numbers and failures:
+            raise failures.pop()
+        # A verdict on another group's claim is ignored.
+        return SimpleNamespace(content=json.dumps({"summary": "Partial view.", "verdicts": [
+            {"claim": 5, "verdict": "remove", "reason": "unsupported"}, {"claim": 1, "verdict": "keep"}]}))
+
+    context = {"metric_definitions": [{"value": "success_rate", "description": "x"}, {"value": "cpoe", "description": "y"}]}
+    revised, notes = review_claims(SimpleNamespace(invoke=invoke), "Why?", draft, {"e1": {"metric": "seasonal_success_rate"}},
+                                   None, "nfl", analytical_context=context)
+    assert [claim.claim_id for claim in revised.claims] == ["c1", "c2", "c3", "c4"]
+    assert revised.summary == "Four rose." and notes == ["removed=5", "summary_revised"]
+    groups = [payload for payload in payloads if "changes" not in payload]
+    assert all(len(payload["claims"]) + len(payload["other_claims"]) == 5 for payload in groups)
+    assert [item["value"] for item in groups[0]["reference"]["metric_definitions"]] == ["success_rate"]

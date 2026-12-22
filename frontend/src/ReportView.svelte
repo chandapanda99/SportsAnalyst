@@ -3,15 +3,19 @@
   import {api} from './api';
   import Chart from './Chart.svelte';
   import {chartLayout} from './chartLayout';
+  import HelpTip from './HelpTip.svelte';
+  import {describe, hint} from './hint';
   import Icon from './Icon.svelte';
   import ModelText from './ModelText.svelte';
   import PlayerPortrait from './PlayerPortrait.svelte';
   import SupportingEvidence from './SupportingEvidence.svelte';
   import TabletPanel from './TabletPanel.svelte';
   import {changeVerdict, headToHeadLeader, headToHeadSeasons, metricColumns, metricFormatter, periodLabel} from './metricFormat';
+  import {FOOTBALL} from './glossary';
   import {gameLabel} from './reportText';
   import {
     chartGuidance,
+    chartMetric,
     chatTimestamp,
     evidenceCoverage,
     evidenceGroups,
@@ -42,6 +46,8 @@
   export let cancelling: boolean;
   /** Whether a higher value is better, by `sport:metric`; it decides who is ahead in a head-to-head. */
   export let metricDirections: Record<string, boolean | null>;
+  /** What each metric means, by `sport:metric` and by `sport:label`. */
+  export let metricHelp: Record<string, string> = {};
   export let firstEvidence: PrefetchedEvidence | null = null;
   export let seasonLabel: (season: number) => string;
   export let datasetLabel: (dataset: string) => string;
@@ -110,6 +116,16 @@
   }
 
   $: sheet = statSheet(active, metricDirections);
+  $: explainMetric = (name: string | undefined) => name ? metricHelp[`${active.run.sport ?? 'nfl'}:${name}`] ?? '' : '';
+  const SECTION_HINTS: Record<string, string> = {
+    'report-answer': 'The short answer to your question.',
+    'report-metrics': 'The main numbers for each period, and how they changed.',
+    'report-findings': 'What the data shows, with the evidence behind each point.',
+    'report-charts': 'The measurements behind the findings, drawn.',
+    'report-examples': 'Real plays or games that show the pattern, and some that go against it.',
+    'report-method': 'How the numbers were calculated, their limits and their sources.',
+    'report-followups': 'Ask more about this report and see earlier answers.'
+  };
 
   async function goToSection(id: string) {
     const section = document.getElementById(id);
@@ -251,7 +267,8 @@
       <nav class="report-tabs" aria-label="Report and follow-ups">
         {#each conversationThread as turn}
           <button type="button" class:active={active.run.investigation_id === turn.run.investigation_id}
-                  aria-pressed={active.run.investigation_id === turn.run.investigation_id} on:click={() => openInvestigation(turn)}>
+                  aria-pressed={active.run.investigation_id === turn.run.investigation_id}
+                  use:hint={turn.run.parent_investigation_id ? turn.run.question : 'The original report.'} on:click={() => openInvestigation(turn)}>
             {turn.run.parent_investigation_id ? `Follow-up ${followupTurns.indexOf(turn) + 1}` : 'Report'}
           </button>
         {/each}
@@ -260,18 +277,18 @@
     <nav class="report-sections" aria-label="Report sections">
       {#each sections as section}
         <button type="button" class:active={currentSection === section.id} aria-current={currentSection === section.id ? 'location' : undefined}
-                on:click={() => goToSection(section.id)}>{section.label}</button>
+                use:hint={SECTION_HINTS[section.id]} on:click={() => goToSection(section.id)}>{section.label}</button>
       {/each}
     </nav>
   </div>
   <div class="report-actions">
-    <button type="button" class="export" on:click={() => editReport(conversationThread[0] ?? active)}>Edit and rerun
+    <button type="button" class="export" use:hint={'Opens the setup with these choices filled in. This report stays saved.'} on:click={() => editReport(conversationThread[0] ?? active)}>Edit and rerun
       <Icon name="wand" size={17}/>
     </button>
-    <a class="export" href={`/api/investigations/${active.run.investigation_id}/export?format=html`}>Export report
+    <a class="export" use:hint={'Download the report as a web page (HTML) that opens without this app.'} href={`/api/investigations/${active.run.investigation_id}/export?format=html`}>Export report
       <Icon name="file-download" size={17}/>
     </a>
-    <button type="button" class="export" on:click={() => focusSection('followup-question')}>Ask a follow-up
+    <button type="button" class="export" use:hint={'Jump to the question box at the bottom.'} on:click={() => focusSection('followup-question')}>Ask a follow-up
       <Icon name="send" size={17}/>
     </button>
   </div>
@@ -290,7 +307,7 @@
       <span>{displayDomain(active.run.analysis_domain)}</span>
       <span>{investigationWindow(active)}</span>
       <span>{active.claims.length} {active.claims.length === 1 ? 'finding' : 'findings'}</span>
-      <span>{active.fallback_used ? 'Calculated summary' : 'Written by the AI analyst'}</span>
+      <span>{#if active.fallback_used}<HelpTip term label="Calculated summary" text="The AI model did not write this one. The summary was put together from the calculated numbers."/>{:else}Written by the AI analyst{/if}</span>
     </div>
   </div>
 </section>
@@ -308,11 +325,12 @@
         <table class="stat-sheet">
           {#if active.run.comparison_subject}
             <thead><tr><th scope="col">Metric</th><th scope="col">{sheet.names[0]}</th><th scope="col">{sheet.names[1]}</th>
-              <th scope="col">Difference</th><th scope="col">Ahead</th></tr></thead>
+              <th scope="col"><HelpTip term label="Difference" text={`${sheet.names[1]} minus ${sheet.names[0]}.`}/></th>
+              <th scope="col"><HelpTip term label="Ahead" text="Who has the better number. When lower is better, the lower number is ahead. A dash means a tie, or a metric with no better direction."/></th></tr></thead>
             {#each sheet.rows as row}
               {#if row.seasons.length}
                 <tbody>
-                  <tr class="stat-group"><th scope="rowgroup" colspan="5">{row.label}</th></tr>
+                  <tr class="stat-group"><th scope="rowgroup" colspan="5"><HelpTip term label={row.label} text={explainMetric(row.metric.metric)}/></th></tr>
                   {#each row.seasons as item}
                     <tr><th scope="row">{item.context?.season_label ?? seasonLabel(Number(item.context?.season))}</th>
                       <td><span class="stat-value">{row.format.value(item.baseline_value)}</span></td>
@@ -323,7 +341,7 @@
                 </tbody>
               {:else}
                 <tbody>
-                  <tr><th scope="row">{row.label}</th>
+                  <tr><th scope="row"><HelpTip term label={row.label} text={explainMetric(row.metric.metric)}/></th>
                     {#each row.period.columns as column}
                       <td><span class="stat-value">{row.format.value(column.value)}</span>
                         {#if column.sample != null}<small>Sample {column.sample.toLocaleString()}</small>{/if}</td>
@@ -335,16 +353,17 @@
             {/each}
           {:else}
             <thead><tr><th scope="col">Metric{#if sheet.source}<small>{sheet.source}</small>{/if}</th>{#each sheet.labels as label}<th scope="col">{label}</th>{/each}
-              <th scope="col">Change{sheet.labels.length > 2 ? `, ${sheet.labels[0]} to ${sheet.labels.at(-1)}` : ''}</th>
+              <th scope="col"><HelpTip term label={`Change${sheet.labels.length > 2 ? `, ${sheet.labels[0]} to ${sheet.labels.at(-1)}` : ''}`}
+                text={`${sheet.names[1]} minus ${sheet.names[0]}. “Better” and “Worse” allow for metrics where lower is better. “pct pts” means percentage points.`}/></th>
               <th scope="col"><span class="sr-only">Better or worse</span></th></tr></thead>
             <tbody>
               {#each sheet.rows as row}
-                <tr><th scope="row">{row.label}
+                <tr><th scope="row"><HelpTip term label={row.label} text={explainMetric(row.metric.metric)}/>
                   {#if row.period.middleSeasonsMissing}<small>Middle seasons aren't recorded for this metric.</small>{/if}</th>
                   {#each sheet.labels as label}
                     {@const column = row.period.columns.find(item => item.label === label)}
                     <td>{#if column}<span class="stat-value">{row.format.value(column.value)}</span>
-                      {#if column.sample != null}<small title="Games or possessions measured">n={column.sample.toLocaleString()}</small>{/if}{:else}—{/if}</td>
+                      {#if column.sample != null}<small use:hint={'How many games, plays or possessions this number is based on.'}>n={column.sample.toLocaleString()}</small>{/if}{:else}—{/if}</td>
                   {/each}
                   <td class="stat-change">{row.format.change(row.metric.value)}</td>
                   <td>{#if row.verdict}<em class:worse={row.verdict === 'Worse'} class:even={row.verdict === 'No change'}>{row.verdict}</em>{/if}</td></tr>
@@ -360,26 +379,27 @@
   <section class="findings" id="report-findings" tabindex="-1" aria-labelledby="report-findings-heading">
     <div class="section-title"><h2 id="report-findings-heading">Core findings</h2><small>Each one links to its evidence</small></div>
     <details class="reading-guide">
-      <summary>How to read these findings</summary>
-      <p>Measured findings are calculated from recorded data. Interpretations describe possible explanations, not proof of cause. Confidence describes how
-        strongly the available evidence supports a finding; it is not a probability or a guarantee.</p></details>
+      <summary use:hint={'What measured, interpretation and confidence mean.'}>How to read these findings</summary>
+      <p><strong>Measured</strong> findings are calculated from recorded data. <strong>Interpretations</strong> are possible explanations, not proof of a cause.
+        <strong>Confidence</strong> is how strongly the evidence supports a finding, not the chance that it is true.</p></details>
     {#each active.claims as claim, index}
       <button
           class="finding"
           class:selected={selectedClaimId === claim.claim_id}
           type="button"
           aria-pressed={selectedClaimId === claim.claim_id}
+          use:describe={'Shows the evidence for this finding.'}
           on:click={() => inspectFinding(claim)}
       >
         <span class="sr-only">Inspect evidence for finding {index + 1}: </span>
         <span class="finding-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
         <span class="finding-content"><span class="claim-meta"><span
             class:interpretation={claim.claim_type === 'interpretation'}
-            title={claim.claim_type === 'measured' ? 'Calculated from recorded data.' : 'An explanation of the evidence, not proof of cause.'}>{claim.claim_type}</span><i
-            title="Confidence describes the strength of the evidence for this finding. It is not a probability or a guarantee.">{claim.confidence}
+            use:hint={claim.claim_type === 'measured' ? 'Calculated from recorded data.' : 'A possible explanation, not proof of a cause.'}>{claim.claim_type}</span><i
+            use:hint={'How strongly the evidence supports this finding. It is not the chance that it is true.'}>{claim.confidence}
           confidence</i></span><span
             class="finding-statement"><ModelText text={claim.statement}/></span><span class="citations" aria-hidden="true"><span>{claim.evidence_ids.length} {claim.evidence_ids.length === 1 ? 'source' : 'sources'}</span></span></span>
-        <span class="finding-inspect"><Icon name="search" size={17}/></span>
+        <span class="finding-inspect" use:hint={'Show the evidence for this finding.'}><Icon name="search" size={17}/></span>
       </button>
       {#if selectedClaimId === claim.claim_id}
         <div class="mobile-evidence">
@@ -389,7 +409,7 @@
       {/if}
     {:else}<p class="empty-state">No findings could be supported by these data. Check the methodology below, then try different periods or download additional
       sources.</p>
-      <button type="button" on:click={startNewAnalysis}>Adjust analysis</button>
+      <button type="button" use:hint={'Go back to the setup.'} on:click={startNewAnalysis}>Adjust analysis</button>
     {/each}
   </section>
   <aside class="evidence-panel desktop-evidence" class:empty-evidence-panel={!selectedClaim}>
@@ -408,23 +428,24 @@
   <div class="chart-grid">
     {#each orderedCharts(active.charts.filter(chart => !supplementalChart(chart))) as chart}
       <article use:chartLayout class:chart-trend={isTrendChart(chart.specification)}
-               class:chart-metric-group={isMetricRowChart(chart.specification)}><h3>{chart.title}</h3>
+               class:chart-metric-group={isMetricRowChart(chart.specification)}>
+        <div class="chart-title"><h3>{chart.title}</h3><HelpTip label={chartMetric(chart.specification)} text={explainMetric(chartMetric(chart.specification))}/></div>
         {#if chartGuidance(chart.specification)}<p class="chart-note">{chartGuidance(chart.specification)}</p>{/if}
         <Chart specification={chart.specification} team={active.run.comparison_subject ? '' : active.run.subject?.team_id ?? active.run.scope.team}
-               sport={active.run.sport ?? 'nfl'} season={active.run.scope.comparison.season} title={chart.title}/>
+               sport={active.run.sport ?? 'nfl'} season={active.run.scope.comparison.season} title={chart.title} {explainMetric}/>
       </article>
     {/each}
   </div>
   {#if active.charts.some(supplementalChart)}
     <details class="supplemental-charts">
-      <summary>Additional scoped calculations ({active.charts.filter(supplementalChart).length})</summary>
-      <p class="section-help">These calculations use specific filters or subsets. Their gaps do not indicate missing overall team statistics.</p>
+      <summary use:hint={'Extra charts that cover only some of the games.'}>Calculations on part of the data ({active.charts.filter(supplementalChart).length})</summary>
+      <p class="section-help">These cover only some of the matches, such as home games. A gap here does not mean the overall numbers are missing.</p>
       <div class="chart-grid">
         {#each orderedCharts(active.charts.filter(supplementalChart)) as chart}
           <article use:chartLayout class:chart-trend={isTrendChart(chart.specification)} class:chart-metric-group={isMetricRowChart(chart.specification)}>
             <h3>{chart.title}</h3>
             <Chart specification={chart.specification} team={active.run.comparison_subject ? '' : active.run.subject?.team_id ?? active.run.scope.team}
-              sport={active.run.sport ?? 'nfl'} season={active.run.scope.comparison.season} title={chart.title}/>
+              sport={active.run.sport ?? 'nfl'} season={active.run.scope.comparison.season} title={chart.title} {explainMetric}/>
           </article>
         {/each}
       </div>
@@ -437,7 +458,8 @@
     from {active.run.comparison_subject ? 'each subject' : 'both periods'}—not the entire
     sample</small>
   </div>
-  <p class="section-help">Select a {activeSport === 'soccer' ? 'match' : isBasketball(activeSport) ? 'possession' : 'play'} to inspect it.</p>
+  <p class="section-help">Select a {activeSport === 'soccer' ? 'match' : isBasketball(activeSport) ? 'possession' : 'play'} to see it in detail.{#if ['nfl', 'cfb'].includes(activeSport) && active.play_evidence.some(play => play.epa != null)}
+    The number beside each one is its <HelpTip term label="EPA" text={FOOTBALL.epa}/>.{/if}</p>
   <dl class="play-tag-legend">
     <div><dt>Typical</dt><dd>close to the usual result</dd></div>
     <div><dt>Metric example</dt><dd>shows a chosen metric at work, often a big gain or loss</dd></div>
@@ -456,10 +478,10 @@
         {#each group.plays as play}
           <button class:selected={selectedPlay?.evidence_id === play.evidence_id}
                   aria-expanded={selectedPlay?.evidence_id === play.evidence_id}
-                  on:click={() => openPlay(play)}><span class="sr-only">Inspect {evidenceRoleLabel(play)} evidence from {gameLabel(play)}: </span><span class="play-tag"
+                  use:hint={'Open the details below the list.'} on:click={() => openPlay(play)}><span class="sr-only">Inspect {evidenceRoleLabel(play)} evidence from {gameLabel(play)}: </span><span class="play-tag"
                                                         class:supporting={play.evidence_role ? play.evidence_role !== 'counterexample' : play.supporting}
                                                         class:typical={play.evidence_role === 'typical'}>{evidenceRoleLabel(play)}</span>
-            <span class="play-reference"><strong title={play.game_id}>{gameLabel(play)}</strong>
+            <span class="play-reference"><strong>{gameLabel(play)}</strong>
               {#if play.season && (active.run.comparison_subject || active.run.scope.baseline.season !== active.run.scope.comparison.season)}<small>{seasonLabel(play.season)} season</small>{/if}</span>
             <span class="play-description"><span>{play.description}</span>
               {#if play.selection_reason}<small>{play.selection_reason}</small>{/if}</span><b
@@ -476,10 +498,10 @@
   {/if}
 </section>
 <details class="methodology" id="report-method" tabindex="-1">
-  <summary>How this analysis was calculated</summary>
+  <summary use:hint={'Methods, limits, data sources and each calculation step.'}>How this analysis was calculated</summary>
   <h3>Methodology and limitations</h3>
   {#each active.methodological_caveats as caveat}<p>{caveat}</p>{/each}
-  <p>{active.run.comparison_subject ? `Differences are ${reportPeriods(active).comparison} minus ${reportPeriods(active).baseline}.` : 'Change is measured from the starting point to the comparison.'}
+  <p>{active.run.comparison_subject ? `Differences are ${reportPeriods(active).comparison} minus ${reportPeriods(active).baseline}.` : `Each change is ${reportPeriods(active).comparison} minus ${reportPeriods(active).baseline}.`}
     {active.fallback_used ? 'This summary was calculated without an AI model.' : `Written by the AI model ${active.model_id ?? 'configured for this app'}.`}
     Measured findings come from recorded data; interpretations describe possible
     explanations.</p>
@@ -490,7 +512,7 @@
   <h3>Analysis tools</h3>
   {#each active.executions ?? [] as execution}
     <details class="execution-detail">
-      <summary>{execution.tool.replaceAll('_', ' ')}{execution.duration_ms != null ? ` · ${execution.duration_ms} ms` : ''}</summary>
+      <summary use:hint={'The settings and result size of this step, and the query it ran if there was one.'}>{execution.tool.replaceAll('_', ' ')}{execution.duration_ms != null ? ` · ${execution.duration_ms} ms` : ''}</summary>
       <p>Version: {execution.version ?? 'Not recorded'}</p>
       <pre>{JSON.stringify(execution.parameters ?? {}, null, 2)}</pre>
       {#if execution.sql}
@@ -502,7 +524,7 @@
   <div class="conversation-header">
     <div>
       <h2>Ask about this report</h2>
-      <p>Your questions and answers are saved with this report. Select an answer to inspect its evidence.</p>
+      <p>Questions and answers are saved with this report. Select an answer to see its evidence.</p>
     </div>
     <span class="conversation-count">{Math.max(0, conversationThread.length - 1)} follow-up{conversationThread.length === 2 ? '' : 's'}</span>
   </div>
@@ -510,7 +532,7 @@
     {#each conversationThread as turn}
       {#if !turn.run.parent_investigation_id}
         <button class="thread-origin" class:selected={active.run.investigation_id === turn.run.investigation_id} type="button"
-                on:click={() => openInvestigation(turn)}>
+                use:hint={'Go back to the original report.'} on:click={() => openInvestigation(turn)}>
           <small>Report question</small><span>{turn.run.question}</span>
           <em>{active.run.investigation_id === turn.run.investigation_id ? 'Showing the report' : 'Back to the report'}</em>
         </button>
@@ -548,7 +570,7 @@
         <div class="chat-bubble analyst-bubble typing"><small>Open Sports Analyst</small>
           <span class="typing-dots" aria-label="Analyzing follow-up"><i></i><i></i><i></i></span>
           <p>{stage || 'Planning the next evidence-backed analysis…'}</p>
-          <button class="cancel-run" type="button" disabled={!runningInvestigationId || cancelling} on:click={cancelRun}>
+          <button class="cancel-run" type="button" disabled={!runningInvestigationId || cancelling} use:hint={'Stop this answer. The report is not affected.'} on:click={cancelRun}>
             {cancelling ? 'Cancelling…' : 'Cancel follow-up'}
           </button></div>
       </article>
@@ -557,7 +579,7 @@
 </section>
 <!-- Pinned to the bottom of the screen while the report is read, so a follow-up can be asked from anywhere in it. -->
 <div class="chat-composer followup-dock">
-  <textarea id="followup-question" bind:value={followup} rows="1" disabled={followupBusy || runInProgress}
+  <textarea id="followup-question" use:hint={'The answer uses the data in this report and runs new calculations when it needs them.'} bind:value={followup} rows="1" disabled={followupBusy || runInProgress}
             aria-label="Ask a follow-up question" aria-describedby="followup-hint"
             placeholder={runInProgress ? 'Follow-ups open when the running analysis or download finishes' : 'Ask a follow-up about this report…'}
             on:keydown={(event) => {
@@ -566,7 +588,7 @@
                     sendFollowup();
                 }
             }}></textarea>
-  <button type="button" disabled={followupBusy || runInProgress || !followup.trim()} on:click={sendFollowup}>
+  <button type="button" disabled={followupBusy || runInProgress || !followup.trim()} use:hint={followup.trim() ? 'Send your question.' : 'Type a question first.'} on:click={sendFollowup}>
     {followupBusy ? 'Analyzing' : 'Send'}
     <Icon name="send" size={18}/>
   </button>

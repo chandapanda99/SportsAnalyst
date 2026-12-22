@@ -1,4 +1,6 @@
 <script lang="ts">
+  import HelpTip from './HelpTip.svelte';
+  import {hint} from './hint';
   import Icon from './Icon.svelte';
   import PlayerPortrait from './PlayerPortrait.svelte';
   import type {AnalysisOptions, MetricOption, PlayerOption} from './types';
@@ -46,17 +48,17 @@
       <dd>{displayDomain(analysisDomain)}</dd>
       <dt>Metrics</dt>
       <dd>{availableMetrics.filter(metric => selectedMetrics.includes(metric.value)).map(metric => metric.label).join(', ') || 'Choose metrics'}</dd>
-      <dt>Breakdowns</dt>
+      <dt><HelpTip term label="Breakdowns" text="Situations the results are split by, such as home and away games."/></dt>
       <dd>{selectedSplits.length ? selectedSplits.map(value => analysisOptions?.split_dimensions.find(item => item.value === value)?.label ?? value).join(', ') : 'Recommended automatically'}</dd>
       <dt>Data</dt>
       <dd>{dataStatusLabel}
-        <button class="text-button brief-data-link" type="button" on:click={openLibrary}>Open data library</button></dd>
+        <button class="text-button brief-data-link" type="button" use:hint={'See, download or clear the data stored for this sport.'} on:click={openLibrary}>Open data library</button></dd>
     </dl>
     <h4>Ready to run?</h4>
     <ul class="readiness">
       {#each readiness as item}
         <li>
-          <button type="button" class:ready={item.ready} on:click={() => focusSection(item.target)}><span
+          <button type="button" class:ready={item.ready} use:hint={item.ready ? 'Done. Select to go back and change it.' : 'Still needed. Select to go to this step.'} on:click={() => focusSection(item.target)}><span
               aria-label={item.ready ? 'Complete' : 'Needed'}>{item.ready ? '✓' : '○'}</span>{item.label}</button>
         </li>
       {/each}
@@ -64,14 +66,14 @@
   </div>
   <div class="brief-run">
     {#if !runBlocker && firstBlocker}
-      <button type="button" class="readiness-message readiness-next" aria-live="polite"
+      <button type="button" class="readiness-message readiness-next" aria-live="polite" use:hint={'Go to the next step that needs an answer.'}
               on:click={() => firstBlocker && focusSection(firstBlocker.target)}>
         <span>Next</span>{firstBlocker.label}<Icon name="arrow-right" size={15}/></button>
     {:else}
       <p class="readiness-message"
          aria-live="polite">{runBlocker || 'Everything is ready. The report includes an answer, findings, charts and example plays.'}</p>
     {/if}
-    <button class="primary" disabled={!canRun} on:click={runAnalysis}>Run analysis
+    <button class="primary" disabled={!canRun} use:hint={'Build the report. Missing data downloads first, and you can keep using the app meanwhile.'} on:click={runAnalysis}>Run analysis
       <Icon name="player-play" size={19}/>
     </button>
   </div>

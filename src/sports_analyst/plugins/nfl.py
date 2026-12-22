@@ -70,6 +70,7 @@ from sports_analyst.plugins.nfl_shared import (
     _scope_plays,
     _sha,
     attach_participation_splits,
+    with_definition,
 )
 from sports_analyst.plugins.nfl_supplemental import NFLSupplementalMixin
 from sports_analyst.plugins.nfl_trends import NFLTrendMixin
@@ -446,7 +447,7 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
                     label="Season range",
                     description="Every season from the first through the last, each shown in the trend.",
                 ),
-                ComparisonWindowOption(value="week_ranges", label="Week ranges", description="Compare two inclusive week ranges."),
+                ComparisonWindowOption(value="week_ranges", label="Week ranges", description="Compare two sets of weeks, such as weeks 1 to 9 and 10 to 18."),
                 ComparisonWindowOption(
                     value="before_after",
                     label="Before vs. after",
@@ -476,20 +477,19 @@ class NFLPlugin(NFLPlayerAnalysisMixin, NFLTrendMixin, NFLPersonnelMixin, NFLSup
             value=normalized,
             label=METRICS[normalized][1],
             category=category,
-            description=description,
+            description=with_definition(description),
             formula=METRIC_FORMULAS[normalized],
             qualifying_plays={
-                "passing": "Team quarterback dropbacks within the selected season type and inclusive week window.",
-                "rushing": "Team rushing attempts excluding kneels and spikes within the selected season type and week window.",
-                "offense": "Team quarterback dropbacks and rushing attempts, excluding kneels and spikes, within the selected window.",
-                "defense": "Opponent quarterback dropbacks and rushing attempts against the team, excluding kneels and spikes, "
-                "within the selected window.",
+                "passing": "Team quarterback dropbacks in the periods you chose.",
+                "rushing": "Team rushing attempts in the periods you chose, leaving out kneels and spikes.",
+                "offense": "Team dropbacks and rushing attempts in the periods you chose, leaving out kneels and spikes.",
+                "defense": "Opponent dropbacks and rushing attempts in the periods you chose, leaving out kneels and spikes.",
             }[METRIC_DOMAINS[normalized]],
             interpretation=METRIC_INTERPRETATIONS[normalized],
             higher_is_better=HIGHER_IS_BETTER[normalized],
             limitations=[
-                "Missing source values are excluded from the metric mean or rate denominator.",
-                "The metric is descriptive and does not by itself establish causality.",
+                "Plays without the needed data are left out, not counted as zero.",
+                "It shows what happened, not why.",
             ],
         )
 

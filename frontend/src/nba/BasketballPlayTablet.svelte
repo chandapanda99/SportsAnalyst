@@ -1,4 +1,7 @@
 <script lang="ts">
+    import HelpTip from '../HelpTip.svelte';
+    import {BASKETBALL} from '../glossary';
+    import {hint} from '../hint';
     import {gameLabel} from '../reportText';
     import type {Evidence} from '../types';
     import PlayerPortrait from '../PlayerPortrait.svelte';
@@ -149,15 +152,15 @@
          aria-label={`Basketball play for ${gameLabel(play)}, event ${play.play_id}`}>
     <header>
         <div><span>{league.toUpperCase()} PLAY-BY-PLAY{gameDate ? ` · ${gameDate.toUpperCase()}` : ''}</span><h3>{gameLabel(play)} · Event #{play.play_id}</h3></div>
-        <button type="button" aria-label="Close basketball play" on:click={onclose}>×</button>
+        <button type="button" aria-label="Close basketball play" use:hint={'Close the game view'} on:click={onclose}>×</button>
     </header>
     <div class="scorebar">
         <strong><span class="team-score" style={`--score-color:${awayPalette[0]}`}>{label(away)} {visualization?.away_score ?? '—'}</span>
             <i>–</i><span class="team-score" style={`--score-color:${homePalette[0]}`}>{label(home)} {visualization?.home_score ?? '—'}</span></strong>
-        {#if margin}<span class="margin" title="Score margin when the play was recorded">{margin}</span>{/if}
+        {#if margin}<span class="margin" use:hint={'The score difference after this play.'}>{margin}</span>{/if}
         <span>{visualization?.period ? periodLabel(visualization.period, sport) : 'Period —'}</span>
         <span>{visualization?.clock ?? 'Clock —'}</span>
-        {#if gameTimeLeft}<span title="Regulation game time remaining when the play started">{gameTimeLeft} game left</span>{/if}
+        {#if gameTimeLeft}<span use:hint={'Time left in regulation when the play started.'}>{gameTimeLeft} game left</span>{/if}
         <b>{visualization?.event_type ?? (visualization?.shooting_play ? 'Shot' : 'Recorded event')}</b>
     </div>
     {#if foulState}
@@ -165,7 +168,7 @@
             <span>Team fouls this half</span>
             {#each [{team: away, fouls: visualization?.away_team_fouls, bonus: visualization?.away_bonus}, {team: home, fouls: visualization?.home_team_fouls, bonus: visualization?.home_bonus}] as side}
                 <span class="team-fouls"><strong>{label(side.team)}</strong> {side.fouls ?? '—'}
-                    {#if bonusLabel(side.bonus)}<em class:double={side.bonus === 'double_bonus'} title={`${label(side.team)} shoots ${bonusLabel(side.bonus)?.toLowerCase()} free throws on non-shooting fouls`}>{bonusLabel(side.bonus)}</em>{/if}</span>
+                    {#if bonusLabel(side.bonus)}<em class:double={side.bonus === 'double_bonus'} ><HelpTip term label={bonusLabel(side.bonus) ?? ''} text={`${label(side.team)} shoots free throws on non-shooting fouls. ${BASKETBALL.bonus}`}/></em>{/if}</span>
             {/each}
         </div>
     {/if}
@@ -205,7 +208,7 @@
                 {/if}
             </svg>
             </SchematicViewport>
-            <small>{shot ? 'Marker uses the source play-by-play coordinate; no player trajectory is inferred.' : 'No shot coordinate was recorded for this event.'}</small>
+            <small>{shot ? 'The marker is the recorded shot location. Player movement is not recorded.' : 'No shot coordinate was recorded for this event.'}</small>
         </div>
         <div class="event-card">
             <span>{label(visualization?.team_abbreviation ?? play.team)}</span>
@@ -213,10 +216,10 @@
             {#if visualization?.player_id}<PlayerPortrait id={visualization.player_id} {sport} name={visualization.player_name ?? 'Player'}/>{/if}
             <p>{play.description}</p>
             <dl>
-                <div><dt>Shot value</dt><dd>{visualization?.shot_value ?? '—'}</dd></div>
+                <div><dt>Points if made</dt><dd>{visualization?.shot_value ?? '—'}</dd></div>
                 <div><dt>Result</dt><dd>{visualization?.shot_result ?? (madeShot ? 'Made' : missedShot ? 'Missed' : 'Not recorded')}</dd></div>
                 <div><dt>Distance</dt><dd>{shotDistance != null ? `${shotDistance} ft` : '—'}</dd></div>
-                <div><dt>Evidence value</dt><dd>{play.metric_value ?? play.epa ?? '—'}</dd></div>
+                <div><dt><HelpTip term label="Report value" text={BASKETBALL.evidence}/></dt><dd>{play.metric_value ?? play.epa ?? '—'}</dd></div>
                 {#each credits as credit}
                     <div><dt>{credit.label}</dt><dd>{credit.name}</dd></div>
                 {/each}

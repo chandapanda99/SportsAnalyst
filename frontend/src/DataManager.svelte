@@ -1,5 +1,7 @@
 <script lang="ts">
   import DownloadScope from './DownloadScope.svelte';
+  import HelpTip from './HelpTip.svelte';
+  import {hint} from './hint';
   import Icon from './Icon.svelte';
   import type {AnalysisOptions, DatasetManifest, DownloadSelection, SportOption, TeamOption} from './types';
 
@@ -53,17 +55,15 @@
       <div class="sync-guidance">
         <h2 id="data-setup-heading">{setup?.label ?? 'Recommended data'}</h2><span>{setup?.description ?? 'Choose seasons and download their recorded plays to begin.'}</span>
         {#if activeSport === 'nba' && sports.find(sport => sport.value === 'nba')?.live_available}
-          <span class="nba-additional-data-note">Additional NBA Stats data available. Optional sources can add detail to your downloaded datasets; availability depends on the selected source.</span>
+          <span class="nba-additional-data-note">Optional NBA Stats sources are available under Customize data sources.</span>
         {/if}
       </div>
       {#if !workspaceLoading && analysisOptions}
         <div class="data-setup-actions">
           <div class="setup-mode">
-            <button type="button" aria-pressed={!customizeSources} on:click={chooseQuickSetup}>Recommended setup</button>
-            <button type="button" aria-expanded={customizeSources} on:click={() => customizeSources = !customizeSources}>Customize data sources</button>
+            <button type="button" aria-pressed={!customizeSources} use:hint={'Download only what most analyses use.'} on:click={chooseQuickSetup}>Recommended setup</button>
+            <button type="button" aria-expanded={customizeSources} use:hint={'Choose each source yourself, including optional ones that add detail.'} on:click={() => customizeSources = !customizeSources}>Customize data sources</button>
           </div>
-          <small class="setup-mode-hint">{customizeSources ? 'Pick exactly which sources and seasons to download.'
-            : 'Downloads only the sources every analysis needs. Customize to add optional detail.'}</small>
         </div>
       {/if}
     </div>
@@ -78,7 +78,7 @@
     {#if workspaceLoading}
       <div class="library-loading" role="status" aria-live="polite">
         <span class="library-spinner" aria-hidden="true"></span>
-        <span><strong>Loading data catalog</strong><small>{workspaceLoadError || 'Checking available seasons, packages, and local file coverage…'}</small></span>
+        <span><strong>Loading data catalog</strong><small>{workspaceLoadError || 'Checking which seasons and sources are available and what you already have…'}</small></span>
       </div>
       <div class="library-skeleton" aria-hidden="true">
         <div><span class="skeleton-label"></span><span class="skeleton-block"></span></div>
@@ -93,7 +93,7 @@
       {#if syncComplete}
         <div class="sync-success" role="status"><strong>Download finished</strong>
           <p>Your Data library is up to date. Check any missing sources below before running.</p>
-          <button type="button" on:click={backToAnalysis}>Back to your analysis</button>
+          <button type="button" use:hint={'Return to the setup you were filling in.'} on:click={backToAnalysis}>Back to your analysis</button>
         </div>
       {/if}
       {#if sourceGaps.length}
@@ -104,7 +104,7 @@
           <legend>Seasons</legend>
           <div class="season-options" role="group" aria-label="Seasons to download">
             {#each analysisOptions?.syncable_seasons ?? [] as season}
-              <label class:selected={syncSeasons.includes(season)}>
+              <label class:selected={syncSeasons.includes(season)} use:hint={syncSeasons.includes(season) ? 'Selected for download.' : 'Select to download this season.'}>
                 <input type="checkbox" aria-label={`${season} season`} checked={syncSeasons.includes(season)}
                        on:change={() => toggleSyncSeason(season)}/>
                 <strong>{seasonLabel(season)}{#if season === currentSeason}<em class="season-current">In progress</em>{/if}</strong>
@@ -114,8 +114,8 @@
           </div>
         </fieldset>
         <fieldset class="dataset-picker">
-          <legend><span>Packages</span>
-            <button class="package-toggle" type="button" disabled={!eligibleSyncDatasets.length}
+          <legend><span><HelpTip term label="Data sources" text="Each source is a set of files, such as schedules, box scores or play-by-play. Required ones are needed for every analysis."/></span>
+            <button class="package-toggle" type="button" disabled={!eligibleSyncDatasets.length} use:hint={'Selects or clears every source available for the seasons you chose.'}
                     on:click={() => { customizeSources = true; toggleAllSyncDatasets(); }}>
               {allEligibleSyncDatasetsSelected ? 'Deselect all' : 'Select all'}
             </button>
@@ -147,21 +147,20 @@
         </fieldset>
       </div>
       {#if currentSeason != null && syncSeasons.includes(currentSeason)}
-        <p class="current-season-note">{seasonLabel(currentSeason)} is still in progress. Analyses use games in your latest download; refresh it as new
-          results are published.{activeSport === 'nfl' ? ' For like-for-like comparisons, select matching week ranges.' : ''}</p>
+        <p class="current-season-note">{seasonLabel(currentSeason)} is still in progress. Reports use the games in your latest download, so download it again to add new results.</p>
       {/if}
-      <button class="download-data-button"
+      <button class="download-data-button" use:hint={'Files you already have are checked and refreshed where needed. You can keep using the app while it runs.'}
               disabled={busy || !syncSeasons.length || !syncDatasets.length || !downloadScope.ready}
               on:click={syncData}>
         {currentSeason != null && syncSeasons.includes(currentSeason) ? 'Download or refresh' : 'Download'} {syncDatasets.filter(source => visibleSyncDatasets.includes(source) && packageEligible(source, syncSeasons, downloadScope)).length}
-        sources for {syncSeasons.length} seasons
+        sources for {syncSeasons.length} {syncSeasons.length === 1 ? 'season' : 'seasons'}
         {#if downloadScope.kind !== 'league'} · {downloadScope.label}{/if}
         <Icon name="database-import" size={20}/>
       </button>
       {#if datasets.length}
         <div class="reset-data-zone">
           <p><strong>Clear downloaded data</strong><span>Removes every downloaded file for this {activeSport === 'soccer' ? 'competition' : 'sport'}. Saved reports stay.</span></p>
-          <button type="button" class="reset-synced-data-button" disabled={busy} on:click={clearDownloadedData}>
+          <button type="button" class="reset-synced-data-button" disabled={busy} use:hint={'You are asked to confirm first. Reports download what they need again.'} on:click={clearDownloadedData}>
             <Icon name="trash" size={16}/>
             {busy && stage === 'Clearing downloaded data' ? 'Clearing downloaded data…' : 'Clear downloaded data'}
           </button>

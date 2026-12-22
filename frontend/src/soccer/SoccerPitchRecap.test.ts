@@ -86,8 +86,8 @@ const actions = [
 
 it('orders native events and clears the pitch for missing coordinates, without inventing a connecting path', async () => {
   const view = render(SoccerPitchRecap, {actions, total: 2500});
-  expect(screen.getByText(/2 of 2500 source events/)).toBeTruthy();
-  expect(screen.getByText(/This recap is incomplete/)).toBeTruthy();
+  expect(screen.getByText(/2 of 2500 recorded events/)).toBeTruthy();
+  expect(screen.getByText(/so this recap is incomplete/)).toBeTruthy();
   expect(screen.getByText('0.030')).toBeTruthy();
   expect(view.container.querySelector('.action-path')?.getAttribute('x1')).toBe('0');
   expect(view.container.querySelector('.action-path')?.getAttribute('x2')).toBe('55');
@@ -110,7 +110,7 @@ it('keeps shot models and minute-only ordering separate from a possession stream
   const view = render(SoccerPitchRecap, {actions, analytics, total: 3000});
   await fireEvent.change(screen.getByLabelText('Recap source'), {target: {value: 'understat'}});
   expect(screen.getByText('0.250')).toBeTruthy();
-  expect(screen.getByText(/Ordering at this recorded time is not established/)).toBeTruthy();
+  expect(screen.getByText(/their exact order is not certain/)).toBeTruthy();
   expect(screen.getByText('23′ · minute precision')).toBeTruthy();
   expect(screen.queryByLabelText('Possession')).toBeNull();
   expect(view.container.querySelector('.action-path')).toBeNull();
@@ -154,7 +154,7 @@ it('integrates one recap with match evidence while retaining the timeline and se
   render(SoccerMatchTablet, {play, onclose: vi.fn()});
   expect(screen.getAllByRole('region', {name: 'Soccer pitch event recap'})).toHaveLength(1);
   expect(screen.getByLabelText('Recorded match events in time order')).toBeTruthy();
-  expect(screen.getByText('Additional recorded match statistics')).toBeTruthy();
+  expect(screen.getByText('More match statistics')).toBeTruthy();
   expect(screen.queryByRole('button', {name: 'Shots & chances'})).toBeNull();
 });
 

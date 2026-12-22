@@ -1,4 +1,8 @@
 <script lang="ts">
+  import HelpTip from '../HelpTip.svelte';
+  import {SOCCER} from '../glossary';
+  import {hint} from '../hint';
+  import {fieldLabel} from '../metricFormat';
   export let rows: Array<Record<string, unknown>> = [];
   export let showShots = true;
   type RecordValue = Record<string, unknown>;
@@ -10,7 +14,6 @@
     try {const parsed = JSON.parse(String(value ?? '{}')); return parsed && !Array.isArray(parsed) ? parsed : {};}
     catch {return {};}
   }
-  const label = (key: string) => key.replaceAll('_', ' ');
   const format = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
     ? value.toLocaleString(undefined, {maximumFractionDigits: 3}) : '—';
   let tab = 'shots';
@@ -34,22 +37,22 @@
 
 <section class="analytics" aria-label="Advanced recorded match analytics">
   <header><h4>Advanced match analytics</h4><span>{selectedProvider} · recorded source data</span></header>
-  <p>Separately attributed from ESPN. Player identities use each provider's native IDs. Upstream model versions are undisclosed.</p>
-  {#if providers.length > 1}<label>Data source <select bind:value={provider} on:change={() => {team = 'all'; player = ''; selected = 0;}}>
+  <p>These numbers come from a different source than ESPN, so they may not match ESPN's.</p>
+  {#if providers.length > 1}<label>Data source <select use:hint={'Sources count and model things differently, so they are shown separately.'} bind:value={provider} on:change={() => {team = 'all'; player = ''; selected = 0;}}>
     {#each providers as name}<option value={name}>{name}</option>{/each}
   </select></label>{/if}
   <nav aria-label="Match analytics views">
     {#each [['shots', 'Shots & chances'], ['teams', 'Team statistics'], ['players', 'Player statistics'], ['context', 'Match context']] as [value, name]}
       {#if showShots || value !== 'shots'}
-      <button type="button" aria-pressed={tab === value} on:click={() => tab = value}>{name}</button>
+      <button type="button" aria-pressed={tab === value} use:hint={{shots: 'Where each shot was taken and how good a chance it was.', teams: 'Both teams side by side.', players: 'One player’s numbers from this match.', context: 'Formations and how complete the data is.'}[value]} on:click={() => tab = value}>{name}</button>
       {/if}
     {/each}
   </nav>
-  <label>Team <select bind:value={team} on:change={() => {selected = 0; player = '';}}><option value="all">Both teams</option>
+  <label>Team <select use:hint={'Show one team or both.'} bind:value={team} on:change={() => {selected = 0; player = '';}}><option value="all">Both teams</option>
     {#each sourceRows as row}<option value={String(row.team_id)}>{row.team_name ?? row.team_id}</option>{/each}
   </select></label>
   {#if tab === 'shots'}
-    <p>{shots.length} recorded shots · {positioned.length} with usable source coordinates. Positions are event locations, not player tracking.</p>
+    <p>{shots.length} recorded shots · {positioned.length} with a recorded location. Select a shot for its details.</p>
     {#if positioned.length}
       <svg viewBox="-2 -2 109 72" role="img" aria-label="Recorded shot locations on a 105 by 68 pitch">
         <rect width="105" height="68" class="pitch"/><path d="M52.5 0V68 M0 13.84H16.5V54.16H0 M105 13.84H88.5V54.16H105"/>
@@ -64,36 +67,36 @@
           </g>
         {/each}
       </svg>
-      <label>Recorded shot <select bind:value={selected}>{#each positioned as shot, index}
+      <label>Recorded shot <select use:hint={'Jump to a shot.'} bind:value={selected}>{#each positioned as shot, index}
         <option value={index}>{shot.min ?? '?'}′ · {shot.playerName ?? 'Unknown player'} · {shot.eventType ?? 'Shot'}</option>
       {/each}</select></label>
       {#if selectedShot}<dl>
         <div><dt>Player</dt><dd>{selectedShot.playerName ?? 'Not recorded'}</dd></div>
-        <div><dt>xG</dt><dd>{format(selectedShot.expectedGoals)}</dd></div>
-        <div><dt>xGOT</dt><dd>{format(selectedShot.expectedGoalsOnTarget)}</dd></div>
+        <div><dt><HelpTip term label="xG" text={SOCCER.xg}/></dt><dd>{format(selectedShot.expectedGoals)}</dd></div>
+        <div><dt><HelpTip term label="xGOT" text={SOCCER.xgot}/></dt><dd>{format(selectedShot.expectedGoalsOnTarget)}</dd></div>
         <div><dt>Situation</dt><dd>{selectedShot.situation ?? 'Not recorded'}</dd></div>
         <div><dt>Body part</dt><dd>{selectedShot.shotType ?? 'Not recorded'}</dd></div>
         <div><dt>Result</dt><dd>{selectedShot.eventType ?? 'Not recorded'}</dd></div>
       </dl>{/if}
-      <small>Marker size reflects recorded xG where supplied. Provider coordinates are displayed as supplied; this is not a replay trajectory.</small>
+      <small>A bigger marker means a better chance (higher xG).</small>
     {:else}<p>No usable shot locations were recorded for this selection.</p>{/if}
   {:else if tab === 'teams'}
     <div class="table-wrap" role="region" aria-label="Recorded team statistics"><table><thead><tr><th>Statistic</th>
       {#each sourceRows as row}<th>{row.team_name ?? row.team_id}</th>{/each}</tr></thead><tbody>
-      {#each fields as field}<tr><th>{label(field)}</th>{#each sourceRows as row}<td>{format(row[field])}</td>{/each}</tr>{/each}
+      {#each fields as field}<tr><th>{fieldLabel(field)}</th>{#each sourceRows as row}<td>{format(row[field])}</td>{/each}</tr>{/each}
     </tbody></table></div>
-    <small>Recorded provider keys and raw units; “attempts” columns preserve supplied fraction denominators. Missing values stay unavailable.</small>
+    <small>Names and units are the source's own.</small>
   {:else if tab === 'players'}
     {#if players.length}
-      <label>Player <select bind:value={player}>{#each players as p}<option value={String(p.provider_player_id)}>{p.name} · #{p.shirt_number ?? '?'}</option>{/each}</select></label>
+      <label>Player <select use:hint={'Choose whose numbers to show.'} bind:value={player}>{#each players as p}<option value={String(p.provider_player_id)}>{p.name} · #{p.shirt_number ?? '?'}</option>{/each}</select></label>
       <h5>{chosenPlayer?.name}</h5><dl>{#each Object.entries(chosenPlayer ?? {}) as [field, value]}
-        {#if typeof value === 'number' && field !== 'position'}<div><dt>{label(field)}</dt><dd>{format(value)}</dd></div>{/if}
+        {#if typeof value === 'number' && field !== 'position'}<div><dt>{fieldLabel(field)}</dt><dd>{format(value)}</dd></div>{/if}
       {/each}</dl>
-      <small>Recorded player-match values. Physical metrics and proprietary ratings retain provider definitions and units; they are not inferred from events.</small>
+      <small>Ratings and physical numbers use the source's own definitions and units.</small>
     {:else}<p>No player statistics were recorded.</p>{/if}
   {:else}
     {#each contexts as item}<p><strong>{item.name}</strong> · Formation: {item.formation ?? 'Not recorded'} · Coverage: {item.coverage_level ?? 'Not recorded'}</p>{/each}
-    <p>Formation labels describe the source lineup. They do not establish tracked locations or tactical assignments.</p>
+    <p>A formation is the listed lineup, not where players actually stood during the match.</p>
   {/if}
 </section>
 

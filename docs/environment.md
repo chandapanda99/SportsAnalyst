@@ -164,51 +164,59 @@ fail-open: configuration or delivery failures are logged but do not fail an inve
 
 All settings use the following environment variables and may be placed in `.env`.
 
-|              Variable              |              Default              | Purpose                                                         |
-|:----------------------------------:|:---------------------------------:|-----------------------------------------------------------------|
-|             `DATA_DIR`             |   Platform user-data directory    | Local catalog, Parquet, and investigation root                  |
-|          `MODEL_PROVIDER`          |          `azure_foundry`          | Active provider: `azure_foundry` or `ollama`                    |
-|              `MODEL`               |          `gpt-5.6-luna`           | Azure Foundry model/deployment name                             |
-|            `CHAT_MODEL`            |               Empty               | Optional summary/follow-up wording model; falls back to `MODEL` |
-|      `CHAT_REASONING_EFFORT`       |               Empty               | Azure wording model reasoning; blank uses its default, independently of analysis |
-|         `FOUNDRY_ENDPOINT`         |               Empty               | HTTPS endpoint ending in `/openai/v1/`                          |
-|         `FOUNDRY_API_KEY`          |               Empty               | Optional API key; empty uses `DefaultAzureCredential`           |
-|         `REASONING_EFFORT`         |             `medium`              | Provider reasoning setting                                      |
-|     `PLANNER_REASONING_EFFORT`     |               Empty               | Research planner reasoning only; blank uses `REASONING_EFFORT`  |
-|  `PLANNER_MODEL` / `SYNTHESIS_MODEL` / `REVIEW_MODEL`  | Empty | Deployment for the research planner, report writer or claim reviewer; blank uses `MODEL` (or `OLLAMA_MODEL`) |
-| `SYNTHESIS_REASONING_EFFORT` / `REVIEW_REASONING_EFFORT` | Empty | Report-writer and claim-reviewer reasoning; blank uses `REASONING_EFFORT` |
-|      `MODEL_TIMEOUT_SECONDS`       |               `300`               | Azure Foundry per-request timeout                               |
-|        `MODEL_MAX_RETRIES`         |                `3`                | Azure Foundry retries for rate-limit and transient server errors |
-|         `OLLAMA_BASE_URL`          |     `http://127.0.0.1:11434`      | Ollama server                                                   |
-|           `OLLAMA_MODEL`           |            `qwen3:32b`             | Ollama model                                                    |
-|          `OLLAMA_NUM_CTX`          |              `32768`              | Ollama context window (4096–262144); the Ollama default truncates the instructions |
-|          `SQL_ROW_LIMIT`           |              `10000`              | Maximum constrained-SQL result rows                             |
-|   `EVENT_STREAM_TIMEOUT_SECONDS`   |               `120`               | SSE inactivity timeout before frontend recovery                 |
-|     `DATASET_SYNC_CONCURRENCY`     |                `2`                | Parallel downloads per process (1–8); see [download performance](data-downloads.md#download-performance) |
-|         `DATASET_CACHE_MB`         |               `384`               | Shared in-memory snapshot cache across initialized sports per runtime; `0` disables it |
-| `VERIFY_DATASET_CHECKSUMS_ON_LOAD` |              `false`              | Recalculate SHA-256 whenever a manifest is loaded               |
-|   `INVESTIGATION_HISTORY_LIMIT`    |               `50`                | Default compact history page size                               |
-|            `LOG_LEVEL`             |              `INFO`               | Backend logging level                                           |
-|        `LANGSMITH_TRACING`         |              `false`              | Enable LangSmith tracing                                        |
-|        `LANGSMITH_ENDPOINT`        | `https://api.smith.langchain.com` | LangSmith API endpoint                                          |
-|        `LANGSMITH_API_KEY`         |               Empty               | LangSmith API key                                               |
-|        `LANGSMITH_PROJECT`         |    `open-sports-analyst-local`    | Destination LangSmith project                                   |
-|      `LANGSMITH_WORKSPACE_ID`      |               Empty               | Optional workspace for scoped API keys                          |
+|                         Variable                         |              Default              | Purpose                                                                                                      |
+|:--------------------------------------------------------:|:---------------------------------:|--------------------------------------------------------------------------------------------------------------|
+|                        `DATA_DIR`                        |   Platform user-data directory    | Local catalog, Parquet, and investigation root                                                               |
+|                     `MODEL_PROVIDER`                     |          `azure_foundry`          | Active provider: `azure_foundry` or `ollama`                                                                 |
+|                         `MODEL`                          |          `gpt-5.6-luna`           | Azure Foundry model/deployment name                                                                          |
+|                       `CHAT_MODEL`                       |               Empty               | Optional summary/follow-up wording model; falls back to `MODEL`                                              |
+|                 `CHAT_REASONING_EFFORT`                  |               Empty               | Azure wording model reasoning; blank uses its default, independently of analysis                             |
+|                    `FOUNDRY_ENDPOINT`                    |               Empty               | HTTPS endpoint ending in `/openai/v1/`                                                                       |
+|                    `FOUNDRY_API_KEY`                     |               Empty               | Optional API key; empty uses `DefaultAzureCredential`                                                        |
+|                    `REASONING_EFFORT`                    |             `medium`              | Provider reasoning setting                                                                                   |
+|                `PLANNER_REASONING_EFFORT`                |               Empty               | Research planner reasoning only; blank uses `REASONING_EFFORT`                                               |
+|   `PLANNER_MODEL` / `SYNTHESIS_MODEL` / `REVIEW_MODEL`   |               Empty               | Deployment for the research planner, report writer or claim reviewer; blank uses `MODEL` (or `OLLAMA_MODEL`) |
+| `SYNTHESIS_REASONING_EFFORT` / `REVIEW_REASONING_EFFORT` |               Empty               | Report-writer and claim-reviewer reasoning; blank uses `REASONING_EFFORT`                                    |
+|                 `MODEL_TIMEOUT_SECONDS`                  |               `300`               | Azure Foundry per-request timeout                                                                            |
+|                   `MODEL_MAX_RETRIES`                    |                `3`                | Azure Foundry retries for rate-limit and transient server errors                                             |
+|                    `OLLAMA_BASE_URL`                     |     `http://127.0.0.1:11434`      | Ollama server                                                                                                |
+|                      `OLLAMA_MODEL`                      |            `qwen3:32b`            | Ollama model                                                                                                 |
+|                     `OLLAMA_NUM_CTX`                     |              `32768`              | Ollama context window (4096–262144); the Ollama default truncates the instructions                           |
+|                     `SQL_ROW_LIMIT`                      |              `10000`              | Maximum constrained-SQL result rows                                                                          |
+|              `EVENT_STREAM_TIMEOUT_SECONDS`              |               `120`               | SSE inactivity timeout before frontend recovery                                                              |
+|                `DATASET_SYNC_CONCURRENCY`                |                `2`                | Parallel downloads per process (1–8); see [download performance](data-downloads.md#download-performance)     |
+|                    `DATASET_CACHE_MB`                    |               `384`               | Shared in-memory snapshot cache across initialized sports per runtime; `0` disables it                       |
+|            `VERIFY_DATASET_CHECKSUMS_ON_LOAD`            |              `false`              | Recalculate SHA-256 whenever a manifest is loaded                                                            |
+|              `INVESTIGATION_HISTORY_LIMIT`               |               `50`                | Default compact history page size                                                                            |
+|                       `LOG_LEVEL`                        |              `INFO`               | Backend logging level                                                                                        |
+|                   `LANGSMITH_TRACING`                    |              `false`              | Enable LangSmith tracing                                                                                     |
+|                   `LANGSMITH_ENDPOINT`                   | `https://api.smith.langchain.com` | LangSmith API endpoint                                                                                       |
+|                   `LANGSMITH_API_KEY`                    |               Empty               | LangSmith API key                                                                                            |
+|                   `LANGSMITH_PROJECT`                    |    `open-sports-analyst-local`    | Destination LangSmith project                                                                                |
+|                 `LANGSMITH_WORKSPACE_ID`                 |               Empty               | Optional workspace for scoped API keys                                                                       |
 
 Set `LOG_LEVEL=DEBUG` for lightweight diagnostics. Logs include IDs, lifecycle stages, timings, result counts, model/fallback outcomes, citation repair, and event timeouts.
 They intentionally exclude prompts, questions, evidence contents, SQL text, managed paths, credentials, and raw model responses.
 
 ## Mobile development testing
 
-The web workbench reflows for narrow screens. NFL/college-football fields and NBA courts offer an expanded view with zoom buttons, touch pan/pinch, a play-focus shortcut, and a full-view reset. Tap a marker or use the player/event picker for persistent details; recorded, projected, and inferred labels are preserved. Escape closes the expanded view and restores focus.
+The web workbench reflows for narrow screens. NFL/college-football fields and NBA courts offer an expanded view with zoom buttons, touch pan/pinch, a play-focus shortcut, and
+a full-view reset. Tap a marker or use the player/event picker for persistent details; recorded, projected, and inferred labels are preserved. Escape closes the expanded view
+and restores focus.
 
-On phones, mixed-metric comparisons show exact values and first-to-last numeric differences before the optional chart. Rate differences use percentage points, not relative percentage changes. Metric filters and expanded charts remain available. College-football comparison tables and the report's key-metrics stat sheet scroll inside their own labeled regions. The report bar is one row that scrolls sideways, and the follow-up box stays pinned to the bottom of the screen on a single row.
+On phones, mixed-metric comparisons show exact values and first-to-last numeric differences before the optional chart. Rate differences use percentage points, not relative
+percentage changes. Metric filters and expanded charts remain available. College-football comparison tables and the report's key-metrics stat sheet scroll inside their own
+labeled regions. The report bar is one row that scrolls sideways, and the follow-up box stays pinned to the bottom of the screen on a single row.
 
-For mobile QA, check 320px and 390px portrait layouts, landscape, the on-screen keyboard, marker selection, expand/zoom/reset, report navigation through the report bar, and the pinned follow-up box with the keyboard open. Desktop browser emulation is useful but does not replace Android Chrome and iPhone Safari checks, especially for pinch gestures, safe areas, and keyboard behavior.
+For mobile QA, check 320px and 390px portrait layouts, landscape, the on-screen keyboard, marker selection, expand/zoom/reset, report navigation through the report bar, and
+the pinned follow-up box with the keyboard open. Desktop browser emulation is useful but does not replace Android Chrome and iPhone Safari checks, especially for pinch
+gestures, safe areas, and keyboard behavior.
 
 ### Testing over cellular with ngrok
 
-Use `ngrok.yml.example` as the template for a private `ngrok.local.yml` (the local file is excluded from Git and Docker build contexts). Replace the authtoken with your ngrok dashboard authtoken and replace the entire password placeholder with a long, unique password. The browser username is `mobile`. Do not put model-provider credentials in this file. If you need a particular endpoint URL, uncomment `url` and use the exact HTTPS dev domain assigned in your ngrok dashboard.
+Use `ngrok.yml.example` as the template for a private `ngrok.local.yml` (the local file is excluded from Git and Docker build contexts). Replace the authtoken with your ngrok
+dashboard authtoken and replace the entire password placeholder with a long, unique password. The browser username is `mobile`. Do not put model-provider credentials in this
+file. If you need a particular endpoint URL, uncomment `url` and use the exact HTTPS dev domain assigned in your ngrok dashboard.
 
 From the repository root, build the frontend and start the API:
 
@@ -224,4 +232,7 @@ ngrok config check --config .\ngrok.local.yml
 ngrok start sports-analyst --config .\ngrok.local.yml
 ```
 
-Open the HTTPS forwarding address on your phone over cellular and authenticate as `mobile` with your chosen password. Both the frontend and `/api` use this single protected endpoint; Vite is not needed. Keep the API and tunnel running while testing; Ctrl+C stops the tunnel. Anyone with the browser credentials has access to the local app's data and operations, including model-backed requests, so do not share them. ngrok transports your requests through its service; use test data where possible. Do not commit the local configuration or copy it into deployment/installer artifacts.
+Open the HTTPS forwarding address on your phone over cellular and authenticate as `mobile` with your chosen password. Both the frontend and `/api` use this single protected
+endpoint; Vite is not needed. Keep the API and tunnel running while testing; Ctrl+C stops the tunnel. Anyone with the browser credentials has access to the local app's data
+and operations, including model-backed requests, so do not share them. ngrok transports your requests through its service; use test data where possible. Do not commit the
+local configuration or copy it into deployment/installer artifacts.

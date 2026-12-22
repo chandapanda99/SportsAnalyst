@@ -1,6 +1,7 @@
 # Data preparation, availability and diagnostics
 
-NFL, NBA, college basketball, soccer and college-football investigations check their selected data scope before analysis and prepare missing dependencies in the investigation worker.
+NFL, NBA, college basketball, soccer and college-football investigations check their selected data scope before analysis and prepare missing dependencies in the investigation
+worker.
 Progress remains attached to the investigation; a separate manual sync is no longer required when a valid subject and preparable periods can be selected.
 The UI distinguishes **locally available** seasons from **preparable** source seasons. A preparable metric is not a promise that both windows contain usable values:
 the deterministic analysis still verifies attribution, required fields and qualifying samples. Player selection requires a discoverable identity; this flow does not
@@ -16,15 +17,15 @@ Every sport splits its packages into two tiers, declared once in `datasets/tiers
   downloads for the whole league, so league and conference ranks work in every analysis. It is never stored per team.
 - **Game detail** (play-by-play, lineups, participation, match details, shots) follows its source:
 
-| Sport | League data | Game detail | Strategy |
-|---|---|---|---|
-| NFL | schedules, player stats, rosters, injuries, snaps, NGS/PFR, references | play-by-play, participation, FTN charting | `season_file`: one whole-league file per season |
-| NBA | schedules, team/player box scores, season stats, standings, rosters, crosswalks | play-by-play, shots, lineups | `season_file` |
-| College basketball | schedules, box scores, standings, conferences, ratings, rosters | play-by-play, shots, lineups, possessions | `on_demand`: fetched when an analysis needs it |
-| Soccer | fixtures and results for every club (`play_by_play`) | team stats, lineups, key events, xG, match analytics | `per_team`: match details one request each |
-| College football | national `league_schedules`, `league_team_boxscores`, `league_player_boxscores`, `league_conferences` | ESPN game packages (`schedules`, `team_stats`, `player_stats`, `rosters`, `scoring_events`, plays) | `per_team` |
+|       Sport        | League data                                                                                           | Game detail                                                                                        | Strategy                                        |
+|:------------------:|-------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|-------------------------------------------------|
+|        NFL         | schedules, player stats, rosters, injuries, snaps, NGS/PFR, references                                | play-by-play, participation, FTN charting                                                          | `season_file`: one whole-league file per season |
+|        NBA         | schedules, team/player box scores, season stats, standings, rosters, crosswalks                       | play-by-play, shots, lineups                                                                       | `season_file`                                   |
+| College basketball | schedules, box scores, standings, conferences, ratings, rosters                                       | play-by-play, shots, lineups, possessions                                                          | `on_demand`: fetched when an analysis needs it  |
+|       Soccer       | fixtures and results for every club (`play_by_play`)                                                  | team stats, lineups, key events, xG, match analytics                                               | `per_team`: match details one request each      |
+|  College football  | national `league_schedules`, `league_team_boxscores`, `league_player_boxscores`, `league_conferences` | ESPN game packages (`schedules`, `team_stats`, `player_stats`, `rosters`, `scoring_events`, plays) | `per_team`                                      |
 
-Analyses download whatever they are missing when they run in every sport. The Data library's **Pre-fetch** panel is
+Analyses download whatever they are missing when they run in every sport. The Data library's **Download ahead** panel is
 optional: it offers a team or conference choice only for `per_team` sports, and then only for game detail. NFL and NBA
 team-only snapshots are no longer created; a whole-league season file that an earlier team download cached is adopted
 instead of downloaded again. College football ranks points, yards, conversions and turnovers among FBS teams and within
@@ -36,7 +37,8 @@ Successful historical snapshots are reused; incomplete acquisition is retried. A
 then refreshes needed packages. Explicit sync retains its existing current-season refresh behavior. Preparation leases coalesce desktop workers on shared local storage
 and cloud replicas when durable conditional-write persistence is configured. Without durable persistence, cloud caches/coordination remain instance-local.
 
-Soccer team investigations read competition-wide fixtures (league data) and prepare **team/competition/season partitions** for match details, fetching summaries only for that team's fixtures, including its opponents.
+Soccer team investigations read competition-wide fixtures (league data) and prepare **team/competition/season partitions** for match details, fetching summaries only for that
+team's fixtures, including its opponents.
 An existing complete competition snapshot can be projected locally without source downloads or overwriting that snapshot; original acquisition time and provenance
 are preserved. Fixtures still use the provider's competition schedule discovery; this is scoped match-detail acquisition, not a claim of team-filtered network
 scoreboard downloads. Successful raw summaries are shared locally and, when configured, durably across preparations. Simultaneous current-season summary refreshes
@@ -164,14 +166,14 @@ contain or redistribute sports datasets.
 
 ### NFL packages
 
-|        Category         | Packages                                                                               | Used for                                                                                                                     |
-|:-----------------------:|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------|
-|        Required         | `play_by_play`                                                                         | Core metrics, trends, splits, outliers, benchmarks, representative plays, and schematics                                     |
+|        Category         |                                        Packages                                        | Used for                                                                                                                     |
+|:-----------------------:|:--------------------------------------------------------------------------------------:|------------------------------------------------------------------------------------------------------------------------------|
+|        Required         |                                     `play_by_play`                                     | Core metrics, trends, splits, outliers, benchmarks, representative plays, and schematics                                     |
 | Team and player context | `player_stats`, `rosters`, `weekly_rosters`, `injuries`, `snap_counts`, `depth_charts` | Usage, availability, roster composition, and continuity                                                                      |
-|      Play context       | `participation`, `ftn_charting`, `schedules`                                           | Recorded participants, personnel, pressure, routes, coverage, motion, play action, RPO, screens, opponents, and game context |
-|     Next Gen Stats      | `nextgen_passing`, `nextgen_receiving`, `nextgen_rushing`                              | Passing, receiving, and rushing context published through nflverse                                                           |
-| PFR advanced statistics | `pfr_passing`, `pfr_rushing`, `pfr_receiving`, `pfr_defense`                           | Weekly advanced player and defensive context                                                                                 |
-|    Shared references    | `players`, `teams`                                                                     | Cross-source identity resolution and canonical team metadata                                                                 |
+|      Play context       |                      `participation`, `ftn_charting`, `schedules`                      | Recorded participants, personnel, pressure, routes, coverage, motion, play action, RPO, screens, opponents, and game context |
+|     Next Gen Stats      |               `nextgen_passing`, `nextgen_receiving`, `nextgen_rushing`                | Passing, receiving, and rushing context published through nflverse                                                           |
+| PFR advanced statistics |              `pfr_passing`, `pfr_rushing`, `pfr_receiving`, `pfr_defense`              | Weekly advanced player and defensive context                                                                                 |
+|    Shared references    |                                   `players`, `teams`                                   | Cross-source identity resolution and canonical team metadata                                                                 |
 
 Package availability varies by season. The UI displays each package's first supported season, disables invalid combinations, and reports local coverage for the selected years.
 Shared `players` and `teams` references are stored once rather than once per season.
@@ -198,14 +200,14 @@ Men's (`mbb`) and women's (`wbb`) college basketball use the same package names.
 Division I games. Seasons are stored by ending year, so `2026` is displayed as `2025–26`. Men's seasons begin in 2003. Women's begin in 2016,
 because earlier women's seasons were played in halves under different foul rules.
 
-| Category | Packages | First season | Used for |
-|---|---|---|---|
-| Essentials (default) | `schedules`, `team_boxscores`, `player_boxscores`, `standings`, `conferences` | Start of coverage | Metrics, trends, segments, national and conference ranks, résumé and tournament results |
-| Game detail | `play_by_play`, `shots`, `game_rosters` | Start of coverage | Play evidence, shot locations, bonus and foul-trouble measures |
-| Lineups | `lineups`, `possessions` | 2010 (women's 2016) | Lineup ratings, plus/minus and on-court defense, from NCAA play-by-play |
-| Ratings and value | `ratings`, `player_value` | 2006 (women's 2016) | SportsDataverse adjusted ratings and box plus/minus |
-| Season statistics | `team_season_stats`, `player_season_stats` | Start of coverage | ESPN's published season figures |
-| Rosters | `rosters` | 2025 | Class and height |
+|       Category       |                                   Packages                                    |    First season     | Used for                                                                                |
+|:--------------------:|:-----------------------------------------------------------------------------:|:-------------------:|-----------------------------------------------------------------------------------------|
+| Essentials (default) | `schedules`, `team_boxscores`, `player_boxscores`, `standings`, `conferences` |  Start of coverage  | Metrics, trends, segments, national and conference ranks, résumé and tournament results |
+|     Game detail      |                    `play_by_play`, `shots`, `game_rosters`                    |  Start of coverage  | Play evidence, shot locations, bonus and foul-trouble measures                          |
+|       Lineups        |                           `lineups`, `possessions`                            | 2010 (women's 2016) | Lineup ratings, plus/minus and on-court defense, from NCAA play-by-play                 |
+|  Ratings and value   |                           `ratings`, `player_value`                           | 2006 (women's 2016) | SportsDataverse adjusted ratings and box plus/minus                                     |
+|  Season statistics   |                  `team_season_stats`, `player_season_stats`                   |  Start of coverage  | ESPN's published season figures                                                         |
+|       Rosters        |                                   `rosters`                                   |        2025         | Class and height                                                                        |
 
 A season of men's play-by-play is about 100 MB, so game detail is fetched only when an analysis needs it. Opening one game's evidence can
 fetch that game alone when the season file is not downloaded. Coverage inside a season varies: the earliest releases hold few games, and

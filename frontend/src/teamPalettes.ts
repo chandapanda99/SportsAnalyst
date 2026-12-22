@@ -511,7 +511,8 @@ export function applyTeamChartPalette(specification: Record<string, unknown>, te
         }
     };
     const {shape: _shape, ...haloSeriesEncoding} = seriesEncoding;
-    const haloEncoding = {...haloSeriesEncoding, color: {value: CHART_OUTLINE_COLOR}};
+    // The outline has one colour, so it needs the series field here to stay split like the lines it sits behind.
+    const haloEncoding = {...haloSeriesEncoding, color: {value: CHART_OUTLINE_COLOR}, detail: {field: color.field, type: 'nominal'}};
     const layerContainer: Record<string, unknown> = {...common};
     delete layerContainer.mark;
     delete layerContainer.encoding;

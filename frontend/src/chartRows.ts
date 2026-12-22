@@ -17,9 +17,9 @@ export function chartGuidance(spec: Record<string, unknown>): string {
   if (meta?.chartKind !== 'metric-rows') return '';
   if (meta.description) return meta.description;
   const kind = chartComparisonKind(spec);
-  return `Each metric has its own vertical scale. ${kind === 'season-trend' ? 'Seasons run left to right.'
+  return `Each metric has its own scale, so compare points within a metric, not between metrics. ${kind === 'season-trend' ? 'Seasons run left to right.'
     : kind === 'subject-trend' ? 'Seasons run left to right, with one line for each side.'
-    : kind === 'subject-comparison' ? 'The two subjects sit side by side.' : 'Compare the selected periods left to right.'} Values are labelled directly; hover or open exact values for details.`;
+    : kind === 'subject-comparison' ? 'The two sides are next to each other.' : 'The earlier period is on the left.'}`;
 }
 
 export function comparisonRows(spec: Record<string, unknown>) {

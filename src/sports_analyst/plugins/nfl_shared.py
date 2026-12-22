@@ -174,19 +174,30 @@ DEFAULT_SPLITS_BY_DOMAIN = {
     "defense": ["down", "field_zone", "score_state", "personnel", "man_zone", "pass_rush", "box_count", "defensive_personnel"],
 }
 
+def with_definition(description: str) -> str:
+    """Explain the model terms a metric description relies on, for the info bubble and the About panel."""
+    if "EPA" in description:
+        return description + " EPA (expected points added) is how much a play changed the points the offense could expect to score."
+    if "xpected points" in description:
+        return description + " Expected points are what the offense could expect to score from that down, distance and field position."
+    if "over expectation" in description:
+        return "Completion rate compared with what a model expects for throws of the same difficulty, in percentage points."
+    return description
+
+
 METRIC_METADATA = {
-    "epa_per_dropback": ("Efficiency", "Expected points added per qualifying quarterback dropback.", {"epa"}),
+    "epa_per_dropback": ("Efficiency", "Expected points added per quarterback dropback.", {"epa"}),
     "success_rate": ("Efficiency", "Share of dropbacks with positive EPA.", {"success"}),
-    "cpoe": ("Passing", "Completion percentage over expectation on qualifying attempts.", {"cpoe"}),
+    "cpoe": ("Passing", "Completion percentage over expectation.", {"cpoe"}),
     "explosive_pass_rate": ("Passing", "Share of dropbacks gaining at least 20 yards.", {"yards_gained"}),
-    "yards_per_play": ("Efficiency", "Average yards gained per qualifying dropback.", {"yards_gained"}),
-    "sack_rate": ("Negative outcomes", "Share of qualifying dropbacks ending in a sack.", {"sack"}),
-    "interception_rate": ("Negative outcomes", "Share of qualifying dropbacks ending in an interception.", {"interception"}),
+    "yards_per_play": ("Efficiency", "Average yards gained per dropback.", {"yards_gained"}),
+    "sack_rate": ("Negative outcomes", "Share of dropbacks ending in a sack.", {"sack"}),
+    "interception_rate": ("Negative outcomes", "Share of dropbacks ending in an interception.", {"interception"}),
     "air_yards": ("Passing", "Average intended air yards per pass attempt.", {"air_yards"}),
     "yards_after_catch": ("Passing", "Average yards after catch on completed passes.", {"yards_after_catch"}),
-    "epa_per_rush": ("Rushing Efficiency", "Expected points added per qualifying rushing attempt.", {"epa", "rush_attempt"}),
+    "epa_per_rush": ("Rushing Efficiency", "Expected points added per rushing attempt.", {"epa", "rush_attempt"}),
     "rush_success_rate": ("Rushing Efficiency", "Share of rushing attempts with positive EPA.", {"success", "rush_attempt"}),
-    "yards_per_rush": ("Rushing Production", "Average yards gained per qualifying rushing attempt.", {"yards_gained", "rush_attempt"}),
+    "yards_per_rush": ("Rushing Production", "Average yards gained per rushing attempt.", {"yards_gained", "rush_attempt"}),
     "explosive_run_rate": ("Rushing Production", "Share of rushing attempts gaining at least 10 yards.", {"yards_gained", "rush_attempt"}),
     "stuff_rate": (
         "Rushing Outcomes",
@@ -200,22 +211,22 @@ METRIC_METADATA = {
     ),
     "epa_per_play": (
         "Overall Efficiency",
-        "Expected points added per qualifying offensive play.",
+        "Expected points added per offensive play.",
         {"epa", "qb_dropback", "rush_attempt"},
     ),
     "overall_success_rate": (
         "Overall Efficiency",
-        "Share of qualifying offensive plays with positive EPA.",
+        "Share of offensive plays with positive EPA.",
         {"success", "qb_dropback", "rush_attempt"},
     ),
     "overall_yards_per_play": (
         "Overall Production",
-        "Average yards gained per qualifying offensive play.",
+        "Average yards gained per offensive play.",
         {"yards_gained", "qb_dropback", "rush_attempt"},
     ),
     "turnover_rate": (
         "Overall Outcomes",
-        "Share of qualifying offensive plays ending in an interception or lost fumble.",
+        "Share of offensive plays ending in an interception or lost fumble.",
         {"interception", "qb_dropback", "rush_attempt"},
     ),
     "epa_per_play_allowed": (

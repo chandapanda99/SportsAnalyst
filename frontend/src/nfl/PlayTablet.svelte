@@ -1,4 +1,7 @@
 <script lang="ts">
+    import HelpTip from '../HelpTip.svelte';
+    import {FOOTBALL, FOOTBALL_SOURCES} from '../glossary';
+    import {hint} from '../hint';
     import {gameLabel} from '../reportText';
     import type {Evidence} from '../types';
     import FootballSchematic from '../football/FootballSchematic.svelte';
@@ -72,7 +75,7 @@
         <span>{play.visualization?.possession_team ?? play.team}
             {play.visualization?.possession_score ?? '—'} – {play.visualization?.defensive_team ?? 'Opponent'}
             {play.visualization?.defensive_score ?? '—'}</span>
-        <b>{play.epa?.toFixed(2)} EPA</b>
+        <b>{play.epa?.toFixed(2)} <HelpTip term label="EPA" text={FOOTBALL.epa}/></b>
     </div>
     {#if !specialTeams}<div class="reconstruction-meta">
         <div><strong>{schematic.lineupMode === 'recorded' ? 'Recorded participants' : schematic.lineupMode === 'hybrid' ? 'Recorded participants · completed formation' : 'Formation-template lineup'}</strong>
@@ -82,7 +85,7 @@
     </div>
     {#if lineup.projectedCount || lineup.playedCount}<p class="lineup-note">Participation for this play is not published yet.
         Unnamed slots show {[lineup.projectedCount ? `${lineup.projectedCount} projected starters` : '', lineup.playedCount ? `${lineup.playedCount} players with snaps in this game` : ''].filter(Boolean).join(' and ')}
-        from the {play.visualization?.lineup_basis ?? 'synced roster data'}; none is confirmed on the field for this snap.</p>{/if}{/if}
+        from the {play.visualization?.lineup_basis ?? 'synced roster data'}; they may not have been on the field for this play.</p>{/if}{/if}
     <FootballSchematic play={diagramPlay} {homeTeamName} {homeTeam} {homeLogo} {homePalette} {offensePalette} {defensePalette} {endzoneTextColor} fieldLabel={`${specialTeams ? 'Special teams diagram' : 'Reconstructed play'} on ${homeTeam}'s home field`}/>
     <div class="play-details">
         <p>{play.description}</p>
@@ -97,57 +100,57 @@
         {/if}
         {#if !specialTeams}<dl>
             <div>
-                <dt>Formation <i>PBP</i></dt>
+                <dt><HelpTip term label="Formation" text={FOOTBALL.formation}/> <i use:hint={FOOTBALL_SOURCES['PBP']}>PBP</i></dt>
                 <dd>{schematic.context.formation}{play.visualization?.no_huddle ? ' · No huddle' : ''}</dd>
             </div>
             <div>
-                <dt>Personnel <i>PART</i></dt>
+                <dt><HelpTip term label="Personnel" text={FOOTBALL.personnel}/> <i use:hint={FOOTBALL_SOURCES['PART']}>PART</i></dt>
                 <dd>Offense: {schematic.context.offensivePersonnel}<br/>Defense: {schematic.context.defensivePersonnel}</dd>
             </div>
             <div>
-                <dt>Alignment <i>FTN</i></dt>
+                <dt><HelpTip term label="Alignment" text={FOOTBALL.alignment}/> <i use:hint={FOOTBALL_SOURCES['FTN']}>FTN</i></dt>
                 <dd>{describeHash(play.visualization?.starting_hash)} · {describeQbAlignment(play.visualization ?? {})}{play.visualization?.offense_backfield_count != null ? ` · ${play.visualization.offense_backfield_count} in backfield` : ''}</dd>
             </div>
             <div>
-                <dt>Box & rush <i>PART/FTN</i></dt>
+                <dt><HelpTip term label="Box & rush" text={`${FOOTBALL.box} Rushers: ${FOOTBALL.rushers.toLowerCase()} Blitzers: ${FOOTBALL.blitzers.toLowerCase()}`}/> <i use:hint={FOOTBALL_SOURCES['PART/FTN']}>PART/FTN</i></dt>
                 <dd>{schematic.context.boxCount} in box{schematic.context.boxCountRecorded ? '' : ' (estimated)'} · {schematic.context.passRusherCount} rushers{schematic.context.passRusherCountRecorded ? '' : ' (estimated)'} · {schematic.context.blitzerCount} blitzers{schematic.context.blitzerCountRecorded ? '' : ' (estimated)'}</dd>
             </div>
             <div>
-                <dt>Play design <i>PBP/FTN</i></dt>
+                <dt><HelpTip term label="Play design" text={FOOTBALL.playDesign}/> <i use:hint={FOOTBALL_SOURCES['PBP/FTN']}>PBP/FTN</i></dt>
                 <dd>{[play.visualization?.motion && 'Motion', play.visualization?.play_action && 'Play action', play.visualization?.rpo && 'RPO', play.visualization?.screen && 'Screen', play.visualization?.trick_play && 'Trick'].filter(Boolean).join(' · ') || 'No charted design tags'}</dd>
             </div>
             <div>
-                <dt>Pressure <i>PART/FTN</i></dt>
-                <dd>{recordedFlag(play.visualization?.pressure, 'Pressured', 'Clean')}{play.visualization?.time_to_throw != null ? ` · ${play.visualization.time_to_throw.toFixed(2)}s TTT` : ''}{play.visualization?.qb_out_of_pocket ? ' · Out of pocket' : ''}{play.visualization?.qb_fault_sack ? ' · QB-fault sack' : ''}</dd>
+                <dt><HelpTip term label="Pressure" text={FOOTBALL.pressure}/> <i use:hint={FOOTBALL_SOURCES['PART/FTN']}>PART/FTN</i></dt>
+                <dd>{recordedFlag(play.visualization?.pressure, 'Pressured', 'Clean')}{play.visualization?.time_to_throw != null ? ` · ${play.visualization.time_to_throw.toFixed(2)}s to throw` : ''}{play.visualization?.qb_out_of_pocket ? ' · Out of pocket' : ''}{play.visualization?.qb_fault_sack ? ' · QB-fault sack' : ''}</dd>
             </div>
             <div>
-                <dt>Coverage & read <i>PART/FTN</i></dt>
+                <dt><HelpTip term label="Coverage & read" text={FOOTBALL.coverage}/> <i use:hint={FOOTBALL_SOURCES['PART/FTN']}>PART/FTN</i></dt>
                 <dd>{schematic.context.coverage}{play.visualization?.read_thrown && play.visualization.read_thrown !== '0' ? ` · ${play.visualization.read_thrown} read` : ''}</dd>
             </div>
             <div>
-                <dt>Target context <i>PART/FTN</i></dt>
+                <dt><HelpTip term label="Target" text={FOOTBALL.target}/> <i use:hint={FOOTBALL_SOURCES['PART/FTN']}>PART/FTN</i></dt>
                 <dd>{play.visualization?.route ?? 'Route not recorded'}{play.visualization?.catchable_ball != null ? ` · ${play.visualization.catchable_ball ? 'Catchable' : 'Uncatchable'}` : ''}{play.visualization?.contested_ball ? ' · Contested' : ''}{play.visualization?.receiver_drop ? ' · Drop' : ''}{play.visualization?.throw_away ? ' · Throwaway' : ''}</dd>
             </div>
             <div>
-                <dt>Ball movement <i>PBP</i></dt>
+                <dt><HelpTip term label="Ball movement" text={FOOTBALL.movement}/> <i use:hint={FOOTBALL_SOURCES['PBP']}>PBP</i></dt>
                 <dd>{play.visualization?.pass_length ?? play.visualization?.run_gap ?? 'Not recorded'} {play.visualization?.pass_location ?? play.visualization?.run_location ?? ''}{play.visualization?.air_yards != null ? ` · ${play.visualization.air_yards} air yd` : ''}{play.visualization?.yards_after_catch != null ? ` · ${play.visualization.yards_after_catch} YAC` : ''}</dd>
             </div>
             <div>
-                <dt>Primary players <i>PBP</i></dt>
+                <dt>Primary players <i use:hint={FOOTBALL_SOURCES.PBP}>PBP</i></dt>
                 <dd>{play.visualization?.passer && play.visualization?.receiver ? `${play.visualization.passer} → ${play.visualization.receiver}` : play.visualization?.rusher ?? 'Not recorded'}</dd>
             </div>
             <div>
-                <dt>Result <i>PBP</i></dt>
+                <dt>Result <i use:hint={FOOTBALL_SOURCES.PBP}>PBP</i></dt>
                 <dd>{play.visualization?.yards_gained ?? '—'} yards{play.visualization?.first_down ? ' · First down' : ''}{play.visualization?.touchdown ? ' · TD' : ''}{play.visualization?.turnover ? ' · Turnover' : ''}{play.visualization?.penalty ? ' · Penalty' : ''}</dd>
             </div>
             <div>
-                <dt>Game impact <i>PBP</i></dt>
-                <dd>{play.epa?.toFixed(2) ?? '—'} EPA{play.visualization?.win_probability_added != null ? ` · ${(play.visualization.win_probability_added * 100).toFixed(1)} WPA` : ''}{play.visualization?.win_probability != null ? ` · ${(play.visualization.win_probability * 100).toFixed(1)}% WP` : ''}</dd>
+                <dt><HelpTip term label="Game impact" text={FOOTBALL.gameImpact}/> <i use:hint={FOOTBALL_SOURCES['PBP']}>PBP</i></dt>
+                <dd>{play.epa?.toFixed(2) ?? '—'} EPA{play.visualization?.win_probability_added != null ? ` · ${(play.visualization.win_probability_added * 100).toFixed(1)} pct pts WPA` : ''}{play.visualization?.win_probability != null ? ` · ${(play.visualization.win_probability * 100).toFixed(1)}% WP` : ''}</dd>
             </div>
         </dl>{/if}
         {#if !specialTeams && (offensePlayers.length || defensePlayers.length)}
             <div class="on-field">
-                <div class="on-field-heading"><strong>Recorded on-field personnel</strong><span>Identities are recorded; placement uses personnel, formation, box, rush, and coverage constraints</span></div>
+                <div class="on-field-heading"><strong>Recorded on-field personnel</strong><span>The names are recorded. Where each player stands in the drawing is an estimate.</span></div>
                 <div class="lineup-columns">
                     <section><h4>{play.visualization?.possession_team ?? play.team} offense</h4>
                         <div>{#each offensePlayers as player}<span><b>{player.position}</b>{player.name}</span>{/each}</div>
@@ -158,6 +161,6 @@
                 </div>
             </div>
         {/if}
-        <small>{specialTeams ? 'Special-teams diagrams separate recorded kick distance and return yards. No full formation or blocking assignments are reconstructed.' : 'The tablet uses recorded identities and football-context constraints wherever the local packages provide them. Exact player coordinates, individual rusher/blitzer assignments, and ball curves remain inferred because these sources do not provide tracking coordinates or assignment identities.'}</small>
+        <small>{specialTeams ? 'Kick distance and return yards are recorded. The full formation and blocking are not drawn.' : 'Player names come from the record where it has them. Exact positions, who rushed and the path of the ball are estimates, because the sources do not include tracking data.'}</small>
     </div>
 </FootballTablet>

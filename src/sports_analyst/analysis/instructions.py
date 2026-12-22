@@ -187,7 +187,8 @@ result; seeds are not available. Roster continuity (*_minutes_pct) splits this s
 transfers in from other Division I teams, and players new to Division I box scores (freshmen and others); use it to
 explain a year-over-year change, not as proof of player development.""",
     "soccer": """Soccer: separate results from performance, chance volume from quality, and minutes
-from appearances/starts. Use competition-aware season labels. League points and knockout advancement
+from appearances/starts. ESPN lineups list the whole squad: a player appeared only if starter is true or a
+key_events Substitution row carries their athlete_id. Use competition-aware season labels. League points and knockout advancement
 are different outcomes; respect recorded stages, extra time, aggregate ties and shootouts. Do not infer
 qualification from one match. Compare goals and xG on the same covered matches, and distinguish xG,
 non-penalty xG and xG on target. Goals minus xG is descriptive, not demonstrated finishing skill or a

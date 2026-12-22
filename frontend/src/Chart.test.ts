@@ -49,7 +49,7 @@ it('shows a compact all-season matrix instead of a single-point plot and exposes
   expect(table.textContent).toContain('Sample: 12');
   expect(screen.getAllByText('No measurement')).toHaveLength(2);
   expect(screen.queryByRole('button', {name: 'Expand chart'})).toBeNull();
-  expect(screen.queryByRole('button', {name: 'Explore comparable measurements'})).toBeNull();
+  expect(screen.queryByRole('button', {name: 'Show as a chart'})).toBeNull();
   expect(embed).not.toHaveBeenCalled();
   await page.unmount();
   const comparable = structuredClone(specification) as any;
@@ -59,9 +59,9 @@ it('shows a compact all-season matrix instead of a single-point plot and exposes
     {mark: {type: 'point'}, encoding: {x: {field: 'window'}, y: {field: 'value'}}}]}];
   render(Chart, {props: {team: '132', sport: 'soccer', specification: comparable}});
   expect(embed).not.toHaveBeenCalled();
-  await fireEvent.click(screen.getByRole('button', {name: 'Explore comparable measurements'}));
+  await fireEvent.click(screen.getByRole('button', {name: 'Show as a chart'}));
   await waitFor(() => expect(embed).toHaveBeenCalled());
-  expect(screen.getByRole('button', {name: 'Hide plot'})).toBeTruthy();
+  expect(screen.getByRole('button', {name: 'Hide chart'})).toBeTruthy();
 });
 
 it('renders named horizontal categories with season colours and readable exact values', async () => {
@@ -198,7 +198,7 @@ it('colours contribution bars by direction, wraps their labels, and captions the
   expect(offense.encoding.color.condition.test).toBe('datum["contribution"] > 0');
   render(Chart, {props: {team: 'KC', specification: spec}});
   expect(screen.getByLabelText('Bar colour key').textContent).toContain('Better for the team');
-  expect(screen.getByText(/Contribution to EPA\/play allowed change\. Bars left of zero lowered it/)).toBeTruthy();
+  expect(screen.getByText(/Contribution to EPA\/play allowed change\. Bars to the left lowered it/)).toBeTruthy();
 });
 
 it('places trend endpoint labels on the side the line does not cross', () => {

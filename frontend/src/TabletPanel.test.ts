@@ -67,13 +67,13 @@ it('ignores stale tablet imports, supports retry, and cancels mounting after clo
   await waitFor(() => expect(loading).toHaveBeenCalledTimes(1));
   await view.rerender({play: {...play, evidence_id: 'soccer-new', visualization: {sport: 'soccer'}}, investigationId: 'report', onclose});
   expect((await screen.findByRole('alert')).textContent).toContain('Tablet asset unavailable');
-  await fireEvent.click(screen.getByRole('button', {name: 'Retry tablet'}));
+  await fireEvent.click(screen.getByRole('button', {name: 'Try again'}));
   await screen.findByLabelText('Soccer match evidence');
   finishOld(basketball);
   await waitFor(() => expect(view.container.querySelector('.tablet.basketball')).toBeNull());
   await view.rerender({play: {...play, evidence_id: 'closed', visualization: {sport: 'soccer'}}, investigationId: 'report', onclose});
   await waitFor(() => expect(loading).toHaveBeenCalledTimes(4));
-  await fireEvent.click(screen.getByRole('button', {name: 'Close tablet'}));
+  await fireEvent.click(screen.getByRole('button', {name: 'Close'}));
   expect(onclose).toHaveBeenCalledTimes(1);
   view.unmount();
   finishClosed(soccer);

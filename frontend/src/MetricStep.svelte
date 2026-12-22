@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {describe, hint} from './hint';
   import Icon from './Icon.svelte';
   import type {AnalysisOptions, MetricExplanation, MetricOption, PlayerOption} from './types';
 
@@ -46,13 +47,13 @@
     <div><span class="eyebrow step-label"><b class="step-number">{step}</b>Focus</span>
       <h3 id="metric-heading" tabindex="-1">Choose {subjectType === 'player' ? 'player metrics' : 'what to measure'}</h3></div>
     <div class="metric-actions">
-      <button type="button" aria-expanded={customizeMetrics} on:click={() => customizeMetrics = !customizeMetrics}>Customize metrics</button>
+      <button type="button" aria-expanded={customizeMetrics} use:hint={customizeMetrics ? 'Show only the recommended and selected metrics.' : 'Show every metric for this focus, so you can add or remove them.'} on:click={() => customizeMetrics = !customizeMetrics}>Customize metrics</button>
       {#if customizeMetrics}
-        <button class="text-button" type="button" on:click={selectAllMetrics} disabled={allAvailableMetricsSelected || !availableMetrics.length}>
+        <button class="text-button" type="button" use:hint={'Select every available metric for this focus. The report gets longer.'} on:click={selectAllMetrics} disabled={allAvailableMetricsSelected || !availableMetrics.length}>
           <Icon name="clipboard-plus" size={16}/>
           {allAvailableMetricsSelected ? 'All available selected' : 'Select all metrics'}
         </button>
-        <button class="text-button" type="button" on:click={useRecommendedMetrics}>
+        <button class="text-button" type="button" use:hint={'Go back to the metrics suggested for this focus.'} on:click={useRecommendedMetrics}>
           <Icon name="sparkles" size={16}/>
           Use recommended metrics
         </button>
@@ -68,21 +69,19 @@
     {/each}
   </div>
   <p class="section-help">
-    The focus picks an area of the game; the metrics below are the numbers the report compares across your time frame.
-    {subjectType === 'player' ? 'Only metrics that apply to players are shown.' : 'Recommended metrics are already selected; Customize metrics shows the rest.'}
-    Use About to see how each one is calculated.</p>
+    The focus is an area of the game. The metrics below are the numbers the report compares; the recommended ones are already selected.</p>
   <div class="metric-groups">
     {#each [...new Set(domainMetrics.filter(metric => customizeMetrics || recommendedMetricIds.includes(metric.value) || selectedMetrics.includes(metric.value)).map(metric => metric.category))] as category}
       <section class="metric-group" role="group" aria-label={category}>
         <h4 class="metric-group-title">{category}</h4>
         {#each domainMetrics.filter((metric) => metric.category === category && (customizeMetrics || recommendedMetricIds.includes(metric.value) || selectedMetrics.includes(metric.value))) as metric}
-          <label class:unavailable={!availableMetricIds.has(metric.value)} title={metric.description}>
+          <label class:unavailable={!availableMetricIds.has(metric.value)}>
             <input type="checkbox" checked={selectedMetrics.includes(metric.value)} disabled={!availableMetricIds.has(metric.value)}
                    on:change={() => toggleMetric(metric.value)}/>
             <span><strong>{metric.label}</strong><small>{metric.description}</small>
-              {#if !availableMetricIds.has(metric.value)}<small>Unavailable for one or more selected periods. Check data sources or choose another metric.</small>{/if}</span>
+              {#if !availableMetricIds.has(metric.value)}<small>No data for at least one of the periods you chose.</small>{/if}</span>
           </label>
-          <button class="metric-explain" type="button" aria-label={`About ${metric.label}`} on:click={() => explainMetric(metric)}>
+          <button class="metric-explain" type="button" aria-label={`About ${metric.label}`} use:hint={'See the formula, which games or plays count, and whether higher is better.'} on:click={() => explainMetric(metric)}>
             <Icon name="info-circle" size={14}/>About</button>
         {/each}
       </section>
@@ -90,26 +89,27 @@
   </div>
   {#if metricInfoLoading || metricInfo || metricInfoError}
     <section class="metric-info" bind:this={metricInfoElement} tabindex="-1" aria-label="Metric explanation" aria-live="polite">
-      <button type="button" on:click={closeMetricInfo}>Close
+      <button type="button" use:hint={'Close this and go back to the metric list.'} on:click={closeMetricInfo}>Close
         explanation
       </button>
       {#if metricInfoLoading}<p>Loading metric explanation…</p>{:else if metricInfoError}<p role="alert">{metricInfoError}</p>{:else if metricInfo}
         <h4>{metricInfo.label}</h4>
-        <p>{metricInfo.interpretation}</p>
+        <p>{metricInfo.description}</p>
+        {#if metricInfo.interpretation !== metricInfo.description && !/^(higher|lower) is better\.$/i.test(metricInfo.interpretation)}<p>{metricInfo.interpretation}</p>{/if}
         <dl>
-          <dt>Included sample</dt>
+          <dt>What counts</dt>
           <dd>{metricInfo.qualifying_plays}</dd>
           <dt>Direction</dt>
           <dd>{metricInfo.higher_is_better == null ? 'Depends on context' : metricInfo.higher_is_better ? 'Higher is generally better' : 'Lower is generally better'}</dd>
-          <dt>Formula</dt>
-          <dd><code>{metricInfo.formula}</code></dd>
+          {#if metricInfo.formula !== metricInfo.description}<dt>Formula</dt>
+          <dd><code>{metricInfo.formula}</code></dd>{/if}
         </dl>
         {#each metricInfo.limitations ?? [] as limitation}<p>{limitation}</p>{/each}
       {/if}
     </section>
   {/if}
   {#if customizeMetrics}
-    <button class="text-button clear-metrics" type="button" on:click={() => { metricsEdited = true; selectedMetrics = []; }}>
+    <button class="text-button clear-metrics" type="button" use:hint={'Deselect every metric, then pick your own.'} on:click={() => { metricsEdited = true; selectedMetrics = []; }}>
       <Icon name="wand" size={16}/>
       Clear all metrics
     </button>
@@ -118,21 +118,20 @@
     <p class="selection-warning">Choose at least one available metric to run your analysis.</p>
   {/if}
   <details class="breakdown-details">
-    <summary>Optional breakdowns <small>Split the results by situation. Leave closed for automatic picks.</small></summary>
+    <summary>Optional breakdowns <small>Split the results by situation. Skip this and useful ones are chosen for you.</small></summary>
     {#if activeSport === 'nfl' && subjectType === 'player'}
       <div class="split-selector player-diagnostic-note">
-        <div><h4>Player context</h4>
-          <p>Player comparisons use attributed plays plus compatible synced player statistics. Team-oriented diagnostic cuts are disabled for
-            player analyses.</p></div>
+        <div><h4>Team reports only</h4>
+          <p>Breakdowns describe a whole team, so they are not available for a player report.</p></div>
       </div>
     {:else}
       <div class="split-selector">
         <div><h4>Explore situations</h4>
-          <p>Leave these empty for automatic recommendations. Select specific situations to include only those breakdowns.</p></div>
+          <p>If you select any, the report uses only those.</p></div>
         <div class="split-options">
           {#each analysisOptions?.split_dimensions ?? [] as split}
-            <label class:unavailable={!splitAvailable(split.available_seasons, requiredSeasons)} title={split.description}>
-              <input type="checkbox" checked={selectedSplits.includes(split.value)} disabled={!splitAvailable(split.available_seasons, requiredSeasons)}
+            <label class:unavailable={!splitAvailable(split.available_seasons, requiredSeasons)} use:hint={split.description}>
+              <input type="checkbox" use:describe={split.description} checked={selectedSplits.includes(split.value)} disabled={!splitAvailable(split.available_seasons, requiredSeasons)}
                      on:change={() => toggleSplit(split.value)}/>
               <span>{split.label}</span>
             </label>

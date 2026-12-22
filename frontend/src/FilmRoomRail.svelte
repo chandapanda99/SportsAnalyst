@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from './hint';
   import Icon from './Icon.svelte';
   import TeamBadge from './TeamBadge.svelte';
   import {investigationTeamLogo, rootIdFor, savedOn, threadFor} from './reportThreads';
@@ -73,15 +74,15 @@
     <div><strong>Open Sports</strong><span>Analyst</span></div>
   </div>
   <nav aria-label="Primary">
-    <button class="sidebar-action new-investigation" class:active={!active && !libraryOpen && !progressShown} on:click={startNewAnalysis}>
+    <button class="sidebar-action new-investigation" class:active={!active && !libraryOpen && !progressShown} use:hint={'Set up a new report.'} on:click={startNewAnalysis}>
       <span class="sidebar-action-icon"><Icon name="clipboard-plus" size={20}/></span>
       <span class="sidebar-action-label">New analysis</span>
     </button>
-    <button class="sidebar-action data-library-button" class:active={libraryOpen && !progressShown} type="button" on:click={openLibrary}>
+    <button class="sidebar-action data-library-button" class:active={libraryOpen && !progressShown} type="button" use:hint={'See, download or clear the data stored for this sport.'} on:click={openLibrary}>
       <span class="sidebar-action-icon"><Icon name="database" size={20}/></span>
       <span class="sidebar-action-label">Data library</span>
     </button>
-    <button class="mobile-history-toggle" type="button" aria-expanded={mobileHistoryOpen} on:click={() => mobileHistoryOpen = !mobileHistoryOpen}>Film Room
+    <button class="mobile-history-toggle" type="button" use:hint={'Show or hide your saved reports.'} aria-expanded={mobileHistoryOpen} on:click={() => mobileHistoryOpen = !mobileHistoryOpen}>Film Room
       ({rootHistory.length})
     </button>
     <div class="nav-label">
@@ -100,7 +101,7 @@
     <div class="film-room-list">
     {#if running}
       <div class="recent-report running-report">
-        <button class="recent-report-link" class:active={progressShown} aria-current={progressShown ? 'page' : undefined} on:click={openProgress}>
+        <button class="recent-report-link" class:active={progressShown} aria-current={progressShown ? 'page' : undefined} use:hint={'Open the progress page.'} on:click={openProgress}>
           <span class="recent-subject-badge" aria-hidden="true"><span class="button-spinner"></span></span>
           <div><strong class="recent-subject-name">{running.title}</strong>
             {#if running.detail}<span class="recent-question">{running.detail}</span>{/if}
@@ -112,7 +113,7 @@
     {#each showFullFilmRoom || railScrolls ? rootHistory : rootHistory.slice(0, filmRoomPreviewCount) as item}
       <div class="recent-report">
         <button class="recent-report-link" class:active={active && !progressShown ? rootIdFor(active, history) === item.run.investigation_id : false}
-                on:click={() => openInvestigation(item)}>
+                use:hint={'Open this saved report.'} on:click={() => openInvestigation(item)}>
           <TeamBadge logo={investigationTeamLogo(item)} label={investigationSubject(item, playerNamesById)}
                      initials={investigationSubjectInitials(item, playerNamesById)}/>
           <div><strong class="recent-subject-name">{investigationSubject(item, playerNamesById)}</strong>
@@ -122,7 +123,7 @@
               follow-up{threadFor(item, history).length === 2 ? '' : 's'}</small>{/if}
           </div>
         </button>
-        <button class="delete-report" type="button" aria-label={`Delete saved report: ${item.run.question}`} title="Delete saved report"
+        <button class="delete-report" type="button" aria-label={`Delete saved report: ${item.run.question}`} use:hint={'Delete this report. You are asked to confirm first.'}
                 disabled={deletingInvestigationId === item.run.investigation_id}
                 on:click={() => deleteInvestigation(item)}>
           {#if deletingInvestigationId === item.run.investigation_id}<span class="button-spinner" aria-label="Deleting investigation"></span>{:else}
@@ -133,12 +134,12 @@
     {/each}
     </div>
     {#if !railScrolls && rootHistory.length > filmRoomPreviewCount}
-      <button class="film-room-more" type="button" aria-expanded={showFullFilmRoom} on:click={() => showFullFilmRoom = !showFullFilmRoom}>
+      <button class="film-room-more" type="button" use:hint={'Show or hide older saved reports.'} aria-expanded={showFullFilmRoom} on:click={() => showFullFilmRoom = !showFullFilmRoom}>
         {showFullFilmRoom ? 'Show fewer' : `Show all ${rootHistory.length}`}
       </button>
     {/if}
   </nav>
-  <button class="runtime" type="button" data-state={modelState} aria-haspopup="dialog" aria-expanded={modelSettingsOpen}
+  <button class="runtime" type="button" use:hint={'The AI model that writes your reports. Select to change or test it.'} data-state={modelState} aria-haspopup="dialog" aria-expanded={modelSettingsOpen}
           aria-label={`AI model: ${modelTitle.replace(/…$/, '')}, ${modelDetail.replace(/…$/, '')}. ${modelState === 'unconfigured' || modelState === 'error' ? 'Set up the model connection' : 'Change model connection'}`}
           disabled={!capabilities} on:click={() => modelSettingsOpen = true}>
     <span class="runtime-icon" class:ready={modelState === 'ready'} class:error={modelState === 'error'} aria-hidden="true">
@@ -149,7 +150,7 @@
     </span>
     {#if modelState === 'unconfigured' || modelState === 'error'}<span class="runtime-action" aria-hidden="true">{modelState === 'error' ? 'Fix' : 'Set up'}</span>{/if}
   </button>
-  <button class="rail-resizer" type="button"
+  <button class="rail-resizer" type="button" use:hint={'Drag to resize this panel.'}
           aria-label={`Resize navigation panel, currently ${Math.round(railWidth)} pixels wide. Use left and right arrow keys.`}
           on:pointerdown={(event) => {
             resizingRail = true;

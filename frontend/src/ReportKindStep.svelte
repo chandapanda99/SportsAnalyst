@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {hint} from './hint';
+
   /** The step number shown on the card, such as "1". */
   export let step: string;
   export let subjectType: 'team' | 'player';
@@ -23,9 +25,9 @@
       <div class="subject-toggle" role="group" aria-label="Analysis subject">
         <span>Analyze</span>
         <button type="button" class:active={subjectType === 'team'} aria-pressed={subjectType === 'team'}
-                on:click={() => selectSubjectType('team')}>Team</button>
+                use:hint={'Report on a whole team.'} on:click={() => selectSubjectType('team')}>Team</button>
         <button type="button" class:active={subjectType === 'player'} aria-pressed={subjectType === 'player'}
-                on:click={() => selectSubjectType('player')}>Player</button>
+                use:hint={'Report on one player. Only metrics that apply to players are offered.'} on:click={() => selectSubjectType('player')}>Player</button>
       </div>
     </div>
   {/if}

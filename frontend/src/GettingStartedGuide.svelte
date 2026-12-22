@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {hint} from './hint';
+
   /** Shown on first use and from How it works; once hidden, the form starts straight away. */
   export let showGuidance: boolean;
   export let dismissGuidance: () => void;
@@ -21,9 +23,9 @@
       <div>
         <h2>See what changed. Understand why.</h2>
         <p>Fill in the {steps.length} steps below, top to bottom. The brief on the right shows what will run and what is still missing.
-          Data the analysis needs downloads when you run it. You get a direct answer, the main drivers, counterevidence, charts and example plays.</p>
+          Data the analysis needs downloads when you run it. You get a direct answer, the findings behind it, charts and example plays, including ones that point the other way.</p>
       </div>
-      <button type="button" on:click={dismissGuidance}>Hide guide</button>
+      <button type="button" use:hint={'You can open it again with How it works.'} on:click={dismissGuidance}>Hide guide</button>
     </div>
     <ol class="guide-steps">
       {#each steps as step, index}

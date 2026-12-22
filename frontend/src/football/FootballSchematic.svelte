@@ -1,4 +1,6 @@
 <script lang="ts">
+import HelpTip from '../HelpTip.svelte';
+import {FOOTBALL} from '../glossary';
 import type {Evidence} from "../types";
 import {buildPlaySchematic, FOOTBALL_FIELD_WIDTH, NFL_HASH_FROM_SIDELINE, OFFENSIVE_LINE_HALF_WIDTH, type SchematicPlayer} from "./playSchematic";
 import {colorContrastRatio} from "../teamPalettes";
@@ -162,10 +164,10 @@ function eventLabel(label: string) {return illustrative ? label+" · illustrativ
         <div class="field-legend">
             <span><i class="offense-key" style={`background:${offensePalette[0]};border-color:${offensePalette[1]}`}></i>{schematic.specialTeams ? `${play.visualization?.special_teams?.kicking_team ?? 'Unknown'} kicking team` : `${play.visualization?.possession_team ?? play.team} offense`}</span>
             <span><i class="defense-key" style={`background:${defensePalette[0]};border-color:${defensePalette[1]}`}></i>{schematic.specialTeams ? `${play.visualization?.special_teams?.receiving_team ?? 'Unknown'} receiving team` : play.visualization?.defensive_team ?? 'Defense'}</span>
-            {#if showPlayers && !schematic.specialTeams}<span><i class="box-key"></i>Reconstructed box</span>{/if}
+            {#if showPlayers && !schematic.specialTeams}<span><i class="box-key"></i><HelpTip term label="Estimated box" text={FOOTBALL.box}/></span>{/if}
             {#if showMovement && schematic.paths.length}<span><i class="flight-key"></i>{schematic.specialTeams ? 'Illustrative kick / return movement' : movementLabel || (illustrative ? "Illustrative movement (net yards)" : "Ball flight")}</span>{/if}
-            {#if showPlayers && schematic.players.some(player => player.rushRole === 'rusher')}<span><i class="rush-key"></i>Inferred rusher</span>{/if}
-            {#if showPlayers && schematic.players.some(player => player.rushRole === 'blitzer')}<span><i class="blitz-key"></i>Inferred blitzer</span>{/if}
+            {#if showPlayers && schematic.players.some(player => player.rushRole === 'rusher')}<span><i class="rush-key"></i><HelpTip term label="Estimated rusher" text={FOOTBALL.rushers}/></span>{/if}
+            {#if showPlayers && schematic.players.some(player => player.rushRole === 'blitzer')}<span><i class="blitz-key"></i><HelpTip term label="Estimated blitzer" text={FOOTBALL.blitzers}/></span>{/if}
             {#if showMovement && schematic.paths.some(path => path.kind === 'after-catch')}<span><i class="yac-key"></i>After catch</span>{/if}
             {#if showMovement && schematic.paths.some(path => path.kind === 'return')}<span><i class="return-key"></i>{schematic.specialTeams ? 'Kick return' : 'Turnover return'}</span>{/if}
         </div>

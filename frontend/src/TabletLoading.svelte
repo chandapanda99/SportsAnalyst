@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from './hint';
   import {isBasketball} from './basketball';
   export let sport = 'nfl';
   export let message = 'Rendering Tablet…';
@@ -40,7 +41,7 @@
       </g>
     </svg>
     <label>Interactive preview · drag the ball
-      <input type="range" min="0" max="100" bind:value={position} aria-label="Move preview ball"/>
+      <input type="range" use:hint={'Something to play with while this loads. It changes nothing in the report.'} min="0" max="100" bind:value={position} aria-label="Move preview ball"/>
     </label>
     <small>Preview only · does not change the play</small>
   </div>

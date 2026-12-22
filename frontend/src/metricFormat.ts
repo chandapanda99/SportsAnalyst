@@ -4,6 +4,12 @@ type Scope = Investigation['run']['scope'];
 type Measure = Pick<Evidence, 'metric' | 'unit' | 'value' | 'baseline_value' | 'comparison_value'>;
 export type MetricColumn = {label: string; value: number | undefined; sample?: number};
 
+/** A recorded field name as a label: "player_in" reads "Player in". */
+export function fieldLabel(field: string) {
+  const words = field.replaceAll('_', ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 // Rates that are not shares of 100, so they must not read as percentages.
 const NON_SHARE_RATES = new Set(['usage_proxy']);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);

@@ -32,10 +32,10 @@ it('opens recorded shots, team counters, native player statistics and formation 
   await fireEvent.change(screen.getByLabelText('Recorded shot'), {target: {value: '1'}});
   expect(view.container.querySelector('dl')?.textContent).toContain('xGOT—');
   await fireEvent.click(screen.getByRole('button', {name: 'Team statistics'}));
-  expect(screen.getByRole('region', {name: 'Recorded team statistics'}).textContent).toContain('accurate passes90');
+  expect(screen.getByRole('region', {name: 'Recorded team statistics'}).textContent).toContain('Accurate passes90');
   await fireEvent.click(screen.getByRole('button', {name: 'Player statistics'}));
-  expect(screen.getByText('interceptions')).toBeTruthy();
-  expect(screen.getByText(/Recorded player-match values/)).toBeTruthy();
+  expect(screen.getByText('Interceptions')).toBeTruthy();
+  expect(screen.getByText(/Ratings and physical numbers use the source's own definitions/)).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', {name: 'Match context'}));
   expect(screen.getByText(/Formation: 4-3-3/)).toBeTruthy();
 });

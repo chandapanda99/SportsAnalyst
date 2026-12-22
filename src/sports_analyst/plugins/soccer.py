@@ -50,38 +50,52 @@ class SoccerAnalysisResult:
 
 # label, source dataset, subject, domain, unit, explanation
 METRICS = {
-    "points_per_match": ("Points per match", "play_by_play", "team", "results", "points", "Three for a win and one for a draw, divided by completed matches."),
+    "points_per_match": ("Points per match", "play_by_play", "team", "results", "points", "Average league points: three for a win, one for a draw."),
     "win_rate": ("Win rate", "play_by_play", "team", "results", "rate", "Share of completed matches won."),
     "draw_rate": ("Draw rate", "play_by_play", "team", "results", "rate", "Share of completed matches drawn."),
     "loss_rate": ("Loss rate", "play_by_play", "team", "results", "rate", "Share of completed matches lost."),
     "goals_for_per_match": ("Goals for per match", "play_by_play", "team", "results", "goals", "Goals scored per completed match."),
     "goals_against_per_match": ("Goals against per match", "play_by_play", "team", "defense", "goals", "Goals conceded per completed match."),
-    "shots_per_match": ("Shots per match", "team_stats", "team", "attack", "shots", "Recorded team shots divided by matches with shot statistics."),
-    "shots_on_target_per_match": ("Shots on target per match", "team_stats", "team", "attack", "shots", "Recorded shots on target divided by matches with that statistic."),
-    "possession_pct": ("Possession", "team_stats", "team", "control", "percentage", "Mean recorded match possession percentage."),
-    "xg_per_match": ("Expected goals per match", "expected_goals", "team", "attack", "goals", "Mean recorded ESPN xG across covered matches."),
-    "xga_per_match": ("Expected goals against per match", "expected_goals", "team", "defense", "goals", "Mean recorded ESPN xG conceded across covered matches."),
-    "xg_difference_per_match": ("Expected goal difference per match", "expected_goals", "team", "results", "goals", "Mean xG minus xG conceded in matches recording both values."),
-    "non_penalty_xg_per_match": ("Non-penalty xG per match", "expected_goals", "team", "attack", "goals", "Mean recorded ESPN xG excluding penalties."),
-    "goals_minus_xg_per_match": ("Goals minus xG per match", "expected_goals", "team", "attack", "goals", "Mean goals scored minus recorded xG in the same covered matches."),
-    "appearances": ("Appearances", "lineups", "player", "usage", "matches", "Matches with a recorded lineup entry for this player."),
-    "starts": ("Starts", "lineups", "player", "usage", "matches", "Recorded starting lineup selections."),
-    "goals": ("Goals", "key_events", "player", "scoring", "goals", "Scoring events attributed to this player in ESPN key events."),
-    "assists": ("Assists", "lineups", "player", "scoring", "assists", "Assists recorded in the selected player's ESPN game log."),
-    "cards": ("Cards", "key_events", "player", "discipline", "cards", "Yellow and red card events attributed to this player."),
-    "expected_goals": ("Expected goals", "player_expected_goals", "player", "scoring", "goals", "Recorded ESPN player match xG summed over covered appearances; fetched when selected."),
-    "non_penalty_expected_goals": ("Non-penalty expected goals", "player_expected_goals", "player", "scoring", "goals", "Recorded player xG excluding penalties, summed over covered appearances."),
-    "goals_minus_xg": ("Goals minus xG", "player_expected_goals", "player", "scoring", "goals", "Recorded player goals minus xG across the same covered appearances."),
+    "shots_per_match": ("Shots per match", "team_stats", "team", "attack", "shots", "Average shots per match."),
+    "shots_on_target_per_match": ("Shots on target per match", "team_stats", "team", "attack", "shots", "Average shots on target per match."),
+    "possession_pct": ("Possession", "team_stats", "team", "control", "percentage", "Average share of possession in each match."),
+    "xg_per_match": ("Expected goals per match", "expected_goals", "team", "attack", "goals", "Expected goals (xG) rate each shot by how often shots like it are scored. This is the team's average per match."),
+    "xga_per_match": ("Expected goals against per match", "expected_goals", "team", "defense", "goals", "Expected goals (xG) rate each shot by how often shots like it are scored. This is the average allowed to opponents per match."),
+    "xg_difference_per_match": ("Expected goal difference per match", "expected_goals", "team", "results", "goals", "Expected goals created minus expected goals allowed, per match."),
+    "non_penalty_xg_per_match": ("Non-penalty xG per match", "expected_goals", "team", "attack", "goals", "Average expected goals per match, leaving out penalties."),
+    "goals_minus_xg_per_match": ("Goals minus xG per match", "expected_goals", "team", "attack", "goals", "Goals scored minus expected goals, per match. Above zero means the team scored more than its chances suggest."),
+    "appearances": ("Appearances", "lineups", "player", "usage", "matches", "Matches the player started or came on in as a substitute. Matches spent entirely on the bench do not count."),
+    "starts": ("Starts", "lineups", "player", "usage", "matches", "Matches the player started."),
+    "goals": ("Goals", "key_events", "player", "scoring", "goals", "Goals the player scored."),
+    "assists": ("Assists", "lineups", "player", "scoring", "assists", "Assists credited to the player."),
+    "cards": ("Cards", "key_events", "player", "discipline", "cards", "Yellow and red cards shown to the player."),
+    "expected_goals": ("Expected goals", "player_expected_goals", "player", "scoring", "goals", "Expected goals (xG) rate each shot by how often shots like it are scored. This is the player's total."),
+    "non_penalty_expected_goals": ("Non-penalty expected goals", "player_expected_goals", "player", "scoring", "goals", "The player's total expected goals, leaving out penalties."),
+    "goals_minus_xg": ("Goals minus xG", "player_expected_goals", "player", "scoring", "goals", "Goals minus expected goals. Above zero means the player scored more than their chances suggest."),
+}
+PROVIDER_NAMES = {"match_analytics": "FotMob", "asa_analytics": "American Soccer Analysis", "understat_team_matches": "Understat"}
+SPECIAL_DESCRIPTIONS = {
+    "expected_goals": "Expected goals (xG) per match: how many goals an average team would score from the same shots.",
+    "expected_goals_on_target": "Expected goals on target per match: like xG, but also counting where each shot was heading.",
+    "expected_assists": "Expected assists per match: how likely the team's passes were to become assists.",
+    "non_penalty_xg": "Expected goals (xG) per match, leaving out penalties.",
+    "asa_team_xgoals": "Expected goals (xG) per match, from the source's team model.",
+    "asa_player_xgoals": "Expected goals (xG) per match, adding up the source's player shot values.",
+    "asa_expected_points": "Expected points per match: league points an average team would earn from the same chances.",
+    "expected_points": "Expected points per match: league points an average team would earn from the same chances.",
+    "ppda": "Passes the opponent makes for each defensive action. A lower number means more intense pressing.",
+    "deep_completions": "Average passes completed close to the opponent's goal per match.",
 }
 for name, (label, source, domain, field, denominator, unit) in MATCH_METRICS.items():
     METRICS[name] = (label, source, "team", domain, unit,
-        (f"Sum of recorded {field} divided by compatible {denominator}; paired match coverage only." if denominator
-         else f"Recorded {field} divided by matches containing that statistic.")
-        + (f" {source} source; kept separate from ESPN measurements."
-           if source in {"match_analytics", "asa_analytics", "understat_team_matches"} else " ESPN source."))
+        (f"{field.replace('_', ' ').capitalize()} divided by {denominator.replace('_', ' ')}." if denominator
+         else SPECIAL_DESCRIPTIONS.get(field) or f"Average {label.split(' per ')[0].lower()} per match.")
+        + (f" From {PROVIDER_NAMES[source]}, so it can differ from ESPN." if source in PROVIDER_NAMES else ""))
 for name, (label, domain, field) in EVENT_METRICS.items():
     METRICS[name] = (label, "open_events", "team", domain, "goals" if field == "xg" else "model units",
-        "Sum of recorded/model-compatible event values divided by covered matches. Open-data sample only; not entire fixture coverage.")
+        ("Average expected goals (xG) per match, adding up every recorded shot." if field == "xg"
+         else "Average expected threat (xT) per match: how much passes and carries raised the chance of scoring.")
+        + " Covers only the matches in StatsBomb's open data.")
 SEASON_METRICS = {}
 for subject_type in ("team", "player"):
     for field in SEASON_STAT_FIELDS:
@@ -93,7 +107,7 @@ for subject_type in ("team", "player"):
             "defense" if field in {"tackles", "interceptions"} else "control" if "passes" in field else "attack")
         METRICS[name] = (f"Published season {field.replace('_', ' ')}", "season_statistics", subject_type, domain,
                          "minutes" if field == "minutes" else "goals" if "goals" in field else "count",
-                         "Recorded ESPN season totals, fetched for the selected subject. Full-season comparisons only; never substitutes for match-level values.")
+                         f"{field.replace('_', ' ').capitalize()} over the whole season, as published by ESPN. Works only when comparing full seasons.")
 
 DOMAIN_DESCRIPTIONS = {
     "results": "Points, wins and goals per match.",
@@ -171,6 +185,29 @@ for _metric in METRICS:
         HIGHER_IS_BETTER[_metric] = _direction
 
 
+def _appearances(games: set[str], lineups: pl.DataFrame, events: pl.DataFrame, subject_id: str) -> tuple[float | None, int]:
+    """Count matches started or entered as a substitute, and the squad matches where that can be told.
+
+    A lineup lists the whole squad. ESPN's substitution event names the incoming player as its athlete, so a listed
+    non-starter played only if they have one. Without any recorded substitutions a match cannot settle that, and is left out.
+    """
+    if lineups.is_empty() or not {"game_id", "athlete_id", "starter"} <= set(lineups.columns):
+        return None, 0
+    substitutions: dict[str, set[str]] = {}
+    if {"game_id", "athlete_id", "type"} <= set(events.columns):
+        for item in events.select("game_id", "athlete_id", "type").iter_rows(named=True):
+            if "substitution" in str(item["type"] or "").lower():
+                substitutions.setdefault(str(item["game_id"]), set()).add(str(item["athlete_id"]))
+    squad: dict[str, bool] = {}
+    for item in lineups.filter(pl.col("athlete_id").cast(pl.String) == subject_id).iter_rows(named=True):
+        game_id = str(item["game_id"])
+        if game_id in games:
+            squad[game_id] = squad.get(game_id, False) or item["starter"] is True
+    played = {game_id for game_id, started in squad.items() if started or subject_id in substitutions.get(game_id, set())}
+    settled = played | (squad.keys() & substitutions.keys())
+    return (float(len(played)), len(settled)) if settled else (None, 0)
+
+
 class SoccerPlugin:
     sport_id = "soccer"
     display_name = "Soccer"
@@ -227,7 +264,11 @@ class SoccerPlugin:
                 field = MATCH_METRICS[name][3]
                 return sorted({m.season for m in selected if m.dataset == source and m.season in available
                                and (m.coverage.get(f"{field}_rows", 0) > 0 or (source == "team_stats" and field in m.columns))})
-            return sorted({m.season for m in selected if m.dataset == source and m.season in available})
+            seasons = {m.season for m in selected if m.dataset == source and m.season in available}
+            if name == "appearances":
+                # Substitutions, recorded with the match events, show who came off the bench.
+                seasons &= {m.season for m in selected if m.dataset == "key_events"}
+            return sorted(seasons)
 
         return AnalysisOptions(
             data_setup={"label": f"{SOCCER_COMPETITIONS[competition][0]} match data",
@@ -306,16 +347,17 @@ class SoccerPlugin:
             raise ValueError(f"Unsupported soccer metric: {metric}")
         label, source, _subject, domain, _unit, description = METRICS[metric]
         return MetricDefinition(value=metric, label=label, category=domain.title(), description=description,
-                                formula=description, qualifying_plays=f"Completed matches with {source} coverage.",
-                                interpretation="Compare both windows and their sample sizes.",
+                                formula=description, qualifying_plays="Completed matches with this statistic recorded.",
+                                interpretation={True: "Higher is better.", False: "Lower is better."}.get(
+                                    HIGHER_IS_BETTER.get(metric), "Neither higher nor lower is better on its own."),
                                 higher_is_better=HIGHER_IS_BETTER.get(metric),
-                                limitations=["ESPN match sections may be absent or incomplete for some competitions and seasons."]
-                                + (["xG measures chance quality before shot outcome; xG on target is a different statistic.",
-                                    "Missing xG is excluded rather than counted as zero. Compare the reported covered-match samples.",
-                                    "Goals minus xG is descriptive; it does not establish a stable finishing skill or forecast future goals."]
+                                limitations=["Some competitions and seasons have missing or incomplete match data."]
+                                + (["xG rates each chance before the shot is taken; it says nothing about where the shot went.",
+                                    "Matches without xG are left out, not counted as zero.",
+                                    "Scoring more than xG in one period does not mean it will continue."]
                                    if metric in TEAM_XG_FIELDS or metric in PLAYER_XG_FIELDS else [])
-                                + (["Full-season scope only; stage partitions are combined only without overlap. Missing partitions invalidate the total.",
-                                    "Published counts may differ from locally synced match coverage. These totals cannot locate events or support date-window estimates."]
+                                + (["Available only for full seasons, and only when every stage of the season was published.",
+                                    "These totals may differ from adding up the downloaded matches."]
                                    if metric in SEASON_METRICS else []))
 
     def default_plan(self, request: AnalysisRequest) -> AnalysisPlan:
@@ -471,14 +513,14 @@ class SoccerPlugin:
             if metric == "possession_pct":
                 valid = [value / 100 if value > 1 else value for value in valid]
             return (sum(valid) / len(valid), len(valid)) if valid else (None, 0)
-        source = lineups if metric in {"appearances", "starts"} else events
+        if metric == "appearances":
+            return _appearances(games, lineups, events, subject_id)
+        source = lineups if metric == "starts" else events
         if source.is_empty() or not {"game_id", "athlete_id"} <= set(source.columns):
             return None, 0
         covered_games = {str(value) for value in source.get_column("game_id").to_list()} & games
         matches = [item for item in source.filter(pl.col("athlete_id").cast(pl.String) == subject_id).iter_rows(named=True)
                    if str(item["game_id"]) in covered_games]
-        if metric == "appearances":
-            return float(len({str(item["game_id"]) for item in matches})), len(covered_games)
         if metric == "starts":
             return float(sum(item.get("starter") is True for item in matches)), len(covered_games)
         if metric == "goals":
@@ -579,6 +621,13 @@ class SoccerPlugin:
                 continue
             payload = {**parameters, "metric": name, "before": before, "after": after}
             metric_caveats = [f"Baseline: {before_n} qualifying matches; comparison: {after_n} qualifying matches."]
+            if name == "appearances":
+                squads = [len(frames[label][1]) for label in ("baseline", "comparison")]
+                metric_caveats = [f"Counts matches started or entered as a substitute. The player was in the squad for {squads[0]} baseline "
+                                  f"and {squads[1]} comparison matches."]
+                if (before_n, after_n) != tuple(squads):
+                    metric_caveats.append(f"Matches on the bench with no recorded substitutions are left out: {squads[0] - before_n} baseline, "
+                                          f"{squads[1] - after_n} comparison.")
             if name in EVENT_METRICS:
                 metric_caveats.append(f"StatsBomb open-data covered sample: {before_n}/{len(frames['baseline'][1])} reference matches; "
                                       f"{after_n}/{len(frames['comparison'][1])} comparison matches. Not a full-season estimate.")

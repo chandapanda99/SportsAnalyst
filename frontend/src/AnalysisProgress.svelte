@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from './hint';
   import BasketballLoadingAnimation from './nba/BasketballLoadingAnimation.svelte';
   import SoccerLoadingAnimation from './soccer/SoccerLoadingAnimation.svelte';
   import {isBasketball} from './basketball';
@@ -37,7 +38,7 @@
       <p>{syncing ? 'Each source is downloaded and checked before it is added to your library.' : progress < 0.1 ? 'Preparing the analysis service and checking your data. The comparison has not started yet.' : 'Comparing your periods and checking the evidence behind each finding.'}</p>
       <p class="working-note">You can keep using the app. {syncing ? 'Your Data library updates' : 'This report opens here'} when it’s ready.</p>
       {#if !syncing}
-        <button class="cancel-run" type="button" disabled={!runningInvestigationId || cancelling} on:click={cancelRun}>
+        <button class="cancel-run" type="button" disabled={!runningInvestigationId || cancelling} use:hint={'Stop this report. Data already downloaded is kept.'} on:click={cancelRun}>
           {cancelling ? 'Cancelling…' : 'Cancel analysis'}
         </button>
       {/if}

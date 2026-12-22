@@ -26,6 +26,7 @@ from sports_analyst.plugins.nfl_shared import (
     _metric_value,
     _scope_plays,
     _sha,
+    with_definition,
 )
 from sports_analyst.presentation.charts import metric_row_comparison_spec, season_range_comparison_spec
 
@@ -212,7 +213,7 @@ PLAYER_METRICS: dict[str, tuple[str, str, str, str, str, str, str, bool, set[str
         "EPA/carry",
         "Efficiency",
         "running",
-        "Expected points added per qualifying carry.",
+        "Expected points added per carry.",
         "mean(epa) over carries",
         "Higher values indicate more expected points added per carry.",
         True,
@@ -269,49 +270,49 @@ _DEFENDER_COLUMNS = {"defteam", "game_id"}
 PLAYER_METRICS.update({
     "defender_havoc_rate": (
         "def_havoc", "Havoc rate", "Disruption", "defender",
-        "Share of his on-field snaps with a sack, tackle for loss, pass breakup, interception or forced fumble.",
+        "Share of the player's on-field snaps with a sack, tackle for loss, pass breakup, interception or forced fumble.",
         "snaps with a havoc credit / on-field snaps",
         "Higher values indicate more disruptive plays; credits come from the official play-by-play.", True, _DEFENDER_COLUMNS,
     ),
     "defender_snaps_per_game": (
         "plays_per_game", "Defensive snaps/game", "Volume", "defender",
-        "Opponent dropbacks and rushes he was on the field for, per game played.",
+        "Opponent dropbacks and rushes with the player on the field, per game played.",
         "on-field snaps / distinct games with a snap", "Higher values indicate a larger defensive role.", True, _DEFENDER_COLUMNS,
     ),
     "defender_tackle_rate": (
         "def_tackle", "Tackle rate", "Involvement", "defender",
-        "Share of his on-field snaps where he was credited with a solo or assisted tackle.",
+        "Share of the player's on-field snaps with a credited solo or assisted tackle.",
         "snaps with a tackle credit / on-field snaps",
         "Higher values mean more tackles per snap, which partly reflects position and how far plays get.", True, _DEFENDER_COLUMNS,
     ),
     "defender_sack_rate": (
         "def_sack", "Sack rate", "Pass rush", "defender",
-        "Sacks per opponent dropback with him on the field; a half sack counts 0.5.",
+        "Sacks per opponent dropback with the player on the field; a half sack counts 0.5.",
         "sacks / on-field opponent dropbacks", "Higher values indicate more sacks per pass snap.", True, _DEFENDER_COLUMNS,
     ),
     "defender_qb_hit_rate": (
         "def_qb_hit", "QB hit rate", "Pass rush", "defender",
-        "Share of opponent dropbacks with him on the field where he hit the quarterback.",
+        "Share of opponent dropbacks with the player on the field where they hit the quarterback.",
         "dropbacks with a QB hit credit / on-field opponent dropbacks",
         "Higher values indicate more quarterback contact per pass snap.", True, _DEFENDER_COLUMNS,
     ),
     "defender_pass_breakup_rate": (
         "def_pbu", "Pass breakup rate", "Coverage", "defender",
-        "Share of opponent dropbacks with him on the field where he broke up or intercepted a pass.",
+        "Share of opponent dropbacks with the player on the field where they broke up or intercepted a pass.",
         "dropbacks with a pass defensed or interception / on-field opponent dropbacks",
         "Higher values indicate more passes defended per pass snap; it does not measure targets allowed.", True, _DEFENDER_COLUMNS,
     ),
     "defender_tfl_rate": (
         "def_tfl", "Tackle-for-loss rate", "Run defense", "defender",
-        "Share of his on-field snaps with a tackle for loss.",
+        "Share of the player's on-field snaps with a tackle for loss.",
         "snaps with a tackle-for-loss credit / on-field snaps", "Higher values indicate more plays stopped behind the line.",
         True, _DEFENDER_COLUMNS,
     ),
     "defender_epa_allowed_on_field": (
         "epa", "EPA/play allowed on field", "Team context", "defender",
-        "Expected points the opponent added per play while he was on the field.",
-        "mean(epa) over his on-field snaps",
-        "Lower is better. It describes the whole defense with him on the field, not his own assignments.", False,
+        "Expected points the opponent added per play while the player was on the field.",
+        "mean(epa) over the player's on-field snaps",
+        "Lower is better. It describes the whole defense with the player on the field, not their own assignments.", False,
         {"defteam", "epa"},
     ),
 })
@@ -400,14 +401,14 @@ def player_metric_definition(metric: str) -> MetricDefinition:
         value=metric,
         label=item[1],
         category=item[2],
-        description=item[4],
+        description=with_definition(item[4]),
         formula=item[5],
-        qualifying_plays=f"Plays attributed to the selected NFL player in the {item[3]} domain and requested window.",
+        qualifying_plays="Plays credited to this player in the periods you chose.",
         interpretation=item[6],
         higher_is_better=item[7],
         limitations=[
-            "Play attribution depends on nflverse player identifiers being recorded on the play.",
-            "The analysis is observational and does not isolate supporting cast, scheme, or opponent effects.",
+            "Plays where the source did not record the player are missing.",
+            "Teammates, scheme and opponents also affect this number.",
         ],
     )
 

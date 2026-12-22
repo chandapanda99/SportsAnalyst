@@ -346,8 +346,8 @@ def canonical_nba_team(value: Any) -> str | None:
 # metric -> label, category, domain, subjects, description, higher-is-better
 METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
     "points_per_game": ("Points per game", "Scoring", "offense", ["team", "player"], "Average points scored per game.", True),
-    "offensive_rating": ("Offensive rating", "Efficiency", "offense", ["team"], "Points scored per 100 estimated possessions.", True),
-    "defensive_rating": ("Defensive rating", "Efficiency", "defense", ["team"], "Points allowed per 100 estimated possessions.", False),
+    "offensive_rating": ("Offensive rating", "Efficiency", "offense", ["team"], "Points scored per 100 possessions, so fast and slow teams can be compared fairly.", True),
+    "defensive_rating": ("Defensive rating", "Efficiency", "defense", ["team"], "Points allowed per 100 possessions, so fast and slow teams can be compared fairly.", False),
     "net_rating": ("Net rating", "Efficiency", "defense", ["team"], "Offensive rating minus defensive rating.", True),
     "opponent_points_per_game": ("Opponent points per game", "Scoring allowed", "defense", ["team"],
                                  "Average points allowed per game.", False),
@@ -421,7 +421,7 @@ METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
                         "Assists per 100 team possessions while the player was on court (minutes-share estimate).", True),
     "rebounds_per_100": ("Rebounds per 100 possessions", "Rebounding", "rebounding", ["player"],
                          "Rebounds per 100 team possessions while the player was on court (minutes-share estimate).", True),
-    "plus_minus_per_game": ("Plus/minus per game", "Impact", "impact", ["player"], "Average recorded box-score plus/minus.", True),
+    "plus_minus_per_game": ("Plus/minus per game", "Impact", "impact", ["player"], "The team's points minus the opponent's while the player was on the floor, per game.", True),
     "steals_per_36": ("Steals per 36 minutes", "Defensive events", "defense", ["player"],
                       "Recorded steals per 36 minutes played.", True),
     "blocks_per_36": ("Blocks per 36 minutes", "Defensive events", "defense", ["player"],
@@ -471,7 +471,7 @@ METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
         "Lineups",
         "lineups",
         ["team", "player"],
-        "Minutes-weighted five-player-unit net rating.",
+        "Points scored minus points allowed per 100 possessions by five-player lineups, weighted by minutes.",
         True,
     ),
     "lineup_off_rating": (
@@ -479,7 +479,7 @@ METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
         "Lineups",
         "lineups",
         ["team", "player"],
-        "Minutes-weighted five-player-unit offensive rating.",
+        "Points scored per 100 possessions by five-player lineups, weighted by minutes.",
         True,
     ),
     "lineup_def_rating": (
@@ -487,7 +487,7 @@ METRICS: dict[str, tuple[str, str, str, list[str], str, bool | None]] = {
         "Lineups",
         "lineups",
         ["team", "player"],
-        "Minutes-weighted five-player-unit defensive rating.",
+        "Points allowed per 100 possessions by five-player lineups, weighted by minutes.",
         False,
     ),
 }
@@ -1210,17 +1210,17 @@ class NBAPlugin:
                     value="full_seasons", label="Season range", description="Every season from the first through the last, each shown in the trend."
                 ),
                 ComparisonWindowOption(
-                    value="season_segments", label="Season segments", description="Compare named NBA phases within or across seasons."
+                    value="season_segments", label="Season segments", description="Compare parts of a season, such as the regular season and the playoffs."
                 ),
                 ComparisonWindowOption(
                     value="date_ranges", label="Date ranges",
-                    description="Compare games within two selected date ranges, checked against synced schedules."
+                    description="Compare the games played between two sets of dates."
                 ),
                 ComparisonWindowOption(
                     value="head_to_head", label="Head-to-head", description="Compare two teams or two players over the same season or seasons."
                 ),
                 ComparisonWindowOption(
-                    value="before_after_milestone", label="Before vs. after", description="Compare phases around a reviewed season milestone."
+                    value="before_after_milestone", label="Before vs. after", description="Compare the games before and after a point in the season, such as the All-Star break."
                 ),
             ],
             week_values=[],
@@ -1275,10 +1275,21 @@ class NBAPlugin:
             **{name: (f"Σ {numerator.replace('_', ' ')} / Σ {denominator.replace('_', ' ')}" if denominator
                       else f"Σ {numerator.replace('_', ' ')} / games with play-by-play")
                for name, (numerator, denominator) in GAME_STATE_METRICS.items()},
+            **{name: f"total {label_part} / games" for name, label_part in {
+                "points_per_game": "points", "assists_per_game": "assists", "rebounds_per_game": "rebounds",
+                "offensive_rebounds_per_game": "offensive rebounds", "turnovers_per_game": "turnovers",
+                "minutes_per_game": "minutes", "plus_minus_per_game": "plus/minus"}.items()},
+            "win_pct": "wins / games",
+            "field_goal_pct": "FGM / FGA",
+            "three_point_pct": "3PM / 3PA",
+            "three_point_rate": "3PA / FGA",
+            "assist_turnover_ratio": "assists / turnovers",
+            **{name: "Σ(unit rating × unit minutes) / Σ unit minutes"
+               for name in ("lineup_net_rating", "lineup_off_rating", "lineup_def_rating")},
             **{name: f"ESPN published {stats.get('player', stats.get('team'))[1]}" for name, stats in PUBLISHED_STATS.items()},
         }
         limitations = ["Estimated possessions = FGA − ORB + TOV + 0.44 × FTA, averaged with the opponent's estimate when "
-                       "the opponent's box-score row is recorded."]
+                       "the opponent's box-score row is recorded."] if "estimated possessions" in formulas.get(normalized, "") else []
         if normalized in OPPONENT_METRICS:
             limitations.append("Games without a recorded opponent box-score row are excluded from this metric, not counted as zero.")
         if normalized in PUBLISHED_STATS:
@@ -1291,9 +1302,10 @@ class NBAPlugin:
             label=label,
             category=category,
             description=description,
-            formula=formulas.get(normalized, "Aggregate the named box-score statistic over qualifying games."),
-            qualifying_plays=f"Completed games in the selected {_lg()} season segment and subject scope.",
-            interpretation="Compare the baseline and comparison values together with sample size and game context.",
+            formula=formulas.get(normalized, description),
+            qualifying_plays="Completed games in the periods you chose.",
+            interpretation=("Higher is better." if higher else "Lower is better." if higher is False
+                            else "Neither higher nor lower is better on its own; it describes style or role."),
             higher_is_better=higher,
             limitations=limitations,
         )

@@ -751,6 +751,8 @@ summary {
 
 /* Key metrics read as a stat sheet: a row per metric, periods side by side, figures in condensed equal-width digits. */
 .stat-sheet-scroll {
+    /* Contains the visually hidden heading, which would otherwise widen the page. */
+    position: relative;
     overflow-x: auto;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
@@ -1642,8 +1644,7 @@ button:disabled {
     color: var(--mint);
 }
 
-.breakdown-details summary small,
-.setup-mode-hint {
+.breakdown-details summary small {
     display: block;
     margin-top: var(--space-1);
     color: var(--color-text-secondary);
@@ -1654,10 +1655,6 @@ button:disabled {
 .breakdown-details summary small {
     display: inline;
     margin: 0 0 0 var(--space-2);
-}
-
-.setup-mode-hint {
-    flex-basis: 100%;
 }
 
 /* Report: the answer reads as a paragraph, not a headline. */
@@ -1776,4 +1773,66 @@ button:disabled {
     color: var(--color-status-positive, var(--mint));
     border-color: color-mix(in srgb, var(--color-status-positive, var(--mint)) 35%, transparent);
     background: color-mix(in srgb, var(--color-status-positive, var(--mint)) 9%, transparent);
+}
+
+/* Explanations: one bubble for every control, plus info buttons and dotted terms that open it at once. */
+.hint-bubble {
+    position: fixed;
+    inset: auto;
+    z-index: 1100;
+    width: max-content;
+    max-width: min(20rem, calc(100vw - 1rem));
+    margin: 0;
+    padding: .55rem .7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-control);
+    color: var(--color-text-primary);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+    font-size: var(--text-sm);
+    font-weight: 400;
+    line-height: 1.45;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: break-word;
+    pointer-events: none
+}
+
+/* Repeated class names outrank the button styles that dialogs and game views set for their own controls. */
+button.help-tip.help-tip.help-tip, button.help-term.help-term.help-term {
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: help
+}
+
+button.help-tip.help-tip.help-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--color-text-secondary);
+    vertical-align: middle
+}
+
+button.help-tip.help-tip.help-tip:hover, button.help-tip.help-tip.help-tip:focus-visible {
+    color: var(--color-text-primary)
+}
+
+button.help-term.help-term.help-term {
+    display: inline;
+    min-height: 0;
+    padding: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: inherit;
+    text-decoration: underline dotted;
+    text-decoration-color: var(--color-text-secondary);
+    text-underline-offset: .25em
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {hint} from './hint';
+
   /** The step number shown on the card, such as "5". */
   export let step: string;
   export let activeSport = '';
@@ -22,10 +24,10 @@
   <span class="question-examples-label" id="question-examples-label">Examples</span>
   <div class="question-examples" role="group" aria-labelledby="question-examples-label">
     {#each questionExamples.slice(0, showAllQuestionExamples ? questionExamples.length : 3) as example}
-      <button type="button" on:click={() => { question = example; lastSuggestedQuestion = example; }}>{example}</button>
+      <button type="button" use:hint={'Use this question. It replaces the text above, and you can edit it.'} on:click={() => { question = example; lastSuggestedQuestion = example; }}>{example}</button>
     {/each}
     {#if questionExamples.length > 3}
-      <button class="question-more" type="button" aria-expanded={showAllQuestionExamples}
+      <button class="question-more" type="button" aria-expanded={showAllQuestionExamples} use:hint={'More questions that suit the focus you chose.'}
               on:click={() => showAllQuestionExamples = !showAllQuestionExamples}>
         {showAllQuestionExamples ? 'Show fewer examples' : `Show ${questionExamples.length - 3} more examples`}
       </button>

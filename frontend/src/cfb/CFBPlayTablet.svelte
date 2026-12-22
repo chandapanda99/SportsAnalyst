@@ -1,4 +1,8 @@
 <script lang="ts">
+  import HelpTip from '../HelpTip.svelte';
+  import {FOOTBALL} from '../glossary';
+  import {hint} from '../hint';
+  import {fieldLabel} from '../metricFormat';
   import type {CFBGameRosterPlayer, CFBParticipant, CFBRecordedPlay, CFBTeamContext} from '../types';
   import {colorContrastRatio, teamChartPalette, teamLogoUrl} from '../teamPalettes';
   import PlayerPortrait from '../PlayerPortrait.svelte';
@@ -93,10 +97,10 @@
   {/if}
   {#if adapted.inference.airYardsAvailable || adapted.inference.yardsAfterCatchAvailable || event.pass_direction || event.rush_direction || event.pass_depth}
     <div class="situation">
-      {#if adapted.inference.airYardsAvailable}<span title={event.air_yards_source ?? 'Provider-derived from recorded catch/target spot text'}>Air yards: {event.air_yards} · provider-derived</span>{/if}
-      {#if adapted.inference.yardsAfterCatchAvailable}<span title={event.yards_after_catch_source ?? 'Provider-derived from play text'}>YAC: {event.yards_after_catch} · provider-derived</span>{/if}
-      {#if event.pass_direction || event.rush_direction}<span title={event.pass_direction_source || event.rush_direction_source || undefined}>Direction: {event.pass_direction || event.rush_direction} · play text</span>{/if}
-      {#if event.pass_depth}<span title={event.pass_depth_source ?? undefined}>Pass depth: {event.pass_depth} · play text</span>{/if}
+      {#if adapted.inference.airYardsAvailable}<span><HelpTip term label="Air yards" text={`${FOOTBALL.airYards} Worked out from the play description.`}/>: {event.air_yards}</span>{/if}
+      {#if adapted.inference.yardsAfterCatchAvailable}<span><HelpTip term label="YAC" text={`${FOOTBALL.yac} Worked out from the play description.`}/>: {event.yards_after_catch}</span>{/if}
+      {#if event.pass_direction || event.rush_direction}<span use:hint={'From the play description.'}>Direction: {event.pass_direction || event.rush_direction}</span>{/if}
+      {#if event.pass_depth}<span use:hint={'From the play description.'}>Pass depth: {event.pass_depth}</span>{/if}
     </div>
   {/if}
   <FootballSchematic play={schematicPlay}
@@ -123,27 +127,27 @@
     {/if}
   </div>
   <div class="values situation"><span>Recorded score after play: {event.away_score ?? '—'}–{event.home_score ?? '—'} (away–home)</span>
-    <span>Modeled EPA: {event.epa == null ? 'Not prepared/available' : event.epa.toFixed(3)}</span>
-    <span>Spread-free WPA: {event.wpa == null ? 'Not prepared/available' : `${(event.wpa * 100).toFixed(2)} pp`}</span></div>
+    <span><HelpTip term label="EPA" text={FOOTBALL.epa}/>: {event.epa == null ? 'Not available' : event.epa.toFixed(3)}</span>
+    <span><HelpTip term label="WPA" text={`${FOOTBALL.wpa} The model does not use betting lines.`}/>: {event.wpa == null ? 'Not available' : `${(event.wpa * 100).toFixed(2)} pct pts`}</span></div>
   <h4>Recorded involved players ({actors.length})</h4>
   <p class="scope">Schools reflect the selected game, not current player profiles. Photos are omitted because no game-time headshot is verified.</p>
   {#if actors.length}<ul>{#each actors as actor}<li><PlayerPortrait id={actor.athlete_id} sport="cfb" name={actor.name ?? 'Player'} historical/>{actor.name ?? `ESPN athlete ${actor.athlete_id}`} · {actor.roles.join(', ')}
-    {#if actor.position}<span title={actor.position_source ?? 'Recorded roster position'}> · {actor.position}</span>{/if} · {teams.find(team => team.id === actor.team_id)?.name ?? 'School not verified'} · ESPN ID {actor.athlete_id}
+    {#if actor.position}<span use:hint={actor.position_source ?? 'Position on the recorded roster.'}> · {actor.position}</span>{/if} · {teams.find(team => team.id === actor.team_id)?.name ?? 'School not verified'} · ESPN ID {actor.athlete_id}
     {#if actor.name_source}<span class="identity-source"> · {actor.name_source}</span>{/if}
     {#if conflictedIds.has(actor.athlete_id)}<span class="conflict-tag"> · Conflicts with the game box score</span>{/if}</li>{/each}</ul>
   {:else}<p>No participant IDs recorded for this play. This does not mean no players were on the field.</p>{/if}
   {#if providerFields.length}
     <details class="play-details provider-context">
-      <summary>Available Provider Context ({providerFields.length} fields)</summary>
+      <summary use:hint={'Every extra value the data source supplied for this play.'}>More data for this play ({providerFields.length} fields)</summary>
       <p>SportsDataverse {event.render_provider_version ?? ''}: parsed play text and modeled game state, not tracking coordinates. EPA, EP, WP and completion probabilities are models. False and zero are preserved; missing fields are not filled.</p>
-      <dl>{#each providerFields as [key, value]}<div><dt>{key.replaceAll('_', ' ')}</dt><dd>{String(value)}</dd></div>{/each}</dl>
+      <dl>{#each providerFields as [key, value]}<div><dt>{fieldLabel(key)}</dt><dd>{String(value)}</dd></div>{/each}</dl>
     </details>
   {/if}
   {#if sourceFields.length}
     <details class="play-details provider-context">
-      <summary>Sources and field provenance</summary>
+      <summary use:hint={'Which source each value came from, and how disagreements were settled.'}>Where each value came from</summary>
       <p>Recorded values, parsed text and models are distinguished below. Actor placement remains illustrative; these sources do not verify routes or coverage assignments.</p>
-      <dl>{#each sourceFields as [field, source]}<div><dt>{field.replaceAll('_', ' ')}</dt>
+      <dl>{#each sourceFields as [field, source]}<div><dt>{fieldLabel(field)}</dt>
         <dd>{source.provider_id} · {source.method.replaceAll('_', ' ')} · version {source.processing_version}</dd></div>{/each}</dl>
       {#each sourceStatuses as [provider, status]}<p>{provider}: {status}</p>{/each}
       {#each secondaryCoverage as [provider, coverage]}
@@ -157,11 +161,11 @@
       {/if}
       {#if sourceDetail.source_policy?.version}<p>Source policy: {sourceDetail.source_policy.version} · {sourceDetail.source_policy.feature}</p>
         <dl>{#each Object.entries(sourceDetail.source_policy.decisions ?? {}) as [field, decision]}
-          <div><dt>{field.replaceAll('_', ' ')}</dt><dd>{decision.selected_provider ?? 'Unresolved'} · {decision.reason}</dd></div>
+          <div><dt>{fieldLabel(field)}</dt><dd>{decision.selected_provider ?? 'Unresolved'} · {decision.reason}</dd></div>
         {/each}</dl>
       {/if}
       {#if conflicts.length}<h4>Source disagreements — resolved by field policy</h4>
-        <dl>{#each conflicts as [field, values]}<div><dt>{field.replaceAll('_', ' ')}</dt>
+        <dl>{#each conflicts as [field, values]}<div><dt>{fieldLabel(field)}</dt>
           <dd>{values.map(value => `${value.provider_id}: ${String(value.value)}`).join(' · ')}</dd></div>{/each}</dl>
       {/if}
       {#if event.resolution_version}<p>Resolution: {event.resolution_version}. Raw inputs and manifest IDs are retained with this snapshot.</p>{/if}
@@ -169,7 +173,7 @@
     </details>
   {/if}
   {#if event.personnel_context?.entries?.length}
-    <details class="play-details provider-context"><summary>Recorded Personnel Source Entries</summary>
+    <details class="play-details provider-context"><summary use:hint={'The personnel data exactly as the source supplied it.'}>Personnel source records</summary>
       <pre>{JSON.stringify(event.personnel_context.entries, null, 2)}</pre>
     </details>
   {/if}

@@ -88,7 +88,7 @@ it.each(['analysis', 'school download', 'conference download', 'player selection
     await fireEvent.click(screen.getByRole('button', {name: 'Data library'}));
     await screen.findByRole('heading', {level: 1, name: 'Data library'});
     const dataSetup = document.getElementById('data-setup')!;
-    // One Pre-fetch panel: league data covers every school; game details download per school or conference.
+    // One Download ahead panel: league data covers every school; game details download per school or conference.
     expect(screen.queryByRole('heading', {name: 'Choose a school'})).toBeNull();
     const school = workflow === 'school download';
     await fireEvent.change(screen.getByLabelText('Game details for'), {target: {value: school ? 'team' : 'conference'}});
@@ -169,7 +169,7 @@ it.each(['analysis', 'school download', 'conference download', 'player selection
   // The Data library shows this school's coverage; returning keeps the school and the question.
   await fireEvent.click(screen.getByRole('button', {name: 'Open data library'}));
   expect(window.location.hash).toBe('#/data');
-  // The Pre-fetch panel starts on the analysis school, so the library shows that school's coverage.
+  // The Download ahead panel starts on the analysis school, so the library shows that school's coverage.
   await waitFor(() => expect((screen.getByLabelText('School') as HTMLSelectElement).value).toBe('1'));
   const season = await screen.findByRole('checkbox', {name: '2025 season'});
   if (!(season as HTMLInputElement).checked) await fireEvent.click(season);

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import HelpTip from './HelpTip.svelte';
+  import {hint} from './hint';
   import type {Evidence} from './types';
   import {metricFormatter} from './metricFormat';
 
@@ -23,7 +25,7 @@
   <h3>Supporting evidence</h3>
   {#if loading}<p>Loading the records behind this finding…</p>
   {:else if error}<p role="alert">{error}</p>
-    <button type="button" on:click={retry}>Retry supporting evidence</button>
+    <button type="button" use:hint={'Try loading the evidence again.'} on:click={retry}>Retry supporting evidence</button>
   {:else}
     {#each items as item}
       {@const format = metricFormatter(item)}
@@ -52,10 +54,10 @@
               : `${number(item.value ?? item.epa ?? item.metric_value)} ${(item.unit ?? '').replaceAll('_', ' ')}`}</dd>
           {/if}
           {#if leader && item.context?.baseline_sample != null && item.context?.comparison_sample != null}
-            <dt>Samples</dt>
+            <dt><HelpTip term label="Samples" text={`How many games, plays or possessions each side’s number is based on.`}/></dt>
             <dd>{number(Number(item.context.baseline_sample))} · {number(Number(item.context.comparison_sample))}</dd>
           {:else}
-            <dt>Sample</dt>
+            <dt><HelpTip term label="Sample" text="How many games, plays or possessions this is based on. Smaller samples are less reliable."/></dt>
             <dd>{item.sample_size != null ? number(item.sample_size) : item.play_id != null ? '1 play' : 'Not recorded'}</dd>
           {/if}
           {#if item.context?.players}
@@ -63,7 +65,7 @@
             <dd>{Array.isArray(item.context.players) ? item.context.players.join(', ') : item.context.players}</dd>
           {/if}
           {#if item.context?.status}
-            <dt>Unit status</dt>
+            <dt><HelpTip term label="Lineup status" text="Returning lineups played in both periods, new ones only in the second, and departed ones only in the first."/></dt>
             <dd>{item.context.status}</dd>
           {/if}
           {#if item.context?.possessions != null}
@@ -75,17 +77,17 @@
             <dd>{item.context.minutes}</dd>
           {/if}
           {#if item.context?.estimated_net_points != null}
-            <dt>Estimated net points</dt>
+            <dt><HelpTip term label="Estimated net points" text="Net rating times possessions, divided by 100: roughly how many points this lineup gained or lost overall."/></dt>
             <dd>{number(Number(item.context.estimated_net_points))}</dd>
           {/if}
         </dl>
         {#each item.caveats ?? [] as caveat}<p class="caveat">{caveat}</p>{/each}
         <details>
-          <summary>Source reference</summary>
+          <summary use:hint={'The ID of this record, for checking it in the exported report.'}>Source reference</summary>
           <code>{item.evidence_id}</code></details>
       </article>
     {:else}<p>No evidence records were returned for this finding. Try loading again, or check the report’s methodology and sources.</p>
-      <button type="button" on:click={retry}>Reload evidence</button>
+      <button type="button" use:hint={'Try loading the evidence again.'} on:click={retry}>Reload evidence</button>
     {/each}
   {/if}
 </section>

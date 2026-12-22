@@ -9,7 +9,13 @@ from langchain_core.messages import AIMessage
 from test_nfl_plugin import manifest
 
 from sports_analyst.analysis.agents import _synthesis_mode
-from sports_analyst.analysis.calculations import complete_calculations, conversation_brief, evidence_digest
+from sports_analyst.analysis.calculations import (
+    checked_arithmetic,
+    complete_calculations,
+    conversation_brief,
+    evidence_digest,
+    rounding_allowance,
+)
 from sports_analyst.analysis.research import dictionary, sandbox
 from sports_analyst.analysis.scoped_data import ScopedData
 from sports_analyst.analysis.sport_runs import SportRuns
@@ -294,3 +300,21 @@ def test_structured_thread_state_and_follow_up_synthesis_mode():
     assert evidence_digest([evidence("evidence-a")])[0]["records"] == 1
     assert _synthesis_mode("Why?", 3, [{"question": "q"}], "new_measurement") == "reviewed"
     assert _synthesis_mode("Why?", 3, [{"question": "q"}], "explain_existing") == "direct"
+
+
+def test_orientation_shows_the_questions_own_metrics_first_and_never_hides_a_family():
+    filler = [evidence(f"evidence-{i}", f"aaa_unrelated_{i}") for i in range(200)]
+    asked = [evidence(f"evidence-q{i}", metric) for i, metric in enumerate(["qb_cpoe", *["seasonal_qb_cpoe"] * 3])]
+    rows = evidence_digest([*filler, *asked], "What drove the change in CPOE?", ["qb_cpoe"], "nfl")
+    assert {row["metric"] for row in rows[:2]} == {"qb_cpoe", "seasonal_qb_cpoe"}
+    assert all(len(row["examples"]) == row["records"] for row in rows[:2])
+    assert len(rows) == 202 and "examples" not in rows[-1]
+
+
+def test_arithmetic_allows_only_the_rounding_of_recorded_inputs():
+    # Figures from a real report: rates recorded to six decimals, expected answer worked out from unrounded rows.
+    values = {"a": 0.388365, "b": 0.46875, "x": 2.3008103222496643, "y": 1.9719101420995444}
+    expression = "(b-a)*(x+y)/2"
+    difference = abs(checked_arithmetic(expression, values) - 0.17173178750062415)
+    assert 1e-8 < difference <= rounding_allowance(expression, values) < 1e-5
+    assert rounding_allowance("n/m", {"n": 247, "m": 636}) == 0

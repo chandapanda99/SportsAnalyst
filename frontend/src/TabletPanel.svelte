@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from './hint';
   import {onMount, onDestroy, tick} from 'svelte';
   import type {Evidence} from './types';
   import TabletLoading from './TabletLoading.svelte';
@@ -40,11 +41,11 @@
 <div class="tablet-panel">
   {#if loading}
     <TabletLoading {sport}/>
-    <button type="button" class="close-loading" on:click={onclose}>Close tablet</button>
+    <button type="button" class="close-loading" use:hint={'Stop loading and go back to the report.'} on:click={onclose}>Close</button>
   {:else if error}
-    <div class="tablet-error" role="alert"><strong>Unable to render the tablet.</strong><p>{error}</p>
-      <button type="button" on:click={() => void renderTablet()}>Retry tablet</button>
-      <button type="button" on:click={onclose}>Close tablet</button>
+    <div class="tablet-error" role="alert"><strong>This game view could not be shown.</strong><p>{error}</p>
+      <button type="button" use:hint={'Try loading the game view again.'} on:click={() => void renderTablet()}>Try again</button>
+      <button type="button" on:click={onclose}>Close</button>
     </div>
   {:else if component}
     {#if component.kind === 'nfl' || component.kind === 'cfb' || component.kind === 'nba'}

@@ -16,15 +16,15 @@ it('opens on the cited NFL play, browses opponent context, searches, and returns
   render(NFLGameTablet, {play: cited, investigationId: 'report', onclose: vi.fn()});
   expect(screen.getByRole('heading', {name: 'CHIEFS at BILLS'})).toBeTruthy();
   expect(screen.getByText('NFL · RECORDED GAME CONTEXT')).toBeTruthy();
-  expect(screen.getByText('Cited analysis play')).toBeTruthy();
+  expect(screen.getByText('Play used in the report')).toBeTruthy();
   await waitFor(() => expect((screen.getByLabelText('Select game play') as HTMLSelectElement).disabled).toBe(false));
   expect((screen.getByLabelText('Select game play') as HTMLSelectElement).value).toBe('20');
   await fireEvent.click(screen.getByRole('button', {name: 'Next play'}));
   expect(screen.getByRole('region', {name: /play 30/})).toBeTruthy();
-  expect(screen.getByText('Game browsing context · not selected as report evidence')).toBeTruthy();
+  expect(screen.getByText('Another play from this game, not used in the report')).toBeTruthy();
   await fireEvent.input(screen.getByLabelText('Search game plays'), {target: {value: 'not-a-play'}});
   expect(screen.getByText('No recorded game plays match this search.')).toBeTruthy();
-  await fireEvent.click(screen.getByRole('button', {name: 'Return to cited play'}));
+  await fireEvent.click(screen.getByRole('button', {name: 'Return to the report’s play'}));
   expect(screen.getByRole('region', {name: /play 20/})).toBeTruthy();
   expect(cited.evidence_role).toBe('supports_change');
 });

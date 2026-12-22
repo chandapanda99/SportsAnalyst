@@ -346,6 +346,15 @@ class SoccerIntegrationTests(unittest.TestCase):
         self.assertEqual(date_result.aggregate_evidence[0].comparison_value, 1.0)
         self.assertFalse(any(item.metric.startswith("seasonal_") for item in date_result.aggregate_evidence))
 
+    def test_appearances_leave_out_matches_spent_on_the_bench(self) -> None:
+        lineups = pl.DataFrame({"game_id": ["started", "came_on", "bench", "unknown"], "athlete_id": ["10"] * 4,
+                                "team_id": ["1"] * 4, "starter": [True, False, False, False]})
+        events = pl.DataFrame({"game_id": ["came_on", "bench"], "athlete_id": ["10", "11"], "type": ["Substitution"] * 2})
+        rows = [{"game_id": game} for game in lineups["game_id"]]
+        empty = pl.DataFrame()
+        self.assertEqual(SoccerPlugin._value("appearances", rows, empty, lineups, events, "10"), (2.0, 3))
+        self.assertEqual(SoccerPlugin._value("appearances", rows, empty, lineups, empty, "10"), (1.0, 1))
+
     def test_inclusive_season_range_reaches_report_charts_months_and_match_evidence(self) -> None:
         def summary(competition, season, game):
             payload = _summary(game)

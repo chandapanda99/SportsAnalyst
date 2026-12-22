@@ -124,10 +124,8 @@ def seasonal_evidence(plugin, request, frames, supplemental, aggregates, metrics
                     "evidence_id": item.evidence_id, "context_label": f"{season_label}: {len(sample)} completed matches, home and away"})
     spec = metric_row_comparison_spec(rows, series_field="season", series_order=labels)
     season_matrix(spec, labels)
-    spec["usermeta"]["description"] = (
-        "Selected team, home and away, within the chosen competition. Totals use recorded completed matches; rates use each metric's qualifying matches. "
-        "Each selected season is shown. Missing optional statistics remain gaps, not zero."
-        + (" Missing coverage: " + "; ".join(limitations) if limitations else ""))
+    if limitations:
+        spec["usermeta"]["description"] += " Missing coverage: " + "; ".join(limitations)
     for plot in spec["vconcat"]:
         for layer in plot["layer"]:
             layer["encoding"]["x"]["scale"] = {"domain": labels}
@@ -152,7 +150,12 @@ def season_matrix(spec, labels):
     summaries.sort(key=lambda row: priorities.get(row["metric"], 3))
     spec["usermeta"].update(displayMode="matrix", comparisonSummary=summaries, expectedPeriods=labels,
         missingPeriods=[label for label in labels if not any(row["season"] == label for row in values)],
-        sampleLabel="Qualifying matches", reportSection="primary")
+        sampleLabel="Matches", reportSection="primary")
+    # Saved reports keep the coverage gaps they recorded; only the reading note is refreshed.
+    _, gap, coverage = str(spec["usermeta"].get("description", "")).partition(" Missing coverage: ")
+    spec["usermeta"]["description"] = (
+        "Completed matches in the chosen competition, home and away. "
+        "An empty cell means the source has no number for that season; it is not zero." + gap + coverage)
 
 
 def monthly_evidence(plugin, request, frames, supplemental, aggregates, metrics, execution_id, manifest_ids):

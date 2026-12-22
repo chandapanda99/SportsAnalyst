@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from './hint';
   import {onDestroy} from 'svelte';
   import {api} from './api';
   import type {DetailStrategy, DownloadSelection, DownloadCatalog, TeamOption} from './types';
@@ -61,26 +62,25 @@
   onDestroy(() => {version += 1;});
 </script>
 
-<section class="download-scope" aria-label="Pre-fetch" aria-busy={loading}>
-  <div class="scope-intro"><strong>Pre-fetch (optional)</strong>
-    <p>Downloading now saves the wait during an analysis and lets it work offline. Here is what each kind of data covers:</p></div>
+<section class="download-scope" aria-label="Download ahead" aria-busy={loading}>
+  <div class="scope-intro"><strong>Download ahead (optional)</strong></div>
   <ul class="scope-tiers">
     <li><strong>League data</strong> Schedules, standings and box scores download for every team in the {league}, so league and conference ranks always work.</li>
     <li><strong>Game detail</strong>
-      {#if strategy === 'on_demand'}Play-by-play is large, so it downloads only when an analysis needs it. To pre-fetch it, add it under Customize data sources.
+      {#if strategy === 'on_demand'}Play-by-play is large, so it downloads only when an analysis needs it. To download it ahead, add it under Customize data sources.
       {:else if strategy === 'per_team'}The source sends {detail} one game at a time, so they download only for the teams you choose here, or for your analysis when it runs.
       {:else}Play-by-play is published as one file per season for the whole league, so it downloads whole.{/if}</li>
   </ul>
   {#if perTeam}
     <div class="scope-fields">
-      <label>Game details for<select bind:value={kind} disabled={disabled} on:change={() => {identity = '';}}>
+      <label>Game details for<select use:hint={'Which teams to download game details for now. Other teams download when a report needs them.'} bind:value={kind} disabled={disabled} on:change={() => {identity = '';}}>
         <option value="league">No teams (league data only)</option>
         <option value="team">{sport === 'cfb' ? 'A school' : 'A team'}</option>
         <option value="conference">{sport === 'soccer' ? 'A conference or group' : 'A conference'}</option>
       </select></label>
       {#if kind !== 'league'}
         <label>{kind === 'team' ? (sport === 'cfb' ? 'School' : 'Team') : groupLabel}
-          <select bind:value={identity} disabled={disabled || loading || !choices.length}>
+          <select use:hint={'Game details download for this choice only.'} bind:value={identity} disabled={disabled || loading || !choices.length}>
             <option value="">Choose {kind === 'team' ? (sport === 'cfb' ? 'a school' : 'a team') : `a ${groupLabel.toLowerCase()}`}</option>
             {#each choices as option}<option value={option.value}>{option.label}</option>{/each}
           </select>
@@ -93,7 +93,7 @@
     {#if !loading && !error && catalog && kind === 'conference' && !choices.length}
       <p role="status">No conferences or groups are recorded for this season. Choose a team instead.</p>
     {/if}
-    {#if kind === 'conference'}<small>Membership is resolved separately for every selected season, including historical realignments. A whole conference is a larger download.</small>{/if}
+    {#if kind === 'conference'}<small>Uses the teams that were in the conference in each season you chose. A whole conference is a larger download.</small>{/if}
   {/if}
 </section>
 

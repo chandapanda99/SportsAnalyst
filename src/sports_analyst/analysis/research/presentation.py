@@ -5,6 +5,7 @@ import math
 from sports_analyst.analysis.research.labels import ResearchLabels, season_range
 from sports_analyst.analysis.research.labels import field_label as _field_label
 from sports_analyst.models import ChartArtifact, stable_id
+from sports_analyst.presentation.chart_labels import clarify_charts
 from sports_analyst.presentation.charts import metric_row_comparison_spec
 
 
@@ -178,14 +179,13 @@ def add_research_charts(result, request=None, data_access=None, store=None):
             suffix = "Whole-period summary"
         if kind == "grouped-observations":
             spec["usermeta"]["description"] = (
-                "Compare the named categories; colors identify the selected seasons or date windows. "
-                "Each value summarizes its recorded sample. Category order does not imply a time trend. "
-                "Whole-period totals and different filtered samples are shown separately.")
+                "Each row is one category and each color is one season or date range. "
+                "The order of the rows is not a trend over time.")
         elif kind == "monthly-trend":
             spec["usermeta"]["description"] = (
-                "Calendar-month measurements from recorded match dates, ordered chronologically. "
-                "Windows and strata remain separate; empty months are not zero. "
-                "Exact values show qualifying samples; rates use summed compatible counters.")
+                "Each point is one calendar month, and each color is one season or period. "
+                "A month without a point had no recorded matches; it is not zero. "
+                "Open the exact values to see how many matches each point covers.")
         spec = _comparison_view(spec, labels, items, field, kind)
         spec["usermeta"]["eligibilityRules"] = scope_labels
         spec["usermeta"]["reportSection"] = "primary" if kind == "monthly-trend" else "supplemental"
@@ -193,10 +193,10 @@ def add_research_charts(result, request=None, data_access=None, store=None):
             spec["usermeta"]["defaultMetric"] = rows[0]["metric"]
         if kind != "monthly-trend":
             spec["usermeta"]["description"] = (
-                "Additional calculation for this specific filtered sample. Counts describe qualifying observations. "
-                "An empty cell means this calculation was not produced for that period; consult the season summary for overall team performance.")
+                "These numbers cover only the games or plays named in the title, not the whole season. "
+                "An empty cell means nothing was measured for that period; it is not zero.")
         identifier = stable_id("chart", {"objective": objective, "evidence": [i.evidence_id for i in items]})
-        title = "Month-by-month performance" if kind == "monthly-trend" else "Filtered sample comparison"
+        title = "Month-by-month performance" if kind == "monthly-trend" else "Selected games only"
         if kind == "grouped-observations":
             title = "Category comparison"
         chart = ChartArtifact(chart_id=identifier, title=title + (f" · {suffix}" if suffix else ""),
@@ -228,7 +228,11 @@ def add_research_charts(result, request=None, data_access=None, store=None):
 
 
 def refresh_chart_presentation(bundle, store=None):
-    """Repair saved chart presentation without changing stored evidence."""
+    """Repair saved chart presentation and name its periods and metrics, without changing stored evidence."""
+    return clarify_charts(_repair_charts(bundle, store))
+
+
+def _repair_charts(bundle, store):
     research = any(item.metric in {"joined_aggregate", "soccer_monthly"} for item in bundle.aggregate_evidence)
     legacy = any(chart.specification.get("usermeta", {}).get("chartKind") == "metric-rows"
                  and chart.specification["usermeta"].get("presentationVersion", 0) < 2 for chart in bundle.charts)

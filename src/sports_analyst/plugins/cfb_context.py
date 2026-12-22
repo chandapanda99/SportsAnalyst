@@ -12,12 +12,12 @@ CONTEXT_METRICS = {
     "player_receiving_yac": ("yards_after_catch", "mean", "complete", "receiver_id"),
 }
 CONTEXT_LABELS = {
-    "passing_air_yards": ("Air yards/covered pass", "team", "offense"),
-    "passing_yac": ("YAC/covered completion", "team", "offense"),
-    "player_passing_air_yards": ("Air yards/verified covered pass", "player", "quarterback"),
-    "player_passing_yac": ("YAC/verified covered completion", "player", "quarterback"),
-    "player_receiving_air_yards": ("Air yards/verified covered target", "player", "receiving"),
-    "player_receiving_yac": ("YAC/verified covered reception", "player", "receiving"),
+    "passing_air_yards": ("Air yards/pass", "team", "offense"),
+    "passing_yac": ("Yards after catch/completion", "team", "offense"),
+    "player_passing_air_yards": ("Air yards/pass", "player", "quarterback"),
+    "player_passing_yac": ("Yards after catch/completion", "player", "quarterback"),
+    "player_receiving_air_yards": ("Air yards/target", "player", "receiving"),
+    "player_receiving_yac": ("Yards after catch/reception", "player", "receiving"),
 }
 
 

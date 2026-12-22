@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from './hint';
   import { createEventDispatcher, tick } from 'svelte';
   import { api } from './api';
   import type { ModelProviderId, ModelSettings, ModelSettingsUpdate } from './types';
@@ -165,7 +166,7 @@
         <span class="eyebrow">AI model</span>
         <h2 id="model-settings-title">Model connection</h2>
       </div>
-      <button class="text-button" type="button" on:click={close} disabled={saving}>Close</button>
+      <button class="text-button" type="button" use:hint={'Close without saving.'} on:click={close} disabled={saving}>Close</button>
     </header>
     <p id="model-settings-summary" class="model-settings-help">
       Choose the AI provider that plans and writes your reports. Saving checks the connection with one short request first;
@@ -182,7 +183,7 @@
       {/if}
       <fieldset disabled={!editable || saving}>
         <label>Provider
-          <select bind:value={provider} data-field="provider">
+          <select use:hint={'Where the AI model runs: Azure in the cloud, or Ollama on your own computer.'} bind:value={provider} data-field="provider">
             {#each settings.providers as option}<option value={option.id}>{option.label}</option>{/each}
           </select>
         </label>
@@ -196,11 +197,11 @@
           </label>
           <div class="model-settings-pair">
             <label>Analysis deployment
-              <input bind:value={model} data-field="model" required autocomplete="off" spellcheck="false"
+              <input use:hint={'The name you gave the model’s deployment in Azure. It plans and writes your reports.'} bind:value={model} data-field="model" required autocomplete="off" spellcheck="false"
                      aria-invalid={errorField === 'model'}/>
             </label>
             <label>Reasoning effort
-              <select bind:value={reasoningEffort} data-field="reasoning_effort" aria-invalid={errorField === 'reasoning_effort'}>
+              <select use:hint={'How much the model thinks before it answers. Higher is slower and costs more.'} bind:value={reasoningEffort} data-field="reasoning_effort" aria-invalid={errorField === 'reasoning_effort'}>
                 <option value="">Model default</option>
                 {#each settings.reasoning_efforts as effort}<option value={effort}>{effort}</option>{/each}
               </select>
@@ -213,7 +214,7 @@
               <small id="chat-hint">Used for summaries and follow-up wording only.</small>
             </label>
             <label>Wording reasoning
-              <select bind:value={chatReasoningEffort} data-field="chat_reasoning_effort" disabled={!chatModel.trim()}
+              <select use:hint={'The same setting for the wording deployment. Enter that deployment first.'} bind:value={chatReasoningEffort} data-field="chat_reasoning_effort" disabled={!chatModel.trim()}
                       aria-invalid={errorField === 'chat_reasoning_effort'}>
                 <option value="">Model default</option>
                 {#each settings.reasoning_efforts as effort}<option value={effort}>{effort}</option>{/each}
@@ -221,7 +222,7 @@
             </label>
           </div>
           <details class="model-settings-advanced" bind:open={advancedOpen}>
-            <summary>Per-role models and limits <span class="optional">optional</span></summary>
+            <summary use:hint={'Most people can leave these as they are.'}>Per-role models and limits <span class="optional">optional</span></summary>
             <p class="model-settings-help">Give an analysis role its own deployment or reasoning effort. Blank uses the analysis
               deployment and its reasoning effort.</p>
             {#each ROLES as role}
@@ -233,7 +234,7 @@
                   <small id="{role.id}-hint">{role.hint}</small>
                 </label>
                 <label>{role.short} reasoning
-                  <select bind:value={roles[role.id].effort} data-field="{role.id}_reasoning_effort"
+                  <select use:hint={'How much this role thinks before it answers.'} bind:value={roles[role.id].effort} data-field="{role.id}_reasoning_effort"
                           aria-invalid={errorField === `${role.id}_reasoning_effort`}>
                     <option value="">Same as analysis</option>
                     {#each settings.reasoning_efforts as effort}<option value={effort}>{effort}</option>{/each}
@@ -256,8 +257,8 @@
           </details>
           <fieldset class="model-settings-auth">
             <legend>Sign-in</legend>
-            <label class="choice"><input type="radio" bind:group={authentication} value="api_key"/> API key</label>
-            <label class="choice"><input type="radio" bind:group={authentication} value="azure_identity"/> Microsoft Entra (Azure CLI sign-in)</label>
+            <label class="choice" use:hint={'Sign in with the key from your Azure resource.'}><input type="radio" bind:group={authentication} value="api_key"/> API key</label>
+            <label class="choice" use:hint={'Use the account you are signed in to with the Azure CLI on this computer. No key is needed.'}><input type="radio" bind:group={authentication} value="azure_identity"/> Microsoft Entra (Azure CLI sign-in)</label>
           </fieldset>
           {#if authentication === 'api_key'}
             <label>API key
@@ -269,7 +270,7 @@
           {/if}
         {:else}
           <label>Ollama address
-            <input type="url" bind:value={ollamaBaseUrl} data-field="ollama_base_url" autocomplete="off" spellcheck="false"
+            <input type="url" use:hint={'Where Ollama is running. The default is this computer.'} bind:value={ollamaBaseUrl} data-field="ollama_base_url" autocomplete="off" spellcheck="false"
                    placeholder="http://127.0.0.1:11434" aria-invalid={errorField === 'ollama_base_url'}/>
           </label>
           <label>Model
@@ -278,7 +279,7 @@
             <small id="ollama-hint">The model must already be pulled and support tool calling.</small>
           </label>
           <details class="model-settings-advanced" bind:open={advancedOpen}>
-            <summary>Per-role models and context <span class="optional">optional</span></summary>
+            <summary use:hint={'Most people can leave these as they are.'}>Per-role models and context <span class="optional">optional</span></summary>
             <p class="model-settings-help">Give an analysis role its own pulled model. Blank uses the model above.</p>
             {#each ROLES as role}
               <label>{role.label} model
@@ -302,7 +303,7 @@
         {#if notice && !error}<p class="model-settings-success" role="status">{notice}</p>{/if}
       </div>
       <p class="model-settings-help">{settings.persistence_detail}</p>
-      <button class="primary" type="submit" disabled={!editable || saving}>
+      <button class="primary" type="submit" use:hint={'Sends one short request to check the connection, then saves if it works.'} disabled={!editable || saving}>
         {#if saving}<span class="button-spinner" aria-hidden="true"></span>Testing {providerLabel}…{:else}Test & save{/if}
       </button>
     {/if}

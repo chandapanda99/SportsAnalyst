@@ -757,7 +757,7 @@ describe('Open Sports Analyst workbench', () => {
     expect(screen.getByRole('checkbox', { name: /QB EPA\/dropback/ })).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: /^EPA\/dropback/ })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: 'Down' })).toBeNull();
-    expect(screen.getByText(/Team-oriented diagnostic cuts are disabled/)).toBeTruthy();
+    expect(screen.getByText(/Breakdowns describe a whole team/)).toBeTruthy();
 
     const player = screen.getByRole('combobox', {name: 'Player'});
     await fireEvent.focus(player);
@@ -1572,7 +1572,7 @@ describe('Open Sports Analyst workbench', () => {
     await fireEvent.click(screen.getByRole('button', {name: '← Back to pitch'}));
     expect(screen.getByRole('option', {name:'FotMob'})).toBeTruthy();
     expect((await screen.findAllByText('Alex scores')).length).toBeGreaterThan(0);
-    expect(await screen.findByText('Expected goals (ESPN): 1.57 : 0.00')).toBeTruthy();
+    expect(document.querySelector('.soccer-match-xg')?.textContent).toMatch(/Expected goals \(ESPN\): 1\.57\s+: 0\.00/);
     const timeline = screen.getByRole('list', {name: 'Recorded match events in time order'});
     expect(within(timeline).queryByRole('button', {name: /Kickoff/})).toBeNull();
     expect(within(timeline).getByText('Kickoff · 0′')).toBeTruthy();

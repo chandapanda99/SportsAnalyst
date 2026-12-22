@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import perf_counter
@@ -138,21 +139,21 @@ ADVANCED = {
     "player_receiving_wpa": ("wpa", "sum", "pass", "receiver_id"),
 }
 for key, label, subject, domain, unit in [
-    ("epa_per_play", "Modeled EPA/scrimmage play", "team", "offense", "points"),
-    ("passing_epa_per_play", "Modeled EPA/passing play", "team", "offense", "points"),
-    ("rushing_epa_per_play", "Modeled EPA/rushing play", "team", "offense", "points"),
-    ("epa_success_rate", "EPA-positive play rate", "team", "offense", "rate"),
-    ("offensive_wpa", "Offensive scrimmage WPA (spread-free)", "team", "offense", "probability"),
-    ("passing_cpoe", "Modeled completion over expected (pp)", "team", "offense", "percentage_points"),
-    ("pass_over_expected", "Modeled pass rate over expected (pp)", "team", "offense", "percentage_points"),
-    ("expected_pass_rate", "Modeled expected pass rate", "team", "offense", "rate"),
-    ("player_passing_epa", "EPA/verified attributed passing play", "player", "quarterback", "points"),
-    ("player_passing_wpa", "Attributed passing WPA (spread-free)", "player", "quarterback", "probability"),
-    ("player_passing_cpoe", "CPOE/verified attributed passing play (pp)", "player", "quarterback", "percentage_points"),
-    ("player_rushing_epa", "EPA/verified attributed rushing play", "player", "rushing", "points"),
-    ("player_rushing_wpa", "Attributed rushing WPA (spread-free)", "player", "rushing", "probability"),
-    ("player_receiving_epa", "EPA/verified attributed target", "player", "receiving", "points"),
-    ("player_receiving_wpa", "Attributed target WPA (spread-free)", "player", "receiving", "probability"),
+    ("epa_per_play", "EPA/play", "team", "offense", "points"),
+    ("passing_epa_per_play", "EPA/pass play", "team", "offense", "points"),
+    ("rushing_epa_per_play", "EPA/rush", "team", "offense", "points"),
+    ("epa_success_rate", "Success rate (EPA above zero)", "team", "offense", "rate"),
+    ("offensive_wpa", "Offensive win probability added", "team", "offense", "probability"),
+    ("passing_cpoe", "Completion rate over expected", "team", "offense", "percentage_points"),
+    ("pass_over_expected", "Pass rate over expected", "team", "offense", "percentage_points"),
+    ("expected_pass_rate", "Expected pass rate", "team", "offense", "rate"),
+    ("player_passing_epa", "Passing EPA/play", "player", "quarterback", "points"),
+    ("player_passing_wpa", "Passing win probability added", "player", "quarterback", "probability"),
+    ("player_passing_cpoe", "Completion rate over expected", "player", "quarterback", "percentage_points"),
+    ("player_rushing_epa", "EPA/rush", "player", "rushing", "points"),
+    ("player_rushing_wpa", "Rushing win probability added", "player", "rushing", "probability"),
+    ("player_receiving_epa", "EPA/target", "player", "receiving", "points"),
+    ("player_receiving_wpa", "Receiving win probability added", "player", "receiving", "probability"),
 ]:
     METRICS[key] = (label, subject, domain, ADVANCED[key][0], None, unit)
 
@@ -191,6 +192,20 @@ HIGHER_IS_BETTER.update({metric: True for metric in ADVANCED
                          if metric not in NEUTRAL_ADVANCED_METRICS and metric not in CONTEXT_METRICS})
 HIGHER_IS_BETTER.update({metric: item[2] for metric, item in SCHEDULE_ADJUSTED.items()})
 HIGHER_IS_BETTER.update({metric: item[3] for metric, item in LEAGUE_METRICS.items()})
+ADVANCED_DESCRIPTIONS = {
+    "epa": "Average expected points added: how much each play changed the points the offense could expect to score.",
+    "wpa": "Total change in the team's chance of winning across these plays.",
+    "cpoe": "Completion rate compared with what a model expects for passes of the same difficulty, in percentage points.",
+    "pass_oe": "How much more often the team passed than a model expects in the same situations, in percentage points.",
+    "xpass": "How often a model expects an average team to pass in the situations this team faced.",
+}
+ADVANCED_FORMULAS = {
+    "epa": "total EPA / plays",
+    "wpa": "sum of win probability added",
+    "cpoe": "average of 100 × (completed − expected completion chance)",
+    "pass_oe": "average of 100 × (passed − expected pass chance)",
+    "xpass": "average expected pass chance",
+}
 DEFENSE_LIMITATIONS = {
     "defense": [
         "Allowed figures are the opponent's recorded box score in the same game; they also reflect the opponent's offense and pace.",
@@ -251,7 +266,7 @@ class CFBPlugin:
                 ComparisonWindowOption(value="full_seasons", label="Season range",
                                        description="Every season from the first through the last, each shown in the trend."),
                 ComparisonWindowOption(value="date_ranges", label="Date ranges", description="Compare games within selected dates."),
-                ComparisonWindowOption(value="week_ranges", label="Week ranges", description="Use recorded ESPN week numbers."),
+                ComparisonWindowOption(value="week_ranges", label="Week ranges", description="Compare two sets of weeks, using ESPN's week numbers."),
                 ComparisonWindowOption(value="head_to_head", label="Head-to-head",
                                        description="Compare two schools or two players over the same season or seasons."),
             ],
@@ -315,51 +330,54 @@ class CFBPlugin:
         if metric in CONTEXT_METRICS:
             field, _, kind, role = CONTEXT_METRICS[metric]
             return MetricDefinition(value=metric, label=label, category=domain,
-                description=f"Mean {field.replace('_', ' ')} on source-covered {kind} plays, derived from ESPN catch/target spot text.",
-                formula=f"mean({field}) over finite source-covered plays",
-                qualifying_plays="Non-null source-derived scrimmage values" + (f" with unique structured {role}" if role else " for the selected possession team"),
-                interpretation="Descriptive target depth or after-catch production; not tracking or causal player credit.",
-                higher_is_better=None, limitations=["Missing catch spots are excluded, never zero.",
-                    "Coverage is era/feed dependent; observed-play averages are not full-season averages unless coverage is complete."])
+                description="Average distance the ball traveled past the line of scrimmage before the catch." if field == "air_yards"
+                else "Average yards gained after the catch.",
+                formula=f"total {field.replace('_', ' ')} / {'completions' if kind == 'complete' else 'passes'} with a recorded catch spot",
+                qualifying_plays="Plays whose description says where the ball was caught or thrown to"
+                + (", credited to this player." if role else "."),
+                interpretation="Neither higher nor lower is better on its own; it describes style of play.",
+                higher_is_better=None, limitations=["Plays without a recorded catch spot are left out, not counted as zero.",
+                    "Coverage varies by season and game, so this may not reflect the whole season."])
         if metric in ADVANCED:
             field, reducer, kind, role = ADVANCED[metric]
             return MetricDefinition(
                 value=metric,
                 label=label,
                 category=domain,
-                description=f"SportsDataverse model-derived {label.lower()}, not a recorded box-score value.",
-                formula=f"{'mean(epa > 0)' if reducer == 'success' else f'{reducer}({field})'} over qualifying attributed scrimmage plays",
-                qualifying_plays=f"Processed {kind or 'scrimmage'} plays with finite modeled values"
-                + (f" and ESPN structured {role}" if role else " and verified possession team"),
-                interpretation="EPA is modeled efficiency; WPA is game-state leverage, not causal individual credit or opponent adjustment. "
-                "CPOE = 100*(completion - modeled completion probability); pass-over-expected = 100*(pass - modeled pass probability).",
+                description="Share of plays that improved the offense's expected points." if reducer == "success"
+                else ADVANCED_DESCRIPTIONS[field],
+                formula="plays with EPA above zero / plays" if reducer == "success" else ADVANCED_FORMULAS[field],
+                qualifying_plays=f"{(kind or 'scrimmage').capitalize()} plays the model could score"
+                + (", credited to this player." if role else "."),
+                interpretation="Neither higher nor lower is better on its own; it describes play calling."
+                if metric in NEUTRAL_ADVANCED_METRICS else "Higher is better. It is not adjusted for the strength of opponents.",
                 higher_is_better=None if metric in NEUTRAL_ADVANCED_METRICS else True,
                 limitations=[
-                    "Partial source/pipeline coverage is reported; missing plays are not zero.",
-                    "WPA uses the spread-free model; no missing betting spread is substituted.",
-                    "Models have not been independently calibrated here across FBS/FCS and historical eras.",
-                    "Attributed receiver EPA includes recorded targets, not just catches; no name-only identity joins.",
+                    "Estimated by SportsDataverse models, not recorded in the box score. Plays the model could not score are left out.",
+                    "The models have not been checked separately for FCS teams or older seasons.",
+                    *(["Win probability here does not use betting lines, and depends heavily on when in the game a play happened."]
+                      if field == "wpa" else []),
+                    *(["Counts every recorded target, not only catches."] if role == "receiver_id" else []),
                 ],
             )
-        formula = (
-            f"sum({numerator})"
-            if denominator == "total"
-            else f"sum({numerator}) / sum({denominator})"
-            if denominator
-            else f"sum({numerator}) / qualifying games"
-        )
+        top, bottom = (re.sub(r"\bopp ", "opponent ", re.sub(r"^def ", "", str(name or "").replace("_", " "))) for name in (numerator, denominator))
+        top = {"win": "wins", "qb hurries": "quarterback hurries"}.get(top, top)
+        formula = (f"total {top}" if denominator == "total" else f"total {top} / total {bottom}" if denominator else f"total {top} / games").replace("total total", "total")
+        average = f"{top.capitalize()} divided by {bottom}." if denominator and denominator != "total" else (
+            f"Total {top} in the games counted." if denominator else f"Average {top} per game.")
         return MetricDefinition(
             value=metric,
             label=label,
             category=domain,
-            description=f"Recorded {subject} {label.lower()} over covered games.",
+            description=average,
             formula=formula,
-            qualifying_plays="Completed games with the required attributed numerator and denominator.",
-            interpretation="Descriptive comparison, not opponent-adjusted or a causal estimate.",
+            qualifying_plays="Completed games with these statistics recorded.",
+            interpretation={True: "Higher is better. ", False: "Lower is better. "}.get(HIGHER_IS_BETTER.get(metric), "")
+            + "It is not adjusted for the strength of opponents.",
             higher_is_better=HIGHER_IS_BETTER.get(metric),
             limitations=[
-                "Missing values are excluded, never replaced with zero.",
-                "Unequal schedules, FBS/FCS opposition and transfers can affect comparisons.",
+                "Games without this statistic are left out, not counted as zero.",
+                "Differences in schedule, FCS opponents and transfers can affect comparisons.",
                 *DEFENSE_LIMITATIONS.get(domain, []),
             ],
         )

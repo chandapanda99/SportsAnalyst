@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from '../hint';
   import {gameLabel} from '../reportText';
   import {onMount, onDestroy} from 'svelte';
   import {api} from '../api';
@@ -48,26 +49,26 @@
 <section class="nfl-game-browser" aria-label="NFL game play browser">
   <header><div><small>NFL · RECORDED GAME CONTEXT</small><h3>{matchup}</h3>
     <p>{play.season ?? ''}{play.visualization?.week != null ? ` · Week ${play.visualization.week}` : ''}</p></div>
-    <button class="close-browser" type="button" on:click={onclose} aria-label="Close NFL game browser">×</button></header>
-  <p class="context-note">Browse both teams’ recorded plays, including plays outside the analysis filters. The saved report and its evidence stay unchanged.</p>
+    <button class="close-browser" type="button" use:hint={'Close the play view'} on:click={onclose} aria-label="Close NFL game browser">×</button></header>
+  <p class="context-note">Look through every recorded play in this game. This does not change the report.</p>
   {#if visible.length}
-    <div class="selection-heading"><strong>{selected.play_id === play.play_id ? 'Cited analysis play' : 'Game browsing context · not selected as report evidence'}</strong>
-      <button class="return-cited" type="button" on:click={() => { filter = ''; selectedId = String(play.play_id); }}>Return to cited play</button></div>
+    <div class="selection-heading"><strong>{selected.play_id === play.play_id ? 'Play used in the report' : 'Another play from this game, not used in the report'}</strong>
+      <button class="return-cited" type="button" use:hint={'Go back to the play the report used.'} on:click={() => { filter = ''; selectedId = String(play.play_id); }}>Return to the report’s play</button></div>
   {/if}
-  {#if loading}<TabletLoading sport="nfl" message="Loading game context…" detail="Loading recorded NFL game plays… The cited play remains available below." compact/>{/if}
+  {#if loading}<TabletLoading sport="nfl" message="Loading game context…" detail="Loading recorded NFL game plays… The report’s play is shown below." compact/>{/if}
   {#if error}<p role="alert">{error} <button type="button" on:click={() => void load()}>Retry game plays</button></p>{/if}
   {#if detail}<p>{detail.coverage}. {detail.message ?? ''}
     {#if detail.retryable}<button type="button" on:click={() => void load()}>Retry game plays</button>{/if}</p>{/if}
   <div class="play-controls">
-    <label>Search game plays<input bind:value={filter} placeholder="Player, team, play type or description"/></label>
-    <label>Select game play<select bind:value={selectedId} disabled={loading || !visible.length}>
+    <label>Search game plays<input use:hint={'Only plays that contain this text stay in the list.'} bind:value={filter} placeholder="Player, team, play type or description"/></label>
+    <label>Select game play<select use:hint={'Pick a play to draw it below.'} bind:value={selectedId} disabled={loading || !visible.length}>
       {#each visible as item}<option value={String(item.play_id)}>Q{item.visualization?.quarter ?? '?'} {item.visualization?.clock ?? ''} · {(item.description ?? 'Recorded play').slice(0, 110)}</option>{/each}
     </select></label>
-    <button type="button" disabled={loading || index <= 0} on:click={() => selectedId = String(visible[index - 1].play_id)}>Previous play</button>
-    <button type="button" disabled={loading || index < 0 || index >= visible.length - 1} on:click={() => selectedId = String(visible[index + 1].play_id)}>Next play</button>
+    <button type="button" use:hint={'Go to the previous play in this game.'} disabled={loading || index <= 0} on:click={() => selectedId = String(visible[index - 1].play_id)}>Previous play</button>
+    <button type="button" use:hint={'Go to the next play in this game.'} disabled={loading || index < 0 || index >= visible.length - 1} on:click={() => selectedId = String(visible[index + 1].play_id)}>Next play</button>
   </div>
   {#if !visible.length}<p>No recorded game plays match this search.</p>
-    <button class="return-cited" type="button" on:click={() => { filter = ''; selectedId = String(play.play_id); }}>Return to cited play</button>
+    <button class="return-cited" type="button" use:hint={'Go back to the play the report used.'} on:click={() => { filter = ''; selectedId = String(play.play_id); }}>Return to the report’s play</button>
   {:else}
     <PlayTablet play={selected}/>
   {/if}

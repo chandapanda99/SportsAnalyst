@@ -659,7 +659,7 @@ class SportsDataverseCFBConnector:
 
     def prepare_enriched(self, season, partition, schedule, manifest_callback=None, progress=None):
         """Enrich selected completed games only; ordinary box-score startup stays cheap."""
-        games = completed_games(schedule, flag="completed")["game_id"].unique().to_list()
+        games = completed_games(schedule, flag="completed")["game_id"].unique().sort().to_list()
         if not games:
             return self.snapshot(
                 season, partition, {"enriched_plays": []}, 0, 0, manifest_callback,
@@ -671,17 +671,21 @@ class SportsDataverseCFBConnector:
             raise ValueError("Select a bounded completed-game sample for play enrichment")
         from sports_analyst.datasets.cfb_enrichment import CFBEnrichment
 
-        rows, successful, complete, failures = [], 0, 0, []
+        by_game, successful, complete, failures = {}, 0, 0, []
         ttl = 3600 if season >= datetime.now(UTC).year else 365 * 86400
         with self.source.lease(f"enrich-partition:{partition}:{season}", seconds=1800):
             enrichment = CFBEnrichment(self.source)
-            for index, game in enumerate(games):
+
+            def model_game(game):
+                with timed_stage("model_game", sport="cfb", season=season, game=game):
+                    return enrichment.game(game, season, self.summary(game, season), ttl)
+
+            for index, (game, future) in enumerate(bounded_results(model_game, games, self.settings.dataset_sync_concurrency)):
                 if progress:
                     progress(game, index, len(games))
                 try:
-                    with timed_stage("model_game", sport="cfb", season=season, game=game):
-                        result = enrichment.game(game, season, self.summary(game, season), ttl)
-                    rows.extend(result["rows"])
+                    result = future.result()
+                    by_game[game] = result["rows"]
                     successful += 1
                     complete += result["provenance"]["source_plays"] == result["provenance"]["processed_plays"]
                 except OptionalDependencyError:
@@ -692,6 +696,8 @@ class SportsDataverseCFBConnector:
                     else:
                         failures.append(error)
                         logger.exception("cfb_enrichment_unavailable game_id=%s season=%s", game, season)
+            # Games finish in any order; keep the stored rows in schedule order.
+            rows = [row for game in games for row in by_game.get(game, [])]
             if not rows:
                 if failures:
                     raise failures[0]

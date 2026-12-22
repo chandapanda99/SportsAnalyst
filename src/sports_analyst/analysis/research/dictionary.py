@@ -465,7 +465,7 @@ def search(manifests: dict, concept: str, limit: int = 20) -> list[dict]:
     ranked = sorted(scored.values(), key=lambda item: (-item["score"], item["dataset"], item["field"]))
     for item in ranked:
         item["seasons"] = sorted(set(item["seasons"]))
-    return ranked[:max(1, min(limit, 40))]
+    return ranked[:max(1, limit)]
 
 
 def downloadable(sport: str, manifests: dict, concept: str, limit: int = 10) -> list[dict]:

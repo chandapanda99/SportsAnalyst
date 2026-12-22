@@ -75,11 +75,11 @@ def game_plays(application, investigation_id, evidence_id):
     if not any(play.play_id == cited.play_id for play in plays):
         plays.append(cited)
         plays.sort(key=lambda play: play.play_id)
-        warnings.append("The saved cited play was not present in the current snapshot and has been preserved")
+        warnings.append("The report's play is missing from the current download, so the saved copy is shown")
     saved = next((item for item in bundle.dataset_manifests if item.manifest_id == cited.dataset_manifest_id), None)
     if saved and saved.sha256 != manifest.sha256:
-        warnings.append("Other plays use the current synced snapshot, which differs from this saved analysis")
-    return {"plays": plays, "coverage": f"{frame.height} recorded game plays in the synced snapshot; completeness is not assumed",
+        warnings.append("The data was downloaded again after this report, so other plays may differ")
+    return {"plays": plays, "coverage": f"{frame.height} recorded plays. Some may be missing from the source",
             "message": "; ".join(warnings) or "Game context includes both teams and non-analysis plays. "
                        "Only the original cited play is report evidence."}
 

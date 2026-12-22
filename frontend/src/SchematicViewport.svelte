@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from './hint';
   import {onDestroy, tick} from 'svelte';
   export let label = 'schematic';
   export let focusX = 50;
@@ -98,19 +99,19 @@
 <div bind:this={root} class="schematic-viewer" class:expanded role={expanded ? 'dialog' : 'region'} aria-modal={expanded ? 'true' : undefined} aria-label={label}>
   <div class="viewer-controls" class:quiet-controls={quietExpand && !expanded}>
     {#if expanded}
-      <button bind:this={closeButton} type="button" on:click={close}>Close expanded view</button>
-      <button type="button" aria-label="Zoom out" disabled={zoom <= 1} on:click={() => scale(zoom - .5)}>−</button>
+      <button bind:this={closeButton} type="button" use:hint={'Go back to the page. Escape works too.'} on:click={close}>Close expanded view</button>
+      <button type="button" aria-label="Zoom out" use:hint={'Zoom out'} disabled={zoom <= 1} on:click={() => scale(zoom - .5)}>−</button>
       <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
-      <button type="button" aria-label="Zoom in" disabled={zoom >= 4} on:click={() => scale(zoom + .5)}>+</button>
-      {#if focusable}<button type="button" on:click={focusPlay}>Focus play</button>{/if}
-      <button type="button" on:click={() => scale(1)}>Full view</button>
+      <button type="button" aria-label="Zoom in" use:hint={'Zoom in'} disabled={zoom >= 4} on:click={() => scale(zoom + .5)}>+</button>
+      {#if focusable}<button type="button" use:hint={'Zoom in on where the play happened.'} on:click={focusPlay}>Focus play</button>{/if}
+      <button type="button" use:hint={'Zoom out to show everything.'} on:click={() => scale(1)}>Full view</button>
     {:else}
-      <button bind:this={expandButton} type="button" class:quiet={quietExpand} on:click={expand}>Expand {label}</button>
+      <button bind:this={expandButton} type="button" class:quiet={quietExpand} use:hint={`Open the ${label} larger, with zoom.`} on:click={expand}>Expand {label}</button>
     {/if}
   </div>
   {#if markers.length}
     <label class="marker-picker">Player or event details
-      <select value={selectedMarker} on:change={(event) => onselect(event.currentTarget.value)}>
+      <select use:hint={'Pick a player or event to highlight it and read its details.'} value={selectedMarker} on:change={(event) => onselect(event.currentTarget.value)}>
         <option value="">Choose a marker</option>{#each markers as marker}<option value={marker.id}>{marker.label}</option>{/each}
       </select>
     </label>
@@ -122,7 +123,7 @@
     <div class="schematic-canvas" style={`width:${zoom * 100}%`}><slot/></div>
   </div>
   {#if selection}
-    <div class="marker-details" role="status"><p>{selection}</p><button type="button" aria-label="Clear marker selection" on:click={onclear}>Clear selection</button></div>
+    <div class="marker-details" role="status"><p>{selection}</p><button type="button" aria-label="Clear marker selection" use:hint={'Remove the highlight.'} on:click={onclear}>Clear selection</button></div>
   {/if}
 </div>
 

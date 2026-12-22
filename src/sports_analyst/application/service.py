@@ -7,7 +7,7 @@ from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Lock, RLock, local
+from threading import Lock, RLock, Thread, local
 from time import perf_counter
 from typing import Any
 
@@ -49,6 +49,24 @@ class _DisabledTelemetry:
     @staticmethod
     def add_outputs(*_args, **_kwargs) -> None:
         return None
+
+
+def preload_model_libraries(settings: Settings) -> None:
+    """Import the model libraries while the report's data loads; each report's worker starts without them."""
+    if settings.model_provider == "azure_foundry" and not settings.foundry_endpoint:
+        return  # Reports are written without a model.
+
+    def load() -> None:
+        from importlib import import_module
+
+        for name in ("langchain_openai", "langchain.agents", "langchain_quickjs", "deepagents"):
+            try:
+                import_module(name)
+            except Exception as error:  # The stage that needs the library reports the failure.
+                logger.debug("model_library_preload_failed name=%s error_type=%s", name, type(error).__name__)
+                return
+
+    Thread(target=load, name="model-library-preload", daemon=True).start()
 
 
 class AnalystApplication:
@@ -429,7 +447,7 @@ class AnalystApplication:
                 eligible = [year for year in years if year in NBA_DATASETS["lineups"].available_seasons]
             metrics.append(metric.model_copy(update={"preparable_seasons": list(eligible)}))
         setup = options.data_setup.model_copy(update={"description": "Download the seasons you plan to analyze. Anything still missing downloads when you run "
-                                                       "the analysis, and source coverage is checked before it starts."})
+                                                       "the analysis."})
         return options.model_copy(update={"automatic_preparation": True, "preparable_seasons": list(years), "metrics": metrics, "data_setup": setup})
 
     def explain_metric(self, metric: str, sport: str = "nfl") -> MetricDefinition:
@@ -693,6 +711,7 @@ class AnalystApplication:
                 metadata=metadata,
                 tags=tags,
         ) as root_span, self.pinned_model_runtime():
+            preload_model_libraries(self.settings)
             bundle = self._investigate(request, identifier, metadata, root_span)
             self.telemetry.add_outputs(
                 root_span,

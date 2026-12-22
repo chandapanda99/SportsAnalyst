@@ -108,6 +108,8 @@ def requirements(request, first_install):
         source = SOCCER_METRICS.get(metric, (None, None))[1]
         if source in {"team_stats", "lineups", "key_events", "expected_goals", "match_analytics", "asa_analytics", "understat_team_matches"}:
             required.add(source)
+        if metric == "appearances":
+            required.add("key_events")  # Substitutions show who came off the bench.
     return required, optional - required
 
 

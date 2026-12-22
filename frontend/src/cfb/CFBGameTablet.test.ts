@@ -38,7 +38,7 @@ it('opens recorded plays with involved actors, a college field, and scoped model
   expect(screen.getByRole('region', {name: /schematic for play p1/})).toBeTruthy();
   expect(screen.getByText(/a full lineup is a template/)).toBeTruthy();
   expect(screen.getByRole('heading', {name: /Recorded involved players \(2\)/})).toBeTruthy();
-  expect(screen.getByText('Sources and field provenance')).toBeTruthy();
+  expect(screen.getByText('Where each value came from')).toBeTruthy();
   expect(screen.getByText(/espn · text parsed · version test/)).toBeTruthy();
   expect(screen.getByText(/Source disagreements/)).toBeTruthy();
   expect(screen.getByText(/cfbd: unavailable; primary ESPN plays retained/)).toBeTruthy();
@@ -61,7 +61,7 @@ it('opens recorded plays with involved actors, a college field, and scoped model
   const marker = screen.getByRole('button', {name: /Verified QB.*illustrative placement/});
   await fireEvent.focus(marker);
   expect(document.querySelector('svg > g:last-child.tooltip')).toBeTruthy();
-  expect(screen.getByRole('heading', {name: /prepared game sample/})).toBeTruthy();
+  expect(screen.getByRole('heading', {name: /Offensive EPA per play, by school/})).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', {name: 'Next play'}));
   expect(screen.getByText(/No participant IDs recorded/)).toBeTruthy();
   expect(screen.queryByRole('button', {name: /Verified QB.*illustrative placement/})).toBeNull();
@@ -95,22 +95,22 @@ it('does not invent scrimmage action for penalties, special teams, missing posit
 it('uses provider air yards, YAC and direction while preserving missing and zero values', async () => {
   const base: CFBRecordedPlay = {...detail().plays[0], yards_gained: 15, air_yards: 10, yards_after_catch: 5, pass_direction: 'right'};
   const view = render(CFBPlayTablet, {event: base, teams: detail().teams});
-  expect(screen.getByText('Air yards: 10 · provider-derived')).toBeTruthy();
-  expect(screen.getByText('YAC: 5 · provider-derived')).toBeTruthy();
+  expect(document.querySelector('.situation')?.textContent).toContain('Air yards: 10');
+  expect(document.querySelector('.situation')?.textContent).toContain('YAC: 5');
   const flight = document.querySelector('.play-path.pass')?.getAttribute('d');
   expect(document.querySelector('.play-path.after-catch')).toBeTruthy();
   const marker = screen.getByRole('button', {name: /Catch · Verified WR/});
   await fireEvent.focus(marker);
   expect(document.querySelector('.event-tooltip')).toBeTruthy();
   await view.rerender({event: {...base, provider_context_json: JSON.stringify({qb_hurry: false, cp: 0, cp_model: 'game_state'})}, teams: detail().teams});
-  const sourceContext = screen.getByText('Available Provider Context (3 fields)').closest('details')!;
+  const sourceContext = screen.getByText('More data for this play (3 fields)').closest('details')!;
   await fireEvent.click(sourceContext.querySelector('summary')!);
   expect(sourceContext.textContent).toContain('false');
   expect(sourceContext.querySelectorAll('dd')[1].textContent).toBe('0');
   expect(sourceContext.textContent).toContain('game_state');
   await view.rerender({event: {...base, id: 'zero', air_yards: 0, yards_after_catch: 0, yards_gained: 0}, teams: detail().teams});
-  expect(screen.getByText('Air yards: 0 · provider-derived')).toBeTruthy();
-  expect(screen.getByText('YAC: 0 · provider-derived')).toBeTruthy();
+  expect(document.querySelector('.situation')?.textContent).toContain('Air yards: 0');
+  expect(document.querySelector('.situation')?.textContent).toContain('YAC: 0');
   await view.rerender({event: {...base, id: 'missing-yac', yards_after_catch: null}, teams: detail().teams});
   expect(document.querySelector('.play-path.after-catch')).toBeNull();
   await view.rerender({event: {...base, id: 'missing-air', air_yards: null, yards_after_catch: null}, teams: detail().teams});

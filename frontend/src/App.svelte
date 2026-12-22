@@ -16,6 +16,7 @@
   import SubjectStep from './SubjectStep.svelte';
   import TimeFrameStep from './TimeFrameStep.svelte';
   import type {DownloadSelection} from './types';
+  import {hint} from './hint';
   import Icon from './Icon.svelte';
   import ModelSettingsDialog from './ModelSettingsDialog.svelte';
   import CompletionToast from './CompletionToast.svelte';
@@ -24,7 +25,7 @@
   import {expandedQuestions} from './expandedQuestions';
   import {initializeBranding} from './sportsBranding';
   import {questionBanks, supplementalQuestionBanks} from './questionCatalog';
-  import {keyMetrics} from './reportHelpers';
+  import {keyMetrics, metricBubble} from './reportHelpers';
   import type {PrefetchedEvidence} from './reportHelpers';
   import {rootIdFor} from './reportThreads';
   import {revealPanel} from './revealPanel';
@@ -225,6 +226,8 @@
   let editNotice = '';
   $: if (resolvedSubject) editNotice = '';
   let metricDirections: Record<string, boolean | null> = {};
+  /** What each metric means, by `sport:metric` and by `sport:label`, for the bubbles in a report. */
+  let metricHelp: Record<string, string> = {};
   let firstEvidence: PrefetchedEvidence | null = null;
   let metricInfo: MetricExplanation | null = null;
   let metricInfoError = '';
@@ -338,7 +341,7 @@
   }
 
   function sourceRole(source: string) {
-    return requiredSources.includes(source) ? 'Required' : suggestedSources.includes(source) ? 'Recommended' : 'Optional enrichment';
+    return requiredSources.includes(source) ? 'Required' : suggestedSources.includes(source) ? 'Recommended' : 'Optional';
   }
 
   function chooseQuickSetup() {
@@ -376,14 +379,17 @@
   // Directions are fetched as soon as a report is chosen, so head-to-head leaders show when it opens.
   async function loadMetricDirections(result: Investigation) {
     const sport = result.run.sport ?? 'nfl';
-    const missing = keyMetrics(result).map(item => item.metric ?? '').filter(metric => metric && !(`${sport}:${metric}` in metricDirections));
+    const names = new Set([...keyMetrics(result).map(item => item.metric ?? ''), ...(result.run.metrics ?? [])]);
+    const missing = [...names].filter(metric => metric && !(`${sport}:${metric}` in metricDirections));
     await Promise.all(missing.map(async metric => {
       try {
         const response = await fetch(`/api/sports/${sport}/metrics/${encodeURIComponent(metric)}`);
         if (!response.ok) return;
         const definition = await response.json();
         metricDirections = {...metricDirections, [`${sport}:${metric}`]: definition.higher_is_better ?? null};
-      } catch { /* The direction cue is optional. */
+        const text = metricBubble(definition);
+        if (text) metricHelp = {...metricHelp, [`${sport}:${metric}`]: text, [`${sport}:${definition.label}`]: text};
+      } catch { /* The direction cue and the explanation are optional. */
       }
     }));
   }
@@ -1566,7 +1572,7 @@
     return minimumLabel || 'offered for selected seasons';
   }
 
-  // `scope` is passed explicitly by templates so the package list re-renders when the Pre-fetch choice changes.
+  // `scope` is passed explicitly by templates so the package list re-renders when the Download ahead choice changes.
   function packageInstallStatus(dataset: string, selectedSeasons = syncSeasons, selectedTeam = resolvedTeam, scope = downloadScope)
       : {state: string; label: string; detail?: string} | null {
     const league = isLeagueDataset(dataset);
@@ -2044,7 +2050,7 @@
 
   async function clearDownloadedData() {
     const scope = activeSport === 'soccer' ? soccerCompetitions.find(item => item.value === selectedCompetition)?.label : activeSport.toUpperCase();
-    if (!window.confirm(`Permanently clear all downloaded ${scope} data for every season? Saved reports and settings stay, but their dataset-backed tools will need a fresh sync. On cloud deployments this clears the shared library for all users.`)) return;
+    if (!window.confirm(`Clear all downloaded ${scope} data, for every season? This can't be undone, but you can download it again. Saved reports and settings stay. If this app is shared, the data is cleared for everyone.`)) return;
     busy = true;
     stage = 'Clearing downloaded data';
     error = '';
@@ -2372,7 +2378,8 @@
     <nav class="sport-tabs" aria-label="Sports">
       {#each sportTabs as sport}
         <button type="button" class:active={activeSport === sport.value} aria-pressed={activeSport === sport.value}
-                disabled={!sport.available || busy} on:click={() => switchSport(sport.value)}>
+                disabled={!sport.available || busy}
+                use:hint={!sport.available ? 'This sport is not available yet.' : busy ? 'Available when the running analysis or download finishes.' : `Switch to ${sport.label}. Each sport has its own teams, metrics and saved reports.`} on:click={() => switchSport(sport.value)}>
           {#if sportLogos[sport.value]}
             <span class="sport-tab-logo" class:nba-logo={sport.value === 'nba'} class:mbb-logo={isCollegeBasketball(sport.value)} class:ncaa-logo={sport.value === 'cfb'}>
               <img src={sportLogos[sport.value]} alt="" aria-hidden="true"/>
@@ -2390,12 +2397,12 @@
       {#if !active && !progressShown}
         <div class="topbar-actions">
           {#if !libraryOpen && !showGuidance && !investigationLoading}
-            <button class="text-button" type="button" aria-controls="getting-started" aria-expanded="false" on:click={showGuide}>
+            <button class="text-button" type="button" aria-controls="getting-started" aria-expanded="false" use:hint={'A short guide to setting up a report.'} on:click={showGuide}>
               <Icon name="book-open" size={16}/>How it works
             </button>
           {/if}
           {#if analysisOptions}
-            <div class="status-chip">
+            <div class="status-chip" use:hint={'The data already stored for this sport. Reports download anything they are missing.'}>
               <Icon name="database" size={16}/>{syncedSeasonCount} {syncedSeasonCount === 1 ? 'season' : 'seasons'} downloaded · {datasets.length} files
             </div>
           {/if}
@@ -2414,7 +2421,7 @@
       <div class="soccer-competition-bar">
         <label for="soccer-competition">Competition</label>
         <span class="soccer-competition-select">
-          <select id="soccer-competition" value={selectedCompetition} disabled={busy}
+          <select id="soccer-competition" use:hint={'Teams, seasons and saved reports all follow the competition you choose.'} value={selectedCompetition} disabled={busy}
                   on:change={(event) => void selectCompetition(event.currentTarget.value)}>
             {#each soccerCompetitions as competition}
               <option value={competition.value}>{competition.label}</option>
@@ -2435,8 +2442,7 @@
     {:else if libraryOpen}
       <section class="data-library" aria-labelledby="data-setup-heading">
         <div class="intro-grid">
-          <p class="section-help">Download seasons ahead of time, refresh a season that is still being played, or clear what is stored.
-            You never have to: an analysis downloads whatever it is missing when it runs.</p>
+          <p class="section-help">Download data ahead of time, update a season in progress, or clear stored data.</p>
           {#if activeSport === 'soccer'}{@render competitionPicker()}{/if}
           <DataManager {activeSport} {sports} {selectedCompetition} {analysisOptions} {setup} {datasets} {comparison} {currentSeason}
                        {resolvedTeam} {syncSeasons} {syncDatasets}
@@ -2495,7 +2501,7 @@
     {:else if active}
       {#key active.run.investigation_id}
         <ReportView {active} {conversationThread} {activeSport} {playerNamesById} bind:followup {followupBusy} {pendingFollowup}
-                    {stage} {runningInvestigationId} {cancelling} {metricDirections} {firstEvidence} {seasonLabel} {datasetLabel}
+                    {stage} {runningInvestigationId} {cancelling} {metricDirections} {metricHelp} {firstEvidence} {seasonLabel} {datasetLabel}
                     {displayDomain} {investigationSubject} {subjectName} {investigationWindow} {focusSection} {openInvestigation}
                     {startNewAnalysis} {cancelRun} {sendFollowup} {editReport} runInProgress={busy}/>
       {/key}

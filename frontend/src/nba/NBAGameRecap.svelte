@@ -1,4 +1,7 @@
 <script lang="ts">
+  import HelpTip from '../HelpTip.svelte';
+  import {BASKETBALL} from '../glossary';
+  import {hint} from '../hint';
   import {onDestroy} from 'svelte';
   import type {Evidence} from '../types';
   import {halfCourt} from '../surfaceGeometry';
@@ -85,13 +88,13 @@
   onDestroy(pause);
 </script>
 
-<section class="nba-recap" aria-label="NBA game recap">
+<section class="nba-recap" aria-label="Game recap">
   <header><div><small>RECORDED GAME RECAP</small><h4>Score margin and shots</h4></div></header>
   <div class="timeline">
     <h5>Score margin by {sport === 'nba' ? 'quarter' : 'half'}</h5>
     {#if points.length}
       <p class="coverage">{points.length} events with a recorded score and clock · {changes.length} lead change{changes.length === 1 ? '' : 's'} ·
-        {stoppages.length} recorded timeout{stoppages.length === 1 ? '' : 's'}. The line connects recorded scores only.</p>
+        {stoppages.length} recorded timeout{stoppages.length === 1 ? '' : 's'}. Select a lead change to open that play.</p>
       <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label={`Score margin timeline: ${label(home)} above the line, ${label(away)} below`}>
         {#each periods as period}
           <line class="period" x1={x(periodStart(period))} x2={x(periodStart(period))} y1={top} y2={height - bottom}/>
@@ -115,7 +118,7 @@
         {/each}
         {#if citedElapsed != null}
           <line class="cited" x1={x(citedElapsed)} x2={x(citedElapsed)} y1={top} y2={height - bottom}/>
-          <text class="cited-label" x={x(citedElapsed) + 3} y={top + 2}>Cited event</text>
+          <text class="cited-label" x={x(citedElapsed) + 3} y={top + 2}>In the report</text>
         {/if}
         {#each changes as change}
           <g class="lead-change" role="button" tabindex="0" transform={`translate(${x(change.elapsed)} ${y(change.margin)})`}
@@ -126,18 +129,18 @@
         {/each}
       </svg>
       <p class="legend"><span class="key line"></span>Recorded margin <span class="key diamond"></span>Lead change
-        <span class="key triangle"></span>Timeout <span class="key cited-key"></span>Cited event
-        {#if moments.length}<span class="key bonus-key"></span>Reached 1-and-1 / double bonus (larger) <span class="key foul-out-key">×</span>Foul-out{/if}</p>
+        <span class="key triangle"></span>Timeout <span class="key cited-key"></span>Event used in the report
+        {#if moments.length}<span class="key bonus-key"></span><HelpTip term label="Reached 1-and-1 / double bonus (larger)" text={BASKETBALL.bonus}/> <span class="key foul-out-key">×</span>Foul-out{/if}</p>
     {:else}<p class="coverage">No events with a recorded score and clock are available, so no margin timeline is drawn.</p>{/if}
   </div>
   <div class="shots">
     <h5>Shot chart · field-goal attempts</h5>
     <div class="filters">
-      <label>Shot {sport === 'nba' ? 'quarter' : 'period'} <select bind:value={quarter} on:change={restartFilters}><option value="all">All {sport === 'nba' ? 'quarters' : 'periods'}</option>
+      <label>Shot {sport === 'nba' ? 'quarter' : 'period'} <select use:hint={'Show shots from one part of the game.'} bind:value={quarter} on:change={restartFilters}><option value="all">All {sport === 'nba' ? 'quarters' : 'periods'}</option>
         {#each shotPeriods as period}<option value={String(period)}>{periodLabel(period)}</option>{/each}</select></label>
-      <label>Shot team <select bind:value={team} on:change={() => {player = 'all'; restartFilters();}}><option value="all">Both teams</option>
+      <label>Shot team <select use:hint={'Show one team’s shots.'} bind:value={team} on:change={() => {player = 'all'; restartFilters();}}><option value="all">Both teams</option>
         {#each teams as code}<option value={code}>{label(code)}</option>{/each}</select></label>
-      <label>Shot player <select bind:value={player} on:change={restartFilters}><option value="all">All players</option>
+      <label>Shot player <select use:hint={'Show one player’s shots.'} bind:value={player} on:change={restartFilters}><option value="all">All players</option>
         {#each players as name}<option value={name}>{name}</option>{/each}</select></label>
     </div>
     <p class="coverage">{located.length} of {matching.length} field-goal attempts have recorded coordinates.
@@ -168,26 +171,26 @@
           <h6>{current.player} · {label(current.team)}</h6>
           <p>{current.description}</p>
           <dl><div><dt>Result</dt><dd>{current.made ? 'Made' : 'Missed'}</dd></div>
-            <div><dt>Shot value</dt><dd>{current.value ?? 'Not recorded'}</dd></div>
+            <div><dt>Points if made</dt><dd>{current.value ?? 'Not recorded'}</dd></div>
             <div><dt>Distance</dt><dd>{current.distance != null ? `${current.distance} ft` : 'Not recorded'}</dd></div>
-            <div><dt>Event</dt><dd>#{current.playId}{current.playId === citedId ? ' · cited' : ''}</dd></div></dl>
-          <button type="button" on:click={() => onopen(current.playId)}>Open in event browser</button>
+            <div><dt>Event</dt><dd>#{current.playId}{current.playId === citedId ? ' · used in the report' : ''}</dd></div></dl>
+          <button type="button" use:hint={'Show the full details of this shot below.'} on:click={() => onopen(current.playId)}>Open event details</button>
         {:else}<p>No recorded shot locations match these filters.</p>{/if}
       </div>
     </div>
     <div class="transport" aria-label="Shot playback controls">
-      <button type="button" aria-label="Previous shot" disabled={!current || selected <= 0} on:click={() => step(-1)}>← Previous</button>
-      <button type="button" class="play" disabled={located.length < 2} aria-pressed={playing} on:click={toggle}>{playing ? 'Pause shots' : 'Play shots'}</button>
-      <button type="button" aria-label="Next shot" disabled={!current || selected >= located.length - 1} on:click={() => step(1)}>Next →</button>
-      <label>Playback pace <select bind:value={speed} on:change={pause}>
+      <button type="button" aria-label="Previous shot" use:hint={'Previous shot'} disabled={!current || selected <= 0} on:click={() => step(-1)}>← Previous</button>
+      <button type="button" class="play" use:hint={'Step through the shots in order, one at a time.'} disabled={located.length < 2} aria-pressed={playing} on:click={toggle}>{playing ? 'Pause shots' : 'Play shots'}</button>
+      <button type="button" aria-label="Next shot" use:hint={'Next shot'} disabled={!current || selected >= located.length - 1} on:click={() => step(1)}>Next →</button>
+      <label>Playback pace <select use:hint={'How long each shot stays on screen.'} bind:value={speed} on:change={pause}>
         <option value={3000}>Slow</option><option value={1500}>Normal</option><option value={750}>Fast</option></select></label>
     </div>
     {#if located.length}
-      <label class="shot-picker">Recorded shot <select value={selected} on:change={event => select(Number(event.currentTarget.value))}>
+      <label class="shot-picker">Recorded shot <select use:hint={'Jump to a shot.'} value={selected} on:change={event => select(Number(event.currentTarget.value))}>
         {#each located as shot, index}<option value={index}>{periodLabel(shot.period)} {shot.clock} · {shot.player} · {shot.made ? 'made' : 'missed'}</option>{/each}
       </select></label>
     {/if}
-    <small>Playback steps between recorded shots at a presentation pace, not game speed. Both teams' shots are drawn on one half court toward the same basket.</small>
+    <small>Both teams' shots are drawn toward the same basket.</small>
   </div>
 </section>
 

@@ -1,11 +1,14 @@
 <script lang="ts">
+  import HelpTip from '../HelpTip.svelte';
+  import {BASKETBALL} from '../glossary';
+  import {hint} from '../hint';
   import {onMount, onDestroy} from 'svelte';
   import {api} from '../api';
   import type {Evidence, NBAGamePlays} from '../types';
   import BasketballPlayTablet from './BasketballPlayTablet.svelte';
   import NBAGameRecap from './NBAGameRecap.svelte';
   import TabletLoading from '../TabletLoading.svelte';
-  import {teamCode} from './nbaRecap';
+  import {periodLabel, teamCode} from './nbaRecap';
   export let play: Evidence;
   export let investigationId: string;
   export let onclose: () => void;
@@ -64,25 +67,27 @@
   $: label = (team: string) => teamCode(play, team);
   $: seasonSpan = play.season ? `${play.season - 1}–${String(play.season).slice(-2)}` : '';
   $: boxScore = detail?.box_score;
+  // College players carry a team ID; the team rows hold the name for it.
+  $: playerTeam = (team: string) => (college && boxScore?.teams.find(row => row.team === team)?.name) || label(team);
 </script>
 
 <section class="nba-game-browser" aria-label={`${league} game event browser`}>
   <header><div><small>{league.toUpperCase()} · RECORDED GAME CONTEXT</small><h3>{matchup}</h3>
     <p>{[seasonSpan, play.visualization?.game_date?.slice(0, 10)].filter(Boolean).join(' · ')}</p>
     {#if setting}<p class="game-setting">{setting}</p>{/if}</div>
-    <button class="close-browser" type="button" on:click={onclose} aria-label={`Close ${league === 'NBA' ? 'NBA' : 'college'} game browser`}>×</button></header>
-  <p class="context-note">Browse both teams’ recorded events, including events outside the analysis filters. The saved report and its evidence stay unchanged.</p>
-  {#if loading}<TabletLoading sport="nba" message="Loading game context…" detail="Loading recorded {['mbb', 'wbb'].includes(play.visualization?.sport ?? '') ? 'college' : 'NBA'} game events… The cited event remains available below." compact/>{/if}
+    <button class="close-browser" type="button" use:hint={'Close the game view'} on:click={onclose} aria-label={`Close ${league === 'NBA' ? 'NBA' : 'college'} game browser`}>×</button></header>
+  <p class="context-note">Look through every recorded event in this game. This does not change the report.</p>
+  {#if loading}<TabletLoading sport="nba" message="Loading game context…" detail="Loading recorded {['mbb', 'wbb'].includes(play.visualization?.sport ?? '') ? 'college' : 'NBA'} game events… The report’s event is shown below." compact/>{/if}
   {#if error}<p role="alert">{error} <button type="button" on:click={() => void load()}>Retry game events</button></p>{/if}
   {#if detail}<p>{detail.coverage}. {detail.message ?? ''}
     {#if detail.retryable}<button type="button" on:click={() => void load()}>Retry game events</button>{/if}</p>{/if}
   {#if boxScore && (boxScore.teams.length || boxScore.players.length)}
-    <h4>Box score · recorded game context</h4>
+    <h4>Box score</h4>
     <p class="table-hint">Swipe horizontally to see all columns.</p>
     <!-- This overflow region needs keyboard focus for horizontal scrolling. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="table-scroll" role="region" aria-label="Team box score" tabindex="0">
-      <table><thead><tr><th>Team</th><th>PTS</th><th>FG</th><th>3PT</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TOV</th></tr></thead>
+      <table><thead><tr><th>Team</th><th><HelpTip term label="PTS" text={BASKETBALL['PTS']}/></th><th><HelpTip term label="FG" text={BASKETBALL['FG']}/></th><th><HelpTip term label="3PT" text={BASKETBALL['3PT']}/></th><th><HelpTip term label="FT" text={BASKETBALL['FT']}/></th><th><HelpTip term label="REB" text={BASKETBALL['REB']}/></th><th><HelpTip term label="AST" text={BASKETBALL['AST']}/></th><th><HelpTip term label="STL" text={BASKETBALL['STL']}/></th><th><HelpTip term label="BLK" text={BASKETBALL['BLK']}/></th><th><HelpTip term label="TOV" text={BASKETBALL['TOV']}/></th></tr></thead>
         <tbody>{#each boxScore.teams as team}<tr><th scope="row">{college ? (team.name ?? label(team.team)) : team.team}</th><td>{stat(team.points)}</td>
           <td>{pair(team.field_goals_made, team.field_goals_attempted)}</td>
           <td>{pair(team.three_point_field_goals_made, team.three_point_field_goals_attempted)}</td>
@@ -92,9 +97,9 @@
     {#if boxScore.players.length}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="table-scroll" role="region" aria-label="Top players" tabindex="0">
-        <table><thead><tr><th>Player</th><th>Team</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>+/-</th></tr></thead>
+        <table><thead><tr><th>Player</th><th>Team</th><th><HelpTip term label="MIN" text={BASKETBALL['MIN']}/></th><th><HelpTip term label="PTS" text={BASKETBALL['PTS']}/></th><th><HelpTip term label="REB" text={BASKETBALL['REB']}/></th><th><HelpTip term label="AST" text={BASKETBALL['AST']}/></th><th><HelpTip term label="+/-" text={BASKETBALL['+/-']}/></th></tr></thead>
           <tbody>{#each boxScore.players as player}<tr><th scope="row">{player.name}{player.position ? ` · ${player.position}` : ''}</th>
-            <td>{label(player.team)}</td><td>{stat(player.minutes)}</td><td>{stat(player.points)}</td><td>{stat(player.rebounds)}</td>
+            <td>{playerTeam(player.team)}</td><td>{stat(player.minutes)}</td><td>{stat(player.points)}</td><td>{stat(player.rebounds)}</td>
             <td>{stat(player.assists)}</td><td>{stat(player.plus_minus)}</td></tr>{/each}</tbody></table>
       </div>
     {/if}
@@ -105,19 +110,19 @@
       home={play.visualization?.home_team_abbreviation ?? 'Home'} away={play.visualization?.away_team_abbreviation ?? 'Away'}/>
   {/if}
   {#if visible.length}
-    <div class="selection-heading"><strong>{String(selected.play_id) === String(play.play_id) ? 'Cited analysis event' : 'Game browsing context · not selected as report evidence'}</strong>
-      <button class="return-cited" type="button" on:click={returnToCited}>Return to cited play</button></div>
+    <div class="selection-heading"><strong>{String(selected.play_id) === String(play.play_id) ? 'Event used in the report' : 'Another event from this game, not used in the report'}</strong>
+      <button class="return-cited" type="button" use:hint={'Go back to the event the report used.'} on:click={returnToCited}>Return to the report’s event</button></div>
   {/if}
   <div class="play-controls">
-    <label>Search game events<input bind:value={filter} placeholder="Player, team, event type or description"/></label>
-    <label>Select game event<select bind:value={selectedId} disabled={loading || !visible.length}>
-      {#each visible as item}<option value={String(item.play_id)}>Q{item.visualization?.period ?? '?'} {item.visualization?.clock ?? ''} · {(item.description ?? 'Recorded event').slice(0, 110)}</option>{/each}
+    <label>Search game events<input use:hint={'Only events that contain this text stay in the list.'} bind:value={filter} placeholder="Player, team, event type or description"/></label>
+    <label>Select game event<select use:hint={'Pick an event to see it below.'} bind:value={selectedId} disabled={loading || !visible.length}>
+      {#each visible as item}<option value={String(item.play_id)}>{item.visualization?.period ? periodLabel(item.visualization.period, item.visualization.sport ?? 'nba') : '?'} {item.visualization?.clock ?? ''} · {(item.description ?? 'Recorded event').slice(0, 110)}</option>{/each}
     </select></label>
-    <button type="button" disabled={loading || index <= 0} on:click={() => select(visible[index - 1]?.play_id)}>Previous event</button>
-    <button type="button" disabled={loading || index < 0 || index >= visible.length - 1} on:click={() => select(visible[index + 1]?.play_id)}>Next event</button>
+    <button type="button" use:hint={'Go to the previous event in this game.'} disabled={loading || index <= 0} on:click={() => select(visible[index - 1]?.play_id)}>Previous event</button>
+    <button type="button" use:hint={'Go to the next event in this game.'} disabled={loading || index < 0 || index >= visible.length - 1} on:click={() => select(visible[index + 1]?.play_id)}>Next event</button>
   </div>
   {#if !visible.length}<p>No recorded game events match this search.</p>
-    <button class="return-cited" type="button" on:click={returnToCited}>Return to cited play</button>
+    <button class="return-cited" type="button" use:hint={'Go back to the event the report used.'} on:click={returnToCited}>Return to the report’s event</button>
   {:else}
     <BasketballPlayTablet play={selected} {onclose}/>
   {/if}

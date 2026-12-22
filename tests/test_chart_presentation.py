@@ -27,7 +27,7 @@ def test_soccer_scoped_tables_deduplicate_and_label_scores_from_selected_team_pe
     add_research_charts(result, request=request)
     assert len(result.charts) == 1
     chart = result.charts[0]
-    assert chart.title == "Filtered sample comparison · Home matches"
+    assert chart.title == "Selected games only · Home matches"
     assert "recorded" not in chart.title
     assert {row["metric"] for row in chart.specification["data"]["values"]} == {"Goals scored (total)", "Goals conceded (total)"}
     assert {row["display_value"] for row in chart.specification["data"]["values"]} == {"19", "6"}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {hint} from './hint';
   import {onMount} from 'svelte';
 
   export let title: string;
@@ -49,7 +50,7 @@
   </span>
   <div class="completion-copy"><strong>{title}</strong><p>{message}</p>
     {#if action}<button type="button" class="completion-action" on:click={() => { action?.run(); ondismiss(); }}>{action.label}</button>{/if}</div>
-  <button type="button" class="completion-dismiss" aria-label={'Dismiss ' + title + ' notification'} on:click={ondismiss}>×</button>
+  <button type="button" class="completion-dismiss" aria-label={'Dismiss ' + title + ' notification'} use:hint={'Dismiss'} on:click={ondismiss}>×</button>
 </section>
 
 <style>

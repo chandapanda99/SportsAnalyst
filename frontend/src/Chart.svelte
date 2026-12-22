@@ -1,6 +1,8 @@
 <script lang="ts">
-    import {applyTeamChartPalette, chartSeriesStyles, contributionBars, DEFAULT_CONTRIBUTION_TONES, teamLogoUrl} from './teamPalettes';
+    import {applyTeamChartPalette, chartSeriesStyles, teamChartSeriesPalette, contributionBars, DEFAULT_CONTRIBUTION_TONES, teamLogoUrl} from './teamPalettes';
     import {branding} from './sportsBranding';
+    import HelpTip from './HelpTip.svelte';
+    import {hint} from './hint';
     import TeamBadge from './TeamBadge.svelte';
     import SchematicViewport from './SchematicViewport.svelte';
     import {chartComparisonKind, chartGuidance, comparisonRows, filterMetric, showEverySeason} from './chartRows';
@@ -13,9 +15,11 @@
         sport?: string;
         season?: number;
         title?: string;
+        /** Looks up what a metric means by its label; empty when there is no explanation. */
+        explainMetric?: (name: string) => string;
     }
 
-    let {specification, team, sport = 'nfl', season, title}: Props = $props();
+    let {specification, team, sport = 'nfl', season, title, explainMetric = () => ''}: Props = $props();
     let target = $state<HTMLDivElement>();
     let visibleTarget = $state<HTMLDivElement>();
     let renderError = $state('');
@@ -32,9 +36,24 @@
     let visibleRows = $derived(rows.filter(row => !metric || row.metric === metric));
     let series = $derived(chartSeriesStyles(specification, team, sport, season));
     let bars = $derived(contributionBars(specification));
+    // Which period each label stands for, so a legend can say "2024–25 (baseline)" instead of naming only the role.
+    let roles = $derived((specification.usermeta as {periodRoles?: Record<string, string>})?.periodRoles ?? {});
+    const withRole = (label: string) => roles[label] ? `${label} (${roles[label]})` : label;
+    let periodLegend = $derived.by(() => {
+        const meta = specification.usermeta as {chartKind?: string; measureLabel?: string; lineKey?: {label: string; dashed: boolean}[]} | undefined;
+        const color = (specification.encoding as {color?: {field?: string}} | undefined)?.color;
+        const labels = Object.keys(roles);
+        if (meta?.chartKind === 'metric-rows' || color?.field !== 'window' || !meta?.measureLabel || labels.length !== 2) return null;
+        const colors = teamChartSeriesPalette(team, 2, sport, season);
+        const mark = specification.mark as {type?: string} | string | undefined;
+        const line = (typeof mark === 'string' ? mark : mark?.type) === 'line';
+        return {measure: meta.measureLabel, lineKey: meta.lineKey ?? [],
+            items: labels.map((label, index) => ({label: withRole(label), color: colors[index], shape: line ? ['circle', 'diamond'][index] : 'square'}))};
+    });
     let grouped = $derived(chartComparisonKind(specification) === 'grouped-observations');
     let anonymousCategories = $derived(grouped && !(specification.usermeta as {colorField?: string})?.colorField);
     let teamName = $derived(branding(team, sport, season).name ?? (/^\d+$/.test(team) ? 'Team Colors' : team));
+    const ROLE_HELP = 'The baseline is the period you chose as the starting point. The comparison is the period measured against it.';
     const symbolPaths: Record<string, string> = {
         square: 'M3 3H13V13H3Z', diamond: 'M8 1L15 8L8 15L1 8Z',
         'triangle-up': 'M8 1L15 14H1Z', 'triangle-down': 'M1 2H15L8 15Z',
@@ -47,6 +66,16 @@
             : null
     );
     let metricRowCount = $derived(Number(metricMetadata?.metricRowCount ?? 0));
+
+    /** The legend above the plot names the metric and both periods, so the plot does not repeat it. */
+    function hidePlotLegends(spec: Record<string, unknown>) {
+        for (const node of [spec, ...((spec.layer as Record<string, unknown>[] | undefined) ?? [])]) {
+            const encoding = node.encoding as Record<string, {field?: string}> | undefined;
+            for (const channel of ['color', 'strokeDash', 'strokeWidth', 'shape']) {
+                if (encoding?.[channel]?.field) encoding[channel] = {...encoding[channel], legend: null} as {field?: string};
+            }
+        }
+    }
 
     $effect(() => {
         const host = target;
@@ -79,6 +108,7 @@
             unfavourable: tokens.getPropertyValue('--color-status-warning').trim() || DEFAULT_CONTRIBUTION_TONES.unfavourable
         };
         const themedSpecification = applyTeamChartPalette(showEverySeason(filterMetric(specification, metric)), team, sport, season, tones);
+        if (periodLegend) hidePlotLegends(themedSpecification);
         // Vega's concatenated plots do not reliably resolve a hidden container's
         // width. Give each metric plot a measured width, including after expand.
         // Three or more short metric plots sit side by side instead of each taking the full width,
@@ -182,41 +212,55 @@
                     {#if item.shape === 'circle'}<circle cx="8" cy="8" r="5" fill="currentColor"/>
                     {:else}<path d={symbolPaths[item.shape]} fill="currentColor"/>{/if}
                 </svg>
-                {anonymousCategories ? 'Recorded categories' : item.label}
+                {anonymousCategories ? 'Recorded categories' : withRole(item.label)}
             </span>
         {/each}
+        {#if Object.keys(roles).length}<HelpTip label="baseline and comparison" text={ROLE_HELP}/>{/if}
     </div>{/if}
     {#if rows.length > 1}<label class="metric-filter">Show metric
-        <select bind:value={metric}><option value="">All metrics</option>{#each rows as row}<option value={row.metric}>{row.metric}</option>{/each}</select>
+        <select bind:value={metric} use:hint={'Show one metric at a time, or all of them.'}><option value="">All metrics</option>{#each rows as row}<option value={row.metric}>{row.metric}</option>{/each}</select>
     </label>{/if}
-    {#if missingPeriods.length}<p class="coverage-note">This view has no calculated values for {missingPeriods.join(', ')}. Check the overall season summary and coverage details.</p>{/if}
-    {#if matrixMode}<ComparisonMatrix rows={matrix.filter(row => !metric || row.metric === metric)} {periods}
+    {#if missingPeriods.length}<p class="coverage-note">This view has no calculated values for {missingPeriods.join(', ')}. The report’s method section says what data was available.</p>{/if}
+    {#if matrixMode}<ComparisonMatrix rows={matrix.filter(row => !metric || row.metric === metric)} {periods} {explainMetric}
         sampleLabel={(specification.usermeta as {sampleLabel?: string})?.sampleLabel ?? 'Sample'}/>{/if}
     {#if !matrixMode}<details class="metric-values">
-        <summary>View Exact Values</summary>
+        <summary use:hint={'The numbers behind this chart, with sample sizes.'}>View exact values</summary>
         <div class="value-rows" aria-label="Exact metric comparison">
         {#each visibleRows as row}
-            <section><h4>{row.metric}</h4><dl>{#each row.entries as entry}<div><dt>{entry.series}
+            <section><h4><HelpTip term label={row.metric} text={explainMetric(row.metric)}/></h4><dl>{#each row.entries as entry}<div><dt>{entry.series}
                 {#if entry.context}<small>{entry.context}</small>{/if}
                 {#if entry.sample !== undefined}<small>Sample: {entry.sample.toLocaleString()}</small>{/if}
             </dt><dd>{entry.value}</dd></div>{/each}</dl>
                 {#if row.change !== null}<p>{chartComparisonKind(specification) === 'subject-comparison' ? 'Difference' : 'First to last change'}: {row.change}</p>{/if}
             </section>
         {/each}
-        {#if !grouped && !['monthly-trend', 'subject-trend'].includes(chartComparisonKind(specification))}<small>Changes are numeric differences, not a judgment of improvement.</small>{/if}
+        {#if !grouped && !['monthly-trend', 'subject-trend'].includes(chartComparisonKind(specification))}<small>A plus or minus sign shows direction only. For some metrics, lower is better.</small>{/if}
         </div>
     </details>{/if}
 {/if}
 {#if matrixMode}
-  {#if hasPlot}<button class="matrix-plot-toggle" type="button" aria-expanded={showChart} onclick={() => showChart = !showChart}>{showChart ? 'Hide plot' : 'Explore comparable measurements'}</button>
-  {:else}<p class="coverage-note">A comparison plot requires at least two comparable periods. Available values are shown above.</p>{/if}
-{:else if rows.length}<button class="chart-toggle" type="button" aria-expanded={showChart} onclick={() => showChart = !showChart}>{showChart ? 'Hide comparison chart' : 'Show comparison chart'}</button>{/if}
+  {#if hasPlot}<button class="matrix-plot-toggle" type="button" aria-expanded={showChart} use:hint={showChart ? 'Hide the chart.' : 'Draw these numbers as a chart.'} onclick={() => showChart = !showChart}>{showChart ? 'Hide chart' : 'Show as a chart'}</button>
+  {:else}<p class="coverage-note">A chart needs values from at least two periods. What was measured is in the table above.</p>{/if}
+{:else if rows.length}<button class="chart-toggle" type="button" aria-expanded={showChart} use:hint={showChart ? 'Hide the chart.' : 'Draw these numbers as a chart.'} onclick={() => showChart = !showChart}>{showChart ? 'Hide comparison chart' : 'Show comparison chart'}</button>{/if}
 {#if bars}
     <div class="series-key" aria-label="Bar colour key">
         <span><svg viewBox="0 0 16 16" aria-hidden="true" class="tone-favourable"><path d={symbolPaths.square} fill="currentColor"/></svg>Better for the team</span>
         <span><svg viewBox="0 0 16 16" aria-hidden="true" class="tone-unfavourable"><path d={symbolPaths.square} fill="currentColor"/></svg>Worse for the team</span>
     </div>
-    {#if bars.title}<p class="chart-guidance">{bars.title}. Bars left of zero lowered it; bars right of zero raised it.</p>{/if}
+    {#if bars.title}<p class="chart-guidance">{bars.title}. Bars to the left lowered it; bars to the right raised it.</p>{/if}
+{/if}
+{#if periodLegend}
+    <div class="series-key" role="group" aria-label={`${periodLegend.measure} legend`}>
+        <strong>{periodLegend.measure}</strong>
+        {#each periodLegend.items as item}
+            <span><svg viewBox="0 0 16 16" aria-hidden="true" style:color={item.color}>{#if item.shape === 'circle'}<circle cx="8" cy="8" r="5" fill="currentColor"/>{:else}<path d={symbolPaths[item.shape]} fill="currentColor"/>{/if}</svg>{item.label}</span>
+        {/each}
+        {#each periodLegend.lineKey as line}
+            <span class="line-key"><svg viewBox="0 0 28 16" aria-hidden="true"><path d="M1 8H27" fill="none" stroke="currentColor"
+                stroke-width={line.dashed ? 2 : 3} stroke-dasharray={line.dashed ? '2 4' : undefined}/></svg>{line.label}</span>
+        {/each}
+        <HelpTip label="baseline and comparison" text={ROLE_HELP}/>
+    </div>
 {/if}
 {#if !matrixMode || (showChart && hasPlot)}
 <div class="chart-visual" class:compact={rows.length > 0 && !showChart}>
@@ -233,7 +277,10 @@
     .chart-guidance {font-size:var(--text-md); line-height:1.6; color:var(--color-text-secondary); margin:.25rem 0 .75rem;}
     .series-key {display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; border:1px solid var(--line); border-radius:var(--radius-sm); padding:.65rem .8rem;}
     .series-key span {display:flex; align-items:center; gap:.45rem; font-size:var(--text-md); font-weight:600;}
+    .series-key strong {font-size:var(--text-md); font-weight:600; color:var(--color-text-primary);}
     .series-key svg {width:1rem; height:1rem; flex:none;}
+    .series-key .line-key svg {width:1.75rem;}
+    .series-key .line-key {color:var(--color-text-secondary);}
     .tone-favourable {color:var(--color-status-positive, var(--color-accent-primary));}
     .tone-unfavourable {color:var(--color-status-warning);}
     /* Category bars set their own height; the default frame would letterbox them. */

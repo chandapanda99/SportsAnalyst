@@ -1,6 +1,7 @@
 # Sports Tool Guide
 
-This guide describes the analytical tools and capabilities exposed across NFL, NBA, men's and women's college basketball, college football and soccer. It distinguishes implemented investigation behavior from catalog
+This guide describes the analytical tools and capabilities exposed across NFL, NBA, men's and women's college basketball, college football and soccer. It distinguishes
+implemented investigation behavior from catalog
 entries that reserve the intended product surface.
 
 ## Discovering capabilities
@@ -21,7 +22,8 @@ catalog does not necessarily mean that it produces a separate execution record y
 ### Guided workbench
 
 The options response includes `data_setup`: `required_datasets`, `recommended_datasets`, source `descriptions`, a `label`, and a summary `description`. Each plugin owns its
-quick-setup policy, which the Data library offers as its recommended setup. Older option payloads remain supported through optional frontend metadata and a default backend model; investigation payloads and stored reports are
+quick-setup policy, which the Data library offers as its recommended setup. Older option payloads remain supported through optional frontend metadata and a default backend
+model; investigation payloads and stored reports are
 unchanged.
 
 The setup page has five numbered steps: report type, subject, time frame, focus and question. For a sport with neither player subjects
@@ -37,8 +39,8 @@ readiness item focuses the relevant step. **Run analysis** stays disabled while 
 progress channel.
 
 The **Data library** (`#/data`) holds optional pre-fetching: seasons, packages, per-team game details for college football and soccer, current-season refreshes
-and clearing downloaded data. Downloads require an explicit click, with local installation status displayed separately from package selection. The
-**Pre-fetch** panel separates small league-wide data from game detail. For college football and soccer, game detail can be limited to a
+and clearing downloaded data. Downloads require an explicit click, with local installation status displayed separately from package selection. The **Download ahead** panel
+separates small league-wide data from game detail. For college football and soccer, game detail can be limited to a
 team or, in college football, a conference; other sports download whole-season files.
 
 Reports display the answer and a key-metrics stat sheet first: one row per metric and a column per period, or for a head-to-head a column per subject with the
@@ -61,12 +63,14 @@ Every investigation identifies:
 Legacy NFL payloads remain valid: a missing sport defaults to `nfl`, a missing explicit subject is inferred from `scope.team`, and legacy `baseline_season` /
 `comparison_season` values become complete-season windows. Current NFL windows use the inclusive `weeks` pair directly; NBA windows add a normalized `segment` value.
 
-Dataset identity includes sport, dataset, season and, where applicable, competition, partition and provider/version. Internal play-by-play queries always include the sport boundary, so an NBA
+Dataset identity includes sport, dataset, season and, where applicable, competition, partition and provider/version. Internal play-by-play queries always include the sport
+boundary, so an NBA
 investigation cannot read NFL data and vice versa.
 
 ### Shared representative-evidence selector
 
-Football and NBA representative plays use the deterministic, versioned `diverse-v1` selector. Candidates from the baseline and comparison windows are considered together, then up to four distinct
+Football and NBA representative plays use the deterministic, versioned `diverse-v1` selector. Candidates from the baseline and comparison windows are considered together, then
+up to four distinct
 items are selected per window in this stable role order:
 
 1. `typical` — closest to the ordinary recorded outcome for that window;
@@ -172,7 +176,8 @@ loader’s expected argument.
 
 Both teams and players are primary subjects. The plugin exposes only the 30 current NBA franchises as team subjects and excludes All-Star, Rising Stars, and other event-team
 records. Player options are resolved from synced data for those franchises. The frontend loads each sport's player list and filters it by name, identifier, or
-team as the user types, also asking the server for matches. A player investigation normally includes all team stints in the selected period. Supplying `subject.team_id` limits a traded player to one stint.
+team as the user types, also asking the server for matches. A player investigation normally includes all team stints in the selected period. Supplying `subject.team_id` limits
+a traded player to one stint.
 
 ### NBA periods
 
@@ -193,8 +198,8 @@ The plugin offers only segments whose boundaries can be validated against synced
 Standard phases are derived from schedule fields and playoff labels. Non-schedule boundaries use a reviewed, versioned milestone table, currently covering ending seasons 2022
 through 2026. The current before/after milestone design uses the All-Star boundary.
 
-A **Date ranges** comparison selects the regular-season and playoff games between two inclusive dates in each window's season
-(limited to one phase when the season type is regular season or playoffs). Dates are checked against the synced ESPN schedule: a window
+A **Date ranges** comparison selects the regular-season and playoff games between two inclusive dates in each window's season (limited to one phase when the season type is
+regular season or playoffs). Dates are checked against the synced ESPN schedule: a window
 with no schedule, or no scheduled games between its dates, fails with an explicit message rather than measuring an empty or
 approximate sample. Schedule dates are the recorded UTC dates. Aggregate lineup releases cannot be cut by date, so lineup metrics for
 date windows are rebuilt from play-by-play.
@@ -233,24 +238,24 @@ centers and forwards on rebounding, guards on playmaking and wings on scoring, w
 
 ### NBA v1 execution status
 
-|                       Capability                       | Status                                                                                    |
-|:------------------------------------------------------:|-------------------------------------------------------------------------------------------|
-|                 `compare_time_windows`                 | Implemented for team and player box-score metrics                                         |
-|                `analyze_season_trends`                 | Implemented as a multi-season chart plus the two selected-window aggregates               |
-|               Traded-player stint filter               | Implemented                                                                               |
-|       `find_representative_possessions` behavior       | Implemented from both windows of synced play-by-play as part of the investigation         |
-|                   Lineup comparison                    | Implemented when compatible lineup seasons are synced for both windows                    |
-|   Local/live-derived V3 possession/lineup enrichment   | Implemented when matching rows are registered; no V3 bulk release is currently advertised |
-|      `analyze_game_trends`, `rank_game_outliers`       | Executed for box-score analyses, with game variability and comparison-window extremes     |
-|               `benchmark_against_league`               | Executed for team analyses when the comparison release contains league rows               |
-|                 `adjust_for_opponents`                 | Executed as descriptive schedule context when opponent identities are available, plus a leave-one-game-out opponent-adjusted offensive, defensive and net rating labelled as an estimate (full-league box scores) |
-|                `compare_shot_profiles`                 | Executed for shooting analyses from recorded play-by-play shot value/distance             |
-|                 `compare_player_usage`                 | Executed for player analyses to separate minutes/involvement from efficiency              |
-|              `analyze_lineup_performance`              | Executed with named units, minutes, possessions, ratings, contribution, and roster status |
-|              `analyze_situational_split`               | Executed for box-score analyses: venue, opponent and rest from box scores; quarter, score state and clutch from field-goal attempts |
-|               `decompose_metric_change`                | Executed for shooting analyses: the points-per-attempt change split into shot mix and shot-making by zone |
-|             `compare_possession_outcomes`              | Executed for team offense, defense, turnover and rebounding analyses from play-by-play event order: share of possessions ending in a score or turnover, transition and second-chance possessions, points per possession (opponents' possessions for team defense) |
-|                  `query_play_by_play`                  | Catalog surface                                                                           |
+|                     Capability                     | Status                                                                                                                                                                                                                                                            |
+|:--------------------------------------------------:|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|               `compare_time_windows`               | Implemented for team and player box-score metrics                                                                                                                                                                                                                 |
+|              `analyze_season_trends`               | Implemented as a multi-season chart plus the two selected-window aggregates                                                                                                                                                                                       |
+|             Traded-player stint filter             | Implemented                                                                                                                                                                                                                                                       |
+|     `find_representative_possessions` behavior     | Implemented from both windows of synced play-by-play as part of the investigation                                                                                                                                                                                 |
+|                 Lineup comparison                  | Implemented when compatible lineup seasons are synced for both windows                                                                                                                                                                                            |
+| Local/live-derived V3 possession/lineup enrichment | Implemented when matching rows are registered; no V3 bulk release is currently advertised                                                                                                                                                                         |
+|    `analyze_game_trends`, `rank_game_outliers`     | Executed for box-score analyses, with game variability and comparison-window extremes                                                                                                                                                                             |
+|             `benchmark_against_league`             | Executed for team analyses when the comparison release contains league rows                                                                                                                                                                                       |
+|               `adjust_for_opponents`               | Executed as descriptive schedule context when opponent identities are available, plus a leave-one-game-out opponent-adjusted offensive, defensive and net rating labelled as an estimate (full-league box scores)                                                 |
+|              `compare_shot_profiles`               | Executed for shooting analyses from recorded play-by-play shot value/distance                                                                                                                                                                                     |
+|               `compare_player_usage`               | Executed for player analyses to separate minutes/involvement from efficiency                                                                                                                                                                                      |
+|            `analyze_lineup_performance`            | Executed with named units, minutes, possessions, ratings, contribution, and roster status                                                                                                                                                                         |
+|            `analyze_situational_split`             | Executed for box-score analyses: venue, opponent and rest from box scores; quarter, score state and clutch from field-goal attempts                                                                                                                               |
+|             `decompose_metric_change`              | Executed for shooting analyses: the points-per-attempt change split into shot mix and shot-making by zone                                                                                                                                                         |
+|           `compare_possession_outcomes`            | Executed for team offense, defense, turnover and rebounding analyses from play-by-play event order: share of possessions ending in a score or turnover, transition and second-chance possessions, points per possession (opponents' possessions for team defense) |
+|                `query_play_by_play`                | Catalog surface                                                                                                                                                                                                                                                   |
 
 Possession outcomes are estimates. ESPN play-by-play has no possession id, so a possession ends on a made field goal (and-one free throws
 stay with it), a made final free throw, a turnover, a defensive rebound or the end of a period. Transition means the possession began on a
@@ -378,7 +383,8 @@ non-penalty xG, and goals minus xG per match. Player scoring analysis supports r
 fetched and cached when requested. Match evidence also displays each team's recorded xG. Sync Team Match Statistics (and lineups for players) before selecting these metrics.
 Existing xG snapshots remain compatible; xG coverage is tracked independently internally and shown alongside the bundled match statistics.
 Missing values are excluded, never replaced with zero, and comparisons report their qualifying-match coverage. Both windows need recorded values.
-Historical coverage is not guaranteed; selectable metrics require recorded values in both windows. Source samples are documented in the [research verification guide](research-workflow.md#verification).
+Historical coverage is not guaranteed; selectable metrics require recorded values in both windows. Source samples are documented in
+the [research verification guide](research-workflow.md#verification).
 These are match statistics, not shot-location data or tracking replay.
 See the [SportsDataverse Core statistics documentation](https://js.sportsdataverse.org/docs/soccer/reference/core#espnsoccereventcompetitorstatistics).
 
@@ -492,15 +498,16 @@ a retry; existing cited NFL plays remain usable while full-game context loads.
 
 ## Evidence, provenance, and exports
 
-The sport plugins return sport-correct findings, charts, representative evidence, tool records, and source manifests. Reports and export bundles retain dataset hashes, evidence
+The sport plugins return sport-correct findings, charts, representative evidence, tool records, and source manifests. Reports and export bundles retain dataset hashes,
+evidence
 selection metadata, and source provenance. Football evidence keeps the field visualization; basketball evidence uses the basketball renderer described above.
 
 Follow-up questions reuse the saved investigation context. History is scoped by sport in the workbench.
 
 Investigation progress is streamed over server-sent events. If that stream disconnects, the frontend checks the persisted status. A completed result is rendered only after
 both its full bundle and conversation thread pass completeness checks; transient persistence/read races are retried with bounded backoff. Analyses and downloads
-keep running while the reader opens other views: the Film Room lists the running job, and a result that completes away from the progress view is announced with an
-**Open report** notice rather than opened over the reader's current page.
+keep running while the reader opens other views: the Film Room lists the running job, and a result that completes away from the progress view is announced with an **Open
+report** notice rather than opened over the reader's current page.
 
 The desktop uses an AppData-backed SQLite queue and a managed sibling worker;
 command-line development retains in-process execution. See [environment settings](environment.md).
@@ -516,10 +523,10 @@ A new sport should implement the shared connector and plugin contracts, register
 all storage keys sport-scoped. A new tool should declare its inputs and data requirements, return deterministic evidence, and degrade explicitly when required fields or
 datasets are unavailable.
 
-
 ## CLI reference
 
-The web application is the primary interface. The CLI supports sport-specific data sync, manifest inspection, investigation inspection/export, and NFL full-season `ask` requests.
+The web application is the primary interface. The CLI supports sport-specific data sync, manifest inspection, investigation inspection/export, and NFL full-season `ask`
+requests.
 Investigations in the other sports are created in the web application or through the HTTP API.
 
 ```powershell
@@ -573,16 +580,16 @@ Run `uv run sports-analyst --help` or append `--help` to a subcommand for its cu
 
 FastAPI exposes:
 
-| Area | Endpoints |
-|:---:|---|
-| Runtime | `GET /api/health`, `GET /api/capabilities`, `GET /api/sports`, `GET/PUT /api/model-settings` |
-| Data | `GET /api/datasets?sport={sport}`, `DELETE /api/datasets/{sport}`, `GET /api/data-sources`, `POST /api/datasets/{sport}/sync`, `POST /api/datasets/{sport}/sync-stream`, `GET /api/dataset-jobs/{id}/status`, `GET /api/dataset-jobs/{id}/events` |
-| Sport catalog | `GET /api/sports/{sport}/options`, `GET /api/sports/{sport}/tools`, `GET /api/sports/{sport}/metrics/{metric}`, `GET /api/sports/{sport}/players`, `GET /api/sports/{sport}/download-catalog` |
-| College directories | `GET /api/sports/{sport}/catalog` (`cfb`, `mbb`, `wbb`), `GET /api/sports/cfb/players/{id}/seasons` |
-| Investigations | `POST /api/investigations`, `POST /api/investigations/stream`, `GET /api/investigations?sport={sport}`, `GET/DELETE /api/investigations/{id}`, `GET /api/investigations/{id}/events`, `GET /api/investigations/{id}/status`, `POST /api/investigations/{id}/cancel` |
-| Conversation | `GET /api/investigations/{id}/thread`, `POST /api/investigations/{id}/follow-ups`, `POST /api/investigations/{id}/follow-ups/stream` |
-| Evidence | `GET /api/investigations/{id}/evidence/{evidence_id}`, `POST /api/investigations/{id}/evidence/batch`, `POST /api/investigations/{id}/evidence/{evidence_id}/plays` |
-| Reports | `GET /api/investigations/{id}/export?format=html`, `GET /api/investigations/{id}/export?format=markdown` |
+|        Area         | Endpoints                                                                                                                                                                                                                                                           |
+|:-------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|       Runtime       | `GET /api/health`, `GET /api/capabilities`, `GET /api/sports`, `GET/PUT /api/model-settings`                                                                                                                                                                        |
+|        Data         | `GET /api/datasets?sport={sport}`, `DELETE /api/datasets/{sport}`, `GET /api/data-sources`, `POST /api/datasets/{sport}/sync`, `POST /api/datasets/{sport}/sync-stream`, `GET /api/dataset-jobs/{id}/status`, `GET /api/dataset-jobs/{id}/events`                   |
+|    Sport catalog    | `GET /api/sports/{sport}/options`, `GET /api/sports/{sport}/tools`, `GET /api/sports/{sport}/metrics/{metric}`, `GET /api/sports/{sport}/players`, `GET /api/sports/{sport}/download-catalog`                                                                       |
+| College directories | `GET /api/sports/{sport}/catalog` (`cfb`, `mbb`, `wbb`), `GET /api/sports/cfb/players/{id}/seasons`                                                                                                                                                                 |
+|   Investigations    | `POST /api/investigations`, `POST /api/investigations/stream`, `GET /api/investigations?sport={sport}`, `GET/DELETE /api/investigations/{id}`, `GET /api/investigations/{id}/events`, `GET /api/investigations/{id}/status`, `POST /api/investigations/{id}/cancel` |
+|    Conversation     | `GET /api/investigations/{id}/thread`, `POST /api/investigations/{id}/follow-ups`, `POST /api/investigations/{id}/follow-ups/stream`                                                                                                                                |
+|      Evidence       | `GET /api/investigations/{id}/evidence/{evidence_id}`, `POST /api/investigations/{id}/evidence/batch`, `POST /api/investigations/{id}/evidence/{evidence_id}/plays`                                                                                                 |
+|       Reports       | `GET /api/investigations/{id}/export?format=html`, `GET /api/investigations/{id}/export?format=markdown`                                                                                                                                                            |
 
 Dataset sync and investigation progress use server-sent events or status polling, selected by runtime capabilities. The frontend recovers
 interrupted work through the status endpoint and validates the complete

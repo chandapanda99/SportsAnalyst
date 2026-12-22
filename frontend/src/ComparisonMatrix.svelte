@@ -1,9 +1,12 @@
 <script lang="ts">
+  import HelpTip from './HelpTip.svelte';
+  import {hint} from './hint';
   export interface SummaryRow {
     metric: string; category: string; availablePeriods: number;
     cells: {period: string; status: string; entries: {value: string; sample?: number; context?: string; evidence_id: string}[]}[];
   }
-  let {rows, periods, sampleLabel = 'Sample'}: {rows: SummaryRow[]; periods: string[]; sampleLabel?: string} = $props();
+  let {rows, periods, sampleLabel = 'Sample', explainMetric = () => ''}: {rows: SummaryRow[]; periods: string[]; sampleLabel?: string;
+    explainMetric?: (name: string) => string} = $props();
 </script>
 
 <div class="comparison-matrix" role="region" aria-label="Selected-season comparison">
@@ -11,12 +14,12 @@
     <thead><tr><th scope="col">{rows.some(row => row.category) ? 'Category / metric' : 'Metric'}</th>
       {#each periods as period}<th scope="col">{period}</th>{/each}</tr></thead>
     <tbody>{#each rows as row}<tr>
-      <th scope="row">{row.category || row.metric}{#if row.category}<small>{row.metric}</small>{/if}</th>
+      <th scope="row">{#if row.category}{row.category}{:else}<HelpTip term label={row.metric} text={explainMetric(row.metric)}/>{/if}{#if row.category}<small>{row.metric}</small>{/if}</th>
       {#each row.cells as cell}<td>
         {#if cell.entries.length}
-          {#each cell.entries as entry}<div title={entry.context}><strong>{entry.value}</strong>
+          {#each cell.entries as entry}<div use:hint={entry.context}><strong>{entry.value}</strong>
             {#if entry.sample !== undefined}<small>{sampleLabel}: {entry.sample.toLocaleString()}</small>{/if}</div>{/each}
-        {:else}<span class="missing" title="No registered measurement for this period. This is not zero or proof that source data is unavailable.">
+        {:else}<span class="missing" use:hint={'Nothing was measured for this period. It does not mean zero.'}>
           <span aria-hidden="true">—</span><small>No measurement</small></span>{/if}
       </td>{/each}
     </tr>{/each}</tbody>

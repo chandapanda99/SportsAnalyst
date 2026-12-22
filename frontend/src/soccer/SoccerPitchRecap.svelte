@@ -1,4 +1,8 @@
 <script lang="ts">
+  import HelpTip from '../HelpTip.svelte';
+  import {SOCCER} from '../glossary';
+  import {hint} from '../hint';
+  import {fieldLabel} from '../metricFormat';
   import {onDestroy, tick} from 'svelte';
   import {surface} from '@sportsdataverse/sporty';
   import {toSVG} from '@sportsdataverse/sporty/svg';
@@ -135,37 +139,37 @@
 
 <section class="pitch-recap" aria-label="Soccer pitch event recap">
   <header><div><small>RECORDED EVENT RECAP</small><h4>On the pitch</h4></div>
-    <span class="source">{sourceName(source) || 'No spatial source acquired'}</span></header>
+    <span class="source">{sourceName(source) || 'No location data'}</span></header>
   {#if providers.length}
     <div class="filters">
-      <label>Recap source <select value={source} on:change={event => {provider = event.currentTarget.value; changeSource();}}>
+      <label>Recap source <select use:hint={'Each source records different events, so they are shown separately.'} value={source} on:change={event => {provider = event.currentTarget.value; changeSource();}}>
         {#each providers as name}<option value={name}>{sourceName(name)}</option>{/each}
       </select></label>
-      <label>Recap team <select bind:value={team} on:change={restartFilters}><option value="all">Both teams</option>
+      <label>Recap team <select use:hint={'Show one team’s events.'} bind:value={team} on:change={restartFilters}><option value="all">Both teams</option>
         {#each teams as [id, name]}<option value={id}>{name === 'Recorded team' ? `Team ${id}` : name}</option>{/each}
       </select></label>
-      <label>Event type <select bind:value={kind} on:change={restartFilters}><option value="all">All recorded types</option>
+      <label>Event type <select use:hint={'Show one type of event, such as shots or passes.'} bind:value={kind} on:change={restartFilters}><option value="all">All recorded types</option>
         {#each kinds as value}<option value={value}>{value}</option>{/each}
       </select></label>
-      {#if possessions.length}<label>Possession <select bind:value={possession} on:change={restartFilters}>
+      {#if possessions.length}<label>Possession <select use:hint={'Show one spell of possession, using the source’s own numbering.'} bind:value={possession} on:change={restartFilters}>
         <option value="all">All recorded possessions</option>{#each possessions as value}<option value={value}>{value}</option>{/each}
       </select></label>{/if}
     </div>
-    <p class="coverage">{events.length} of {visibleCount} source events available in this visual · {filtered.length} match the filters.
-      {#if visibleCount > events.length}This recap is incomplete; omitted events are not reconstructed.{/if}</p>
-  {:else}<p class="coverage">No spatial event dataset is attached to this match. Recorded timeline context remains available below.</p>{/if}
+    <p class="coverage">{events.length} of {visibleCount} recorded events can be shown · {filtered.length} match the filters.
+      {#if visibleCount > events.length}The rest are left out, so this recap is incomplete.{/if}</p>
+  {:else}<p class="coverage">This match has no event locations. The timeline is still available.</p>{/if}
   <div class="recap-grid">
     <div class="pitch-wrap" bind:this={pitchWrap}>
       {#if current?.start || recap.zone}
       <div class="view-toolbar">
         <span>{detailKey ? 'Shot detail' : focused ? 'Final third · vertical view' : 'Full pitch'}</span>
-        {#if shotEvent && third && !detailKey}<button type="button" on:click={() => fullPitch = !fullPitch}>{fullPitch ? 'Focus on shot' : 'Show full pitch'}</button>{/if}
+        {#if shotEvent && third && !detailKey}<button type="button" use:hint={fullPitch ? 'Zoom in on the end of the pitch where the shot was taken.' : 'Zoom out to the whole pitch.'} on:click={() => fullPitch = !fullPitch}>{fullPitch ? 'Focus on shot' : 'Show full pitch'}</button>{/if}
       </div>
       {#if detailKey && current?.shot}
         <section class="shot-detail" aria-label="Selected shot detail">
-          <button type="button" bind:this={closeDetail} on:click={returnToPitch}>← Back to pitch</button>
+          <button type="button" bind:this={closeDetail} use:hint={'Close the goal view.'} on:click={returnToPitch}>← Back to pitch</button>
           <ShotGoalView shot={current.shot}/>
-          <p class="coverage">Animated reveal of recorded placement; no ball flight is reconstructed.</p>
+          <p class="coverage">Shows where the shot was heading, not the path of the ball.</p>
         </section>
       {:else}
       {#key `${current?.key}:${focused}`}
@@ -228,36 +232,35 @@
       {/if}
       {#if current?.provider === 'espn' && !current.start && !recap.zone}<p class="location-gap">The selected timeline event has no recorded pitch coordinates.</p>{/if}
       {#if source === 'espn' && !current?.shot && fotmobShots.length && (recap.category === 'goal' || recap.category === 'shot')}
-        <p class="location-gap">FotMob has {fotmobShots.length} shots for this match, but this timeline event has no uniquely verified shot match.</p>
-        <button type="button" on:click={() => {provider = 'fotmob'; changeSource();}}>Browse recorded FotMob shots</button>
+        <p class="location-gap">FotMob has {fotmobShots.length} shots for this match, but none could be matched to this event with certainty.</p>
+        <button type="button" use:hint={'Switch the source to FotMob to look through its shots.'} on:click={() => {provider = 'fotmob'; changeSource();}}>Browse recorded FotMob shots</button>
       {/if}
-      {#if focusTimelineKey && source !== 'espn'}<p class="coverage">Browsing a separate source stream. Select a timeline event to return to its recap.</p>{/if}
+      {#if focusTimelineKey && source !== 'espn'}<p class="coverage">You are looking at another source’s events. Select a timeline event to go back.</p>{/if}
       {#if current?.qualifiers.spatial_provider}<p class="coverage">Spatial context: {sourceName(String(current.qualifiers.spatial_provider))} · matched event {String(current.qualifiers.spatial_event_id)}.</p>{/if}
       {#if current?.shot}
         <p class="shot-caption"><strong>{current.shot.outcome === 'saved' ? 'Saved' : current.shot.outcome === 'blocked' ? 'Blocked' : current.shot.outcome === 'goal' ? 'Goal' : 'Missed / other shot'}</strong>
-          · Point = shot origin. Dashed line = static connection between recorded positions, not ball flight.</p>
+          · The dot is where the shot was taken. The dashed line joins it to where the shot ended, not the ball’s real path.</p>
         {#if !shotEndpoint && (current.shot.outcome === 'blocked' || current.shot.outcome === 'saved')}
           <p class="location-gap">The {current.shot.outcome === 'blocked' ? 'block' : 'save'} location was not recorded.</p>
         {/if}
         {#if !detailKey}
-          {#if !shotEndpoint}<button type="button" class="ball-detail-fallback" bind:this={fallbackShotTrigger} on:click={openShot} aria-label="Open shot detail">
+          {#if !shotEndpoint}<button type="button" class="ball-detail-fallback" bind:this={fallbackShotTrigger} use:hint={'See where the shot was heading, from in front of the goal.'} on:click={openShot} aria-label="Open shot detail">
             <svg viewBox="0 0 24 24" aria-hidden="true"><ShotMarker x={12} y={12} size={22} outcome={current.shot.outcome}/></svg>View shot detail</button>{/if}
-          <p class="coverage">Select the ball for shot detail; hover or focus the player for identity details.</p>
+          <p class="coverage">Select the ball for the goal view, or point at the player for their name.</p>
         {/if}
-      {:else if current?.start && !current.end}<p class="location-gap">Point-only event: no usable endpoint was recorded.</p>{/if}
+      {:else if current?.start && !current.end}<p class="location-gap">Only the starting point was recorded for this event.</p>{/if}
       {#if !focusTimelineKey || source !== 'espn'}
       <div class="transport" aria-label="Recap playback controls">
-        <button type="button" aria-label="Previous action" disabled={!current || selected <= 0} on:click={() => step(-1)}>← Previous</button>
-        {#if !focusTimelineKey}<button type="button" class="play" disabled={filtered.length < 2} aria-pressed={playing} on:click={toggle}>
+        <button type="button" aria-label="Previous action" use:hint={'Previous event'} disabled={!current || selected <= 0} on:click={() => step(-1)}>← Previous</button>
+        {#if !focusTimelineKey}<button type="button" class="play" use:hint={'Step through the events in order, one at a time.'} disabled={filtered.length < 2} aria-pressed={playing} on:click={toggle}>
           {playing ? 'Pause recap' : 'Play recap'}</button>
         {/if}
-        <button type="button" aria-label="Next action" disabled={!current || selected >= filtered.length - 1} on:click={() => step(1)}>Next →</button>
-        {#if !focusTimelineKey}<label>Playback pace <select bind:value={speed} on:change={pause}>
+        <button type="button" aria-label="Next action" use:hint={'Next event'} disabled={!current || selected >= filtered.length - 1} on:click={() => step(1)}>Next →</button>
+        {#if !focusTimelineKey}<label>Playback pace <select use:hint={'How long each event stays on screen.'} bind:value={speed} on:change={pause}>
           <option value={3000}>Slow</option><option value={1500}>Normal</option><option value={750}>Fast</option>
         </select></label>{/if}
       </div>
-      {#if !focusTimelineKey}<small>Playback steps between recorded events at a presentation pace, not real match speed. No movement is inferred between events.</small>{/if}
-      {/if}
+            {/if}
     </div>
     <div class="event-context">
       {#if current}
@@ -265,14 +268,14 @@
         <h5>{current.kind} · {current.player}</h5>
         {#if current.qualifiers.text}<p>{String(current.qualifiers.text)}</p>{/if}
         <p>{current.period === null ? 'Period not recorded' : `Period ${current.period}`} · {current.teamName === 'Recorded team' ? `Team ${current.team || 'not recorded'}` : current.teamName}</p>
-        {#if current.uncertainOrder}<p class="gap">Ordering at this recorded time is not established. Source listing order is preserved.</p>{/if}
+        {#if current.uncertainOrder}<p class="gap">Several events share this time, so their exact order is not certain.</p>{/if}
         <dl><div><dt>Outcome</dt><dd>{current.outcome}</dd></div>
-          {#if !focusTimelineKey || current.xg !== null}<div><dt>Shot xG</dt><dd>{current.xg === null ? 'Not recorded' : current.xg.toFixed(3)}</dd></div>{/if}
-          {#if !focusTimelineKey || current.xgot !== null}<div><dt>xGOT</dt><dd>{current.xgot === null ? 'Not recorded' : current.xgot.toFixed(3)}</dd></div>{/if}
-          {#if !focusTimelineKey || current.xt !== null}<div><dt>xT added</dt><dd>{current.xt === null ? 'Not recorded' : current.xt.toFixed(3)}</dd></div>{/if}
-          {#if !focusTimelineKey || current.possession}<div><dt>Source possession</dt><dd>{current.possession || 'Not recorded'}</dd></div>{/if}
+          {#if !focusTimelineKey || current.xg !== null}<div><dt><HelpTip term label="Shot xG" text={SOCCER.xg}/></dt><dd>{current.xg === null ? 'Not recorded' : current.xg.toFixed(3)}</dd></div>{/if}
+          {#if !focusTimelineKey || current.xgot !== null}<div><dt><HelpTip term label="xGOT" text={SOCCER.xgot}/></dt><dd>{current.xgot === null ? 'Not recorded' : current.xgot.toFixed(3)}</dd></div>{/if}
+          {#if !focusTimelineKey || current.xt !== null}<div><dt><HelpTip term label="xT added" text={SOCCER.xt}/></dt><dd>{current.xt === null ? 'Not recorded' : current.xt.toFixed(3)}</dd></div>{/if}
+          {#if !focusTimelineKey || current.possession}<div><dt><HelpTip term label="Possession" text={SOCCER.possession}/></dt><dd>{current.possession || 'Not recorded'}</dd></div>{/if}
           {#each ['player_in', 'player_out', 'play_pattern', 'body_part', 'technique', 'under_pressure', 'pass_recipient_name', 'situation', 'shot_type', 'duel_type'] as field}
-            {#if current.qualifiers[field] != null}<div><dt>{field.replaceAll('_', ' ')}</dt><dd>{String(current.qualifiers[field])}</dd></div>{/if}
+            {#if current.qualifiers[field] != null}<div><dt>{fieldLabel(field)}</dt><dd>{String(current.qualifiers[field])}</dd></div>{/if}
           {/each}
         </dl>
         <small>{current.orientation} Player identity: {sourceName(source)}{current.shot ? `; shot data: ${sourceName(current.shot.provider)}` : ''}.</small>
@@ -281,15 +284,14 @@
     </div>
   </div>
   {#if filtered.length && (!focusTimelineKey || source !== 'espn')}
-    <label class="event-picker">Recorded action <select value={selected} on:change={event => select(Number(event.currentTarget.value))}>
+    <label class="event-picker">Recorded action <select use:hint={'Jump to an event.'} value={selected} on:change={event => select(Number(event.currentTarget.value))}>
       {#each filtered as event, index}<option value={index}>{eventClock(event)} · {event.kind} · {event.player}</option>{/each}
     </select></label>
-    <input class="scrubber" type="range" min="0" max={Math.max(0, filtered.length - 1)} value={selected}
+    <input class="scrubber" use:hint={'Drag to move through the events.'} type="range" min="0" max={Math.max(0, filtered.length - 1)} value={selected}
       aria-label="Recap event position" aria-valuetext={current ? `${eventClock(current)} ${current.kind}` : ''}
       on:input={event => select(Number(event.currentTarget.value))}/>
   {/if}
-  <footer>Illustrative 105 × 68 m pitch. Lines connect only a recorded event's own endpoints; no tracked ball flight, full-player positions,
-    or links across missing events are implied. Source streams remain separate.</footer>
+  <footer>Each line joins the recorded start and end of one event. The ball's real path and the other players' positions are not recorded.</footer>
 </section>
 
 <style>

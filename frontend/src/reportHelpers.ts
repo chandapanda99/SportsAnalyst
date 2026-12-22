@@ -15,19 +15,35 @@ export function keyMetrics(result: Investigation) {
 }
 
 export function chartGuidance(specification: Record<string, unknown>) {
-  const usermeta = specification.usermeta as { chartKind?: string } | undefined;
+  const usermeta = specification.usermeta as { chartKind?: string; description?: string } | undefined;
   if (usermeta?.chartKind === 'metric-rows') {
     return ''; // The chart owns its guidance and matching series legend.
   }
+  if (usermeta?.description) return usermeta.description;
   const encoding = specification.encoding as Record<string, unknown> | undefined;
   const x = encoding?.x as Record<string, unknown> | undefined;
   const color = encoding?.color as Record<string, unknown> | undefined;
   if (x?.field === 'metric' && color?.field === 'season') {
-    return 'Grouped bars include every season in the selected range.';
+    return 'One bar for each season in the range.';
   }
   return x?.field === 'season'
-      ? 'A continuous season-by-season trend; labels mark the first and last seasons.'
+      ? 'One point for each season. The first and last are labeled with their values.'
       : '';
+}
+
+/** The one metric a chart plots, when it plots only one. */
+export function chartMetric(specification: Record<string, unknown>): string {
+  if (isMetricRowChart(specification)) return '';
+  const y = (specification.encoding as Record<string, unknown> | undefined)?.y as {title?: string; axis?: {title?: string}} | undefined;
+  return (specification.usermeta as {measureLabel?: string} | undefined)?.measureLabel ?? y?.title ?? y?.axis?.title ?? '';
+}
+
+/** A metric's meaning in one bubble: what it measures and which way is good. */
+export function metricBubble(definition: {description?: string; higher_is_better?: boolean | null}): string {
+  const description = (definition.description ?? '').trim();
+  if (!description) return '';
+  const direction = definition.higher_is_better == null ? '' : definition.higher_is_better ? ' Higher is better.' : ' Lower is better.';
+  return `${description}${/[.!?]$/.test(description) ? '' : '.'}${/\b(higher|lower) is better\b/i.test(description) ? '' : direction}`;
 }
 
 export function orderedCharts(charts: Investigation['charts']) {

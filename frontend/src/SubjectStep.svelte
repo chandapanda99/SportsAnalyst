@@ -4,6 +4,7 @@
   import {isCollegeBasketball, leagueName} from './basketball';
   import Icon from './Icon.svelte';
   import {clickOutside} from './clickOutside';
+  import {hint} from './hint';
   import PlayerPortrait from './PlayerPortrait.svelte';
   import SubjectSearch from './SubjectSearch.svelte';
   import type {PlayerOption, TeamOption} from './types';
@@ -95,12 +96,13 @@
       {#if activeSport !== 'cfb'}
         <SubjectSearch id="player-team-filter" label={isCollegeBasketball(activeSport) ? 'School' : 'Team'} options={teamFilterOptions} value={playerTeamFilter}
                        placeholder="All teams · type to filter" emptyMessage="No teams match"
+                       help="Optional. Narrows the player list to one team."
                        onselect={filterPlayersByTeam}/>
       {/if}
       <div class="team-control">
         <label for="sport-player">Player</label>
         <div class="team-combobox" use:clickOutside={() => playerComboboxOpen = false}>
-          <input id="sport-player" role="combobox" bind:value={playerInput} aria-label="Player"
+          <input id="sport-player" use:hint={activeSport === 'cfb' && !resolvedTeam ? 'Choose a school first.' : 'Type a name, then pick the player from the list.'} role="combobox" bind:value={playerInput} aria-label="Player"
                  aria-expanded={playerComboboxOpen}
                  aria-busy={playersLoading} disabled={activeSport === 'cfb' && !resolvedTeam}
                  aria-controls="sport-player-options"
@@ -110,7 +112,7 @@
                  on:focus={openPlayerCombobox}
                  on:input={updatePlayerFilter} on:keydown={handlePlayerKeydown} on:blur={() => playerComboboxOpen = false}/>
           <button class="combobox-toggle" type="button" aria-label={`Show ${league} players`}
-                  disabled={activeSport === 'cfb' && !resolvedTeam} tabindex="-1"
+                  disabled={activeSport === 'cfb' && !resolvedTeam} tabindex="-1" use:hint={'Show the player list'}
                   on:mousedown|preventDefault={() => playerComboboxOpen = !playerComboboxOpen}>
             {#if playersLoading}<span class="button-spinner" aria-hidden="true"></span>{:else}
               <Icon name="chevron-down" size={17}/>
@@ -127,10 +129,10 @@
                 </div>
               {:else}
                 {#if activeSport === 'cfb' && players.some(player => player.discovery_source === 'recorded_game_participants')}
-                  <div class="combobox-loading" role="status">Recorded offensive game participants · not a complete roster.</div>
+                  <div class="combobox-loading" role="status">Players named in recorded games. This may not be the full roster.</div>
                 {/if}
                 {#if activeSport === 'cfb' && players.some(player => player.discovery_source === 'partial_recorded_roster')}
-                  <div class="combobox-loading" role="status">Recorded roster players · season roster coverage is incomplete.</div>
+                  <div class="combobox-loading" role="status">Players from recorded rosters. Some players may be missing.</div>
                 {/if}
                 {#each filteredPlayers as player, index}
                   <button id={`player-option-${player.player_id}`} type="button" role="option"
@@ -153,8 +155,8 @@
         {#if playerInput && !selectedPlayerId && !playersLoading}<small class="validation">Choose a player from the list.</small>{/if}
       </div>
       {#if selectedPlayer?.teams.length}
-        <label>Team stint <select bind:value={playerTeamId}>
-          <option value="">All teams in window</option>
+        <label>Games with <select bind:value={playerTeamId} use:hint={'For a player who changed teams: count only games with one of them, or keep them all.'}>
+          <option value="">All of their teams</option>
           {#each selectedPlayer.teams as playerTeam}
             <option value={playerTeam}>{playerTeamLabel(playerTeam)}</option>
           {/each}
@@ -162,7 +164,7 @@
       {/if}
     {:else if activeSport !== 'cfb'}
       {#if teamConferences.length}
-        <label>Conference <select bind:value={teamConference} disabled={busy}>
+        <label>Conference <select bind:value={teamConference} disabled={busy} use:hint={'Optional. Narrows the school list to one conference.'}>
           <option value="">All conferences</option>
           {#each teamConferences as conference}<option value={conference}>{conference}</option>{/each}
         </select></label>
@@ -170,7 +172,7 @@
       <div class="team-control">
         <label for="sport-team">{isCollegeBasketball(activeSport) ? 'School' : 'Team'}</label>
         <div class="team-combobox" use:clickOutside={() => teamComboboxOpen = false}>
-          <input id="sport-team" role="combobox" bind:value={teamInput} aria-label={`${league} team`}
+          <input id="sport-team" use:hint={'Type a name, then pick the team from the list.'} role="combobox" bind:value={teamInput} aria-label={`${league} team`}
                  aria-expanded={teamComboboxOpen}
                  aria-controls="sport-team-options"
                  aria-autocomplete="list"
@@ -178,7 +180,7 @@
                  aria-invalid={Boolean(teamInput && !resolvedTeam)} autocomplete="off" placeholder="Search teams…"
                  on:focus={openTeamCombobox}
                  on:input={updateTeamFilter} on:keydown={handleTeamKeydown} on:blur={() => teamComboboxOpen = false}/>
-          <button class="combobox-toggle" type="button" aria-label={`Show ${league} teams`} tabindex="-1"
+          <button class="combobox-toggle" type="button" aria-label={`Show ${league} teams`} tabindex="-1" use:hint={'Show the team list'}
                   on:mousedown|preventDefault={() => teamComboboxOpen = !teamComboboxOpen}>
             <Icon name="chevron-down" size={17}/>
           </button>
@@ -216,9 +218,11 @@
           {#if activeSport !== 'cfb' && subjectType === 'player'}
             <SubjectSearch id="compare-team-filter" label="Their team" options={teamFilterOptions} value={compareTeamFilter}
                            placeholder="All teams · type to filter" emptyMessage="No teams match"
+                           help="Optional. Narrows the second player list to one team."
                            onselect={(value) => compareTeamFilter = value}/>
           {/if}
           <SubjectSearch id="compare-subject" label="Compare with" options={compareOptions} value={compareSubjectId}
+                         help={`The second ${subjectType}. Every metric is shown for both, with the difference between them.`}
                          placeholder={subjectType === 'player' ? 'Search players…' : 'Search teams…'}
                          emptyMessage={activeSport === 'cfb' ? comparePlayersLoading ? 'Loading players…'
                              : compareCfbSchool ? 'No other players found at this school' : 'Choose a school above first'
