@@ -2,7 +2,7 @@
 <project version="4">
   <component name="AgentCommitMessageProject"><![CDATA[{
   "mode": "CUSTOM",
-  "instruction": "Avoid overly verbose descriptions or unnecessary details, but make sure to briefly cover all changes"
+  "instruction": "Write a commit message following these rules:\n\n## Format\n\nFor simple changes (single concern):\n<what changed and why> (under 75 chars)\n\nFor complex changes (multiple concerns):\n<summary of the change> (under 75 chars)\n\n- <specific change 1 and why>\n- <specific change 2 and why>\n- <specific change 3 and why>\n\n## Rules\n1. First line under 75 characters\n2. Focus on WHY, not WHAT, the diff shows what changed\n3. Use past tense\n4. Be sure to briefly describe the user-facing or developer-facing change, not just the files that were edited\n5. If the change is a fix, mention what was broken"
 }]]></component>
   <component name="VcsDirectoryMappings">
     <mapping directory="$PROJECT_DIR$" vcs="Git" />
